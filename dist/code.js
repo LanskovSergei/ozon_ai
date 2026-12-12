@@ -336,7 +336,7 @@
       maxKb: 51200,
       disclaimer: "omit",
       defaultOn: true,
-      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u041D\u0443\u0436\u043D\u044B \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
+      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 \u0438\u0437 \u0447\u0435\u0442\u044B\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432, \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs."
     })
   ];
   var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
@@ -762,6 +762,23 @@
   var DISCLAIMER_MIN_AREA = 0.05;
   var AGE_MARK = "18+";
   var BRAND_FONT_FAMILY = "GT Eesti Pro Display";
+  var BRAND_COLORS = {
+    blueDark: "#001EBE",
+    blue: "#005AFF",
+    blueLight: "#3C82FF",
+    blueSoft: "#8CB4FF",
+    blueCalm: "#D7E6FF",
+    magentaDark: "#CD0064",
+    magenta: "#FF0078",
+    magentaLight: "#FF4696",
+    magentaSoft: "#FF7DB4",
+    magentaCalm: "#FFBED7",
+    greenDark: "#64D200",
+    green: "#9BF050",
+    greenLight: "#AFFA6D",
+    greenSoft: "#C3FF7D",
+    greenCalm: "#D7FFAF"
+  };
   var BOLD_PHRASES = [
     "\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB",
     "\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0430\u043D\u043A\xBB",
@@ -1044,7 +1061,7 @@
           kind: "ai-mp4",
           note: deliveryNote(
             format,
-            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u041D\u0443\u0436\u043D\u044B \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u041F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 MP4."
+            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u041F\u043B\u0430\u0433\u0438\u043D \u043A\u043B\u0430\u0434\u0451\u0442 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0443. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/assemble-ai-film.mjs."
           )
         }
       ];
@@ -1065,6 +1082,85 @@
     var _a;
     const primary = (_a = files.find((file) => file.kind !== "print-tiff")) != null ? _a : files[0];
     return primary.filename.replace(/\.[^.]+$/, "");
+  }
+
+  // src/shared/aiFilm.ts
+  var AI_FILM_JSON = `
+{
+  "width": 1080,
+  "height": 1920,
+  "maxSec": 10,
+  "maxMb": 50,
+  "shots": [
+    {
+      "index": 1,
+      "durationSec": 2,
+      "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
+      "voice": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.",
+      "subtitle": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.",
+      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0443\u044E\u0442\u043D\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430, \u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0441\u0438\u043D\u0438\u0439 #005AFF. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0435\u0442 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0435 \u043A\u0443\u043F\u044E\u0440\u044B \u0433\u043E\u0440\u043E\u0447\u043A\u043E\u0439. \u0411\u0435\u0437 \u043D\u0430\u0434\u043F\u0438\u0441\u0435\u0439, \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B, \u0431\u0435\u0437 \u044E\u0440\u0438\u0434\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u0442\u0435\u043A\u0441\u0442\u0430."
+    },
+    {
+      "index": 2,
+      "durationSec": 2.5,
+      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443, \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E \u2014 \u0438 \u043D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u043E\u0431\u0440\u0430\u0437\u0443\u0435\u0442\u0441\u044F \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
+      "voice": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432.",
+      "subtitle": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432.",
+      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0441\u0438\u043D\u0438\u0439 #005AFF. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u043E\u0439 \u043F\u0430\u043B\u043E\u0447\u043A\u043E\u0439, \u043D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u043A\u0443\u043F\u044E\u0440\u0430\u043C\u0438 \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B. \u0411\u0435\u0437 \u043D\u0430\u0434\u043F\u0438\u0441\u0435\u0439 \u0438 \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B."
+    },
+    {
+      "index": 3,
+      "durationSec": 4,
+      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
+      "voice": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430. \u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B.",
+      "subtitle": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430. \u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B.",
+      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0442\u0451\u043C\u043D\u043E-\u0441\u0438\u043D\u0438\u0439 #001EBE. \u0417\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B, \u043E \u043D\u0435\u0433\u043E \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u043D\u0430\u0447\u043A\u0438 \u0437\u0432\u043E\u043D\u043A\u043E\u0432 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0438 \u043A\u0443\u043F\u044E\u0440\u044B \u0432\u043D\u0443\u0442\u0440\u0438 \u043A\u0443\u043F\u043E\u043B\u0430. \u0411\u0435\u0437 \u043D\u0430\u0434\u043F\u0438\u0441\u0435\u0439 \u0438 \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B."
+    },
+    {
+      "index": 4,
+      "durationSec": 1.5,
+      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F + \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430",
+      "voice": "",
+      "subtitle": "Ozon \u0411\u0430\u043D\u043A",
+      "lockup": "Ozon \u0411\u0430\u043D\u043A",
+      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0437\u0430\u043B\u0438\u0432\u043A\u0430 #005AFF. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0443\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F, \u0440\u044F\u0434\u043E\u043C \u0437\u043D\u0430\u043A Ozon \u0411\u0430\u043D\u043A\u0430. \u0411\u0435\u0437 \u044E\u0440\u0438\u0434\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u0442\u0435\u043A\u0441\u0442\u0430 \u0438 \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B."
+    }
+  ]
+}
+`;
+  var AI_FILM = JSON.parse(AI_FILM_JSON);
+  function durationToken(sec) {
+    const rounded = Math.round(sec * 10) / 10;
+    return `${rounded.toFixed(1)}s`;
+  }
+  function shotFrameName(stem, shot) {
+    return `${stem}_${String(shot.index).padStart(2, "0")}_${durationToken(shot.durationSec)}`;
+  }
+  function clock(ms) {
+    const total = Math.max(0, Math.round(ms));
+    const minutes = Math.floor(total / 6e4);
+    const seconds = Math.floor(total % 6e4 / 1e3);
+    const tenth = Math.floor(total % 1e3 / 100);
+    return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
+  }
+  function shotListText(deliveryFile, shots = AI_FILM.shots) {
+    const lines = [
+      `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
+      "1080\xD71920, 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.",
+      ""
+    ];
+    let cursor = 0;
+    for (const shot of shots) {
+      const start = cursor;
+      cursor += Math.round(shot.durationSec * 1e3);
+      lines.push(`${clock(start)}\u2013${clock(cursor)} \xB7 ${durationToken(shot.durationSec).replace("s", " \u0441")}`);
+      lines.push(shot.voice.trim() || "\u2014");
+      lines.push(shot.action);
+      lines.push("");
+    }
+    lines.push("\u042D\u043A\u0441\u043F\u043E\u0440\u0442 PNG 1\xD7 \u0432 \u043F\u0430\u043F\u043A\u0443: 01.png\u201304.png \u0438\u043B\u0438 \u0438\u043C\u044F \u0444\u0440\u0435\u0439\u043C\u0430.");
+    lines.push(`node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430> --audio <\u043E\u0437\u0432\u0443\u0447\u043A\u0430> --out 1080x1920/${deliveryFile}`);
+    return lines.join("\n").trim();
   }
 
   // src/plugin/fonts.ts
@@ -1176,6 +1272,268 @@
       return;
     }
     node.resize(width, Math.max(1, node.height));
+  }
+
+  // src/plugin/aiStoryboard.ts
+  var WHITE = { r: 1, g: 1, b: 1 };
+  function buildAiStoryboard(format, campaign, contractor) {
+    const files = filesFor(format, campaign, contractor);
+    const delivery = files[0];
+    const stem = layerNameFor(files);
+    const frames = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename));
+    frames.push(drawShotList(stem, delivery.filename));
+    return frames;
+  }
+  function drawShot(format, shot, stem, deliveryFile) {
+    const width = format.widthPx;
+    const height = format.heightPx;
+    const sx = width / AI_FILM.width;
+    const sy = height / AI_FILM.height;
+    const scale = Math.min(sx, sy);
+    const light = shot.index === 1;
+    const frame = figma.createFrame();
+    figma.currentPage.appendChild(frame);
+    frame.resize(width, height);
+    frame.clipsContent = true;
+    frame.name = shotFrameName(stem, shot);
+    frame.fills = [{ type: "SOLID", color: rgb(background(shot.index)) }];
+    frame.exportSettings = [{ format: "PNG", contentsOnly: true, suffix: "" }];
+    frame.setPluginData("pack", "frame");
+    frame.setPluginData("formatId", format.id);
+    frame.setPluginData("mode", "storyboard");
+    frame.setPluginData("sourceMaster", "ai-brief");
+    frame.setPluginData("hasArt", "1");
+    frame.setPluginData("layerName", frame.name);
+    frame.setPluginData("deliveryFile", deliveryFile);
+    frame.setPluginData("shot", String(shot.index));
+    frame.setPluginData("durationSec", String(shot.durationSec));
+    frame.setPluginData("spec", JSON.stringify({
+      id: format.id,
+      channel: format.channel,
+      title: format.title,
+      widthPx: format.widthPx,
+      heightPx: format.heightPx,
+      safePx: format.safePx,
+      disclaimer: "omit",
+      sizeLabel: format.sizeLabel
+    }));
+    const ink = light ? rgb(BRAND_COLORS.blueDark) : WHITE;
+    paintBeat(frame, shot, sx, sy);
+    placeText(frame, "shot-time", `${String(shot.index).padStart(2, "0")} \xB7 ${shot.durationSec.toFixed(1)} \u0441`, {
+      x: n(72, sx),
+      y: n(64, sy),
+      width: width - n(144, sx),
+      maxHeight: n(72, sy),
+      size: n(42, scale),
+      min: 16,
+      color: ink,
+      bold: true
+    });
+    placeText(frame, "action", shot.action, {
+      x: n(72, sx),
+      y: n(160, sy),
+      width: width - n(144, sx),
+      maxHeight: n(220, sy),
+      size: n(40, scale),
+      min: 16,
+      color: ink
+    });
+    placeText(frame, "shot-prompt", `\u041F\u0440\u043E\u043C\u043F\u0442 \u043A\u0430\u0434\u0440\u0430: ${shot.prompt}`, {
+      x: n(72, sx),
+      y: n(1320, sy),
+      width: width - n(144, sx),
+      maxHeight: n(200, sy),
+      size: n(22, scale),
+      min: 12,
+      color: light ? rgb(BRAND_COLORS.blue) : rgb(BRAND_COLORS.blueCalm)
+    });
+    const bar = figma.createRectangle();
+    bar.name = "subtitle-bar";
+    bar.resize(width - n(96, sx), n(250, sy));
+    bar.cornerRadius = n(28, scale);
+    bar.fills = [{ type: "SOLID", color: light ? rgb(BRAND_COLORS.blue) : WHITE }];
+    frame.appendChild(bar);
+    bar.x = n(48, sx);
+    bar.y = height - n(310, sy);
+    placeText(frame, "subtitle", shot.subtitle, {
+      x: n(80, sx),
+      y: height - n(286, sy),
+      width: width - n(160, sx),
+      maxHeight: n(210, sy),
+      size: n(40, scale),
+      min: 16,
+      color: light ? WHITE : rgb(BRAND_COLORS.blueDark),
+      bold: true,
+      align: "CENTER"
+    });
+    return frame;
+  }
+  function drawShotList(stem, deliveryFile) {
+    const frame = figma.createFrame();
+    figma.currentPage.appendChild(frame);
+    frame.resize(840, 1920);
+    frame.clipsContent = true;
+    frame.name = `${stem}_shotlist`;
+    frame.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueCalm) }];
+    frame.setPluginData("pack", "shotlist");
+    frame.setPluginData("deliveryFile", deliveryFile);
+    placeText(frame, "shot-list", shotListText(deliveryFile), {
+      x: 48,
+      y: 48,
+      width: 744,
+      maxHeight: 1824,
+      size: 28,
+      min: 14,
+      color: rgb(BRAND_COLORS.blueDark)
+    });
+    return frame;
+  }
+  function paintBeat(frame, shot, sx, sy) {
+    var _a;
+    const ox = n(140, sx);
+    const oy = n(420, sy);
+    if (shot.index === 1) paintHome(frame, ox, oy, sx, sy);
+    else if (shot.index === 2) paintWand(frame, ox, oy, sx, sy);
+    else if (shot.index === 3) paintShield(frame, ox, oy, sx, sy);
+    else paintLockup(frame, (_a = shot.lockup) != null ? _a : shot.subtitle, sx, sy);
+  }
+  function paintHome(frame, ox, oy, sx, sy) {
+    rect(frame, "\u043F\u043E\u043B", ox, oy + n(520, sy), n(800, sx), n(36, sy), rgb(BRAND_COLORS.blueSoft), n(8, sx));
+    figure(frame, ox + n(40, sx), oy, sx, sy);
+    cash(frame, ox + n(420, sx), oy + n(340, sy), sx, sy);
+  }
+  function paintWand(frame, ox, oy, sx, sy) {
+    ring(frame, "\u043A\u0443\u043F\u043E\u043B", ox + n(40, sx), oy + n(20, sy), n(720, sx), n(520, sy), rgb(BRAND_COLORS.blueLight), n(16, sx));
+    figure(frame, ox + n(180, sx), oy + n(80, sy), sx, sy);
+    cash(frame, ox + n(460, sx), oy + n(360, sy), sx, sy);
+    const wand = rect(frame, "\u043F\u0430\u043B\u043E\u0447\u043A\u0430", ox + n(250, sx), oy + n(180, sy), n(22, sx), n(240, sy), rgb(BRAND_COLORS.magenta), n(10, sx));
+    wand.rotation = -42;
+  }
+  function paintShield(frame, ox, oy, sx, sy) {
+    ring(frame, "\u043A\u0443\u043F\u043E\u043B", ox + n(80, sx), oy + n(40, sy), n(640, sx), n(500, sy), rgb(BRAND_COLORS.blueLight), n(18, sx));
+    figure(frame, ox + n(220, sx), oy + n(100, sy), sx, sy);
+    bolt(frame, ox + n(20, sx), oy + n(30, sy), 28, sx, sy);
+    bolt(frame, ox + n(620, sx), oy + n(10, sy), -36, sx, sy);
+    bubble(frame, ox + n(30, sx), oy + n(280, sy), sx, sy);
+    bubble(frame, ox + n(650, sx), oy + n(240, sy), sx, sy);
+    bubble(frame, ox + n(600, sx), oy + n(420, sy), sx, sy);
+  }
+  function paintLockup(frame, lockup, sx, sy) {
+    ellipse(frame, "\u043B\u0438\u0446\u043E", n(390, sx), n(460, sy), n(300, sx), n(300, sy), rgb(BRAND_COLORS.blueLight));
+    ellipse(frame, "\u0433\u043B\u0430\u0437", n(470, sx), n(560, sy), n(36, sx), n(36, sy), WHITE);
+    ellipse(frame, "\u0433\u043B\u0430\u0437", n(580, sx), n(560, sy), n(36, sx), n(36, sy), WHITE);
+    const smile = figma.createEllipse();
+    smile.name = "\u0443\u043B\u044B\u0431\u043A\u0430";
+    smile.resize(n(120, sx), n(70, sy));
+    smile.fills = [];
+    smile.strokes = [{ type: "SOLID", color: WHITE }];
+    smile.strokeWeight = Math.max(4, n(10, sx));
+    smile.strokeAlign = "CENTER";
+    frame.appendChild(smile);
+    smile.x = n(480, sx);
+    smile.y = n(620, sy);
+    placeText(frame, "lockup", lockup, {
+      x: n(80, sx),
+      y: n(860, sy),
+      width: frame.width - n(160, sx),
+      maxHeight: n(220, sy),
+      size: n(96, Math.min(sx, sy)),
+      min: 28,
+      color: WHITE,
+      bold: true,
+      align: "CENTER"
+    });
+  }
+  function figure(frame, x, y, sx, sy) {
+    ellipse(frame, "\u0433\u043E\u043B\u043E\u0432\u0430", x + n(70, sx), y, n(180, sx), n(180, sy), rgb(BRAND_COLORS.blue));
+    rect(frame, "\u0444\u0438\u0433\u0443\u0440\u0430", x + n(40, sx), y + n(160, sy), n(240, sx), n(340, sy), rgb(BRAND_COLORS.blue), n(80, sx));
+  }
+  function cash(frame, x, y, sx, sy) {
+    for (let index = 0; index < 5; index += 1) {
+      rect(
+        frame,
+        "\u043A\u0443\u043F\u044E\u0440\u0430",
+        x,
+        y - n(index * 26, sy),
+        n(250, sx),
+        n(64, sy),
+        rgb(index % 2 === 0 ? BRAND_COLORS.green : BRAND_COLORS.greenLight),
+        n(8, sx)
+      );
+    }
+  }
+  function bolt(frame, x, y, rotation, sx, sy) {
+    const node = rect(frame, "\u043C\u043E\u043B\u043D\u0438\u044F", x, y, n(28, sx), n(180, sy), rgb(BRAND_COLORS.greenLight), n(8, sx));
+    node.rotation = rotation;
+  }
+  function bubble(frame, x, y, sx, sy) {
+    rect(frame, "\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", x, y, n(150, sx), n(84, sy), rgb(BRAND_COLORS.magenta), n(24, sx));
+  }
+  function rect(parent, name, x, y, width, height, color, radius) {
+    const node = figma.createRectangle();
+    node.name = name;
+    node.resize(Math.max(1, width), Math.max(1, height));
+    node.cornerRadius = radius;
+    node.fills = [{ type: "SOLID", color }];
+    parent.appendChild(node);
+    node.x = x;
+    node.y = y;
+    return node;
+  }
+  function ellipse(parent, name, x, y, width, height, color) {
+    const node = figma.createEllipse();
+    node.name = name;
+    node.resize(Math.max(1, width), Math.max(1, height));
+    node.fills = [{ type: "SOLID", color }];
+    parent.appendChild(node);
+    node.x = x;
+    node.y = y;
+    return node;
+  }
+  function ring(parent, name, x, y, width, height, color, weight) {
+    const node = figma.createEllipse();
+    node.name = name;
+    node.resize(Math.max(1, width), Math.max(1, height));
+    node.fills = [];
+    node.strokes = [{ type: "SOLID", color }];
+    node.strokeWeight = Math.max(2, weight);
+    node.strokeAlign = "CENTER";
+    parent.appendChild(node);
+    node.x = x;
+    node.y = y;
+    return node;
+  }
+  function placeText(parent, name, characters, box) {
+    var _a;
+    const text = figma.createText();
+    text.name = name;
+    text.fontName = uiFont(box.bold ? "Bold" : "Regular");
+    text.characters = characters;
+    text.fills = [{ type: "SOLID", color: box.color }];
+    text.textAlignHorizontal = (_a = box.align) != null ? _a : "LEFT";
+    parent.appendChild(text);
+    text.x = box.x;
+    text.y = box.y;
+    const max = Math.max(box.min, Math.round(box.size));
+    fitText(text, Math.max(4, box.width), Math.max(4, box.maxHeight), max, Math.min(box.min, max));
+    if (box.align) text.textAlignHorizontal = box.align;
+    return text;
+  }
+  function background(index) {
+    if (index === 1) return BRAND_COLORS.blueCalm;
+    if (index === 3) return BRAND_COLORS.blueDark;
+    return BRAND_COLORS.blue;
+  }
+  function rgb(hex) {
+    const raw = hex.replace("#", "");
+    return {
+      r: Number.parseInt(raw.slice(0, 2), 16) / 255,
+      g: Number.parseInt(raw.slice(2, 4), 16) / 255,
+      b: Number.parseInt(raw.slice(4, 6), 16) / 255
+    };
+  }
+  function n(value, scale) {
+    return Math.round(value * scale);
   }
 
   // src/shared/masters.ts
@@ -1372,7 +1730,7 @@
     cancelled = true;
   }
   async function generatePack(request) {
-    var _a, _b;
+    var _a, _b, _c;
     cancelled = false;
     const campaign = request.campaign.trim();
     const contractor = request.contractor.trim();
@@ -1381,15 +1739,21 @@
     if (request.formats.some((format) => format.channel === "digital") && !contractor) {
       throw new Error("\u0414\u043B\u044F digital \u043D\u0443\u0436\u043D\u043E \u0438\u043C\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430: \u043E\u043D\u043E \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u043F\u0430\u043F\u043A\u043E\u0439 \u0438 \u043F\u0440\u0435\u0444\u0438\u043A\u0441\u043E\u043C \u0444\u0430\u0439\u043B\u0430");
     }
-    const selected = [];
-    for (const id of request.masterIds) {
-      const node = await figma.getNodeByIdAsync(id);
-      if (node && node.type !== "DOCUMENT" && node.type !== "PAGE" && isMasterNode(node)) selected.push(node);
-    }
-    const resolved = await resolveMasters(selected);
-    const masters = resolved.masters;
-    if (masters.length === 0) {
-      throw new Error("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438 KV_Trail1 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430 \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB");
+    const needsMaster = request.formats.some((format) => format.channel !== "ai");
+    const masters = [];
+    const notes = [];
+    if (needsMaster) {
+      const selected = [];
+      for (const id of request.masterIds) {
+        const node = await figma.getNodeByIdAsync(id);
+        if (node && node.type !== "DOCUMENT" && node.type !== "PAGE" && isMasterNode(node)) selected.push(node);
+      }
+      const resolved = await resolveMasters(selected);
+      masters.push(...resolved.masters);
+      notes.push(...resolved.notes);
+      if (masters.length === 0) {
+        throw new Error("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438 KV_Trail1 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430 \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB");
+      }
     }
     const named = masters.some((master) => master.children.some((child) => roleFromName(child.name)));
     await loadTreeFonts(masters);
@@ -1398,8 +1762,8 @@
     clearPack(page);
     page.setPluginData("campaign", campaign);
     page.setPluginData("contractor", contractor);
-    const warnings = [...resolved.notes];
-    if (!named) {
+    const warnings = [...notes];
+    if (needsMaster && !named) {
       warnings.push("\u0421\u043B\u043E\u0438 \u043D\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u044B. \u041C\u0430\u0441\u0448\u0442\u0430\u0431 \u0438 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0430 \u0441\u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442, \u043D\u043E \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043D\u0435 \u043E\u0442\u043B\u0438\u0447\u0438\u0442 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u043E\u0442 \u0444\u043E\u043D\u0430. \u041D\u0430\u0437\u043E\u0432\u0438\u0442\u0435 \u0441\u043B\u043E\u0438 \u0438\u043B\u0438 \u043F\u043E\u043C\u0435\u0442\u044C\u0442\u0435 #bg \u0438 #fix.");
     }
     const grouped = /* @__PURE__ */ new Map();
@@ -1415,14 +1779,29 @@
         break;
       }
       const spec = withDisclaimer(format, request.overrides);
-      if (spec.channel === "ai" && !notedAi) {
-        notedAi = true;
-        warnings.push("AI-\u0440\u043E\u043B\u0438\u043A \u2014 \u043A\u0430\u0434\u0440 1080\xD71920 \u0431\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u0422\u0417 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u044D\u0442\u043E \u043D\u0435 \u043C\u0430\u043A\u0435\u0442 \xAB140 \u0434\u043D\u0435\u0439\xBB. MP4 \u043F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442.");
+      const label = `${spec.widthPx}\xD7${spec.heightPx} ${spec.title}`;
+      if (spec.channel === "ai") {
+        if (!notedAi) {
+          notedAi = true;
+          warnings.push("AI-\u0440\u043E\u043B\u0438\u043A \u2014 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 1080\xD71920, \u0447\u0435\u0442\u044B\u0440\u0435 \u0448\u043E\u0442\u0430, \u0434\u043E 10 \u0441, \u0431\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043C\u0430\u043A\u0435\u0442 \xAB140 \u0434\u043D\u0435\u0439\xBB. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs \u0438\u0437 PNG, \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432 \u0438 \u043E\u0437\u0432\u0443\u0447\u043A\u0438.");
+        }
+        if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
+          warnings.push(`${label}: \u0432 \u0422\u0417 \u043A\u0430\u0434\u0440 1080\xD71920. \u0420\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 \u0441\u043E\u0431\u0440\u0430\u043D\u0430 \u0432 \u0440\u0430\u0437\u043C\u0435\u0440\u0435 \u0444\u043E\u0440\u043C\u0430\u0442\u0430, \u0441\u043A\u0440\u0438\u043F\u0442 \u043F\u0440\u0438 \u0441\u0431\u043E\u0440\u043A\u0435 \u043F\u0440\u0438\u0432\u043E\u0434\u0438\u0442 PNG \u043A 1080\xD71920.`);
+        }
+        const board = buildAiStoryboard(spec, campaign, contractor);
+        const list = (_a = grouped.get(spec.channel)) != null ? _a : [];
+        list.push(...board);
+        grouped.set(spec.channel, list);
+        completed.push(spec.id);
+        const shots = board.filter((node) => node.getPluginData("pack") === "frame").length;
+        count += shots;
+        figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
+        postLog(`${label}: \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430, ${shots} \u0448\u043E\u0442\u043E\u0432`);
+        continue;
       }
       const master = pickMaster(masters, spec.widthPx, spec.heightPx);
       const art = plateHasArt(master);
       const plan = outpaintPlan(master.width, master.height, spec.widthPx, spec.heightPx, request.ai.model);
-      const label = `${spec.widthPx}\xD7${spec.heightPx} ${spec.title}`;
       let imageHash = null;
       if (plan.needed && art && request.ai.enabled && !request.ai.apiKey && !notedKey) {
         notedKey = true;
@@ -1448,16 +1827,16 @@
             postLog(`${label}: ${text}`);
           }
         }
-        imageHash = (_a = cache.get(key)) != null ? _a : null;
+        imageHash = (_b = cache.get(key)) != null ? _b : null;
       }
       try {
         const frame = buildFrame(master, spec, campaign, contractor, imageHash, art, warnings);
-        const list = (_b = grouped.get(spec.channel)) != null ? _b : [];
+        const list = (_c = grouped.get(spec.channel)) != null ? _c : [];
         list.push(frame);
         grouped.set(spec.channel, list);
         completed.push(spec.id);
         count += 1;
-        figma.ui.postMessage({ type: "progress", done: count, total: request.formats.length });
+        figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
         postLog(`${label}: \u0433\u043E\u0442\u043E\u0432\u043E \u0438\u0437 \xAB${master.name}\xBB${imageHash ? " (\u0444\u043E\u043D \u043E\u0442 \u043C\u043E\u0434\u0435\u043B\u0438)" : ""}`);
       } catch (error) {
         warnings.push(`${spec.title}: ${error instanceof Error ? error.message : String(error)}`);
@@ -1975,7 +2354,7 @@
       for (const message of proofIssues(text.characters)) proof.add(message);
     }
     for (const message of proof) fail(message);
-    if (frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
+    if (spec.channel !== "ai" && frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
       warn("\u0412 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435 \u0438 \u043F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435 \u043D\u0435\u0442 \u043C\u0430\u0440\u043A\u0435\u0440\u0430 \u043E\u0444\u0444\u0435\u0440\u0430: \xAB\u043B\u044C\u0433\u043E\u0442\xBB \u0438\u043B\u0438 \xAB140\xBB");
     }
     if (spec.maxTextShare && spec.maxTextShare > 0) {
@@ -2107,7 +2486,10 @@
   async function handle(message) {
     try {
       if (message.type === "generate") {
-        if (running) return;
+        if (running) {
+          post({ type: "error", message: "\u0421\u0431\u043E\u0440\u043A\u0430 \u0443\u0436\u0435 \u0438\u0434\u0451\u0442. \u041D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0421\u0442\u043E\u043F\xBB, \u0447\u0442\u043E\u0431\u044B \u043F\u0440\u0435\u0440\u0432\u0430\u0442\u044C." });
+          return;
+        }
         running = true;
         try {
           await figma.clientStorage.setAsync("ai-settings", message.ai);

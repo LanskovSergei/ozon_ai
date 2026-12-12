@@ -6,6 +6,7 @@ import type { GenerateRequest } from "../shared/messages";
 import { filesFor, layerNameFor } from "../shared/naming";
 import { isProtectedVisual, roleFromName, roleOf, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
+import { buildAiStoryboard } from "./aiStoryboard";
 import { requestImage } from "./bridge";
 import { fitText, loadBrandFonts, loadTreeFonts, scaleLayer, uiFont } from "./fonts";
 import { resolveMasters, type MasterNode } from "./masters";
@@ -36,15 +37,21 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     throw new Error("Для digital нужно имя подрядчика: оно становится папкой и префиксом файла");
   }
 
-  const selected: MasterNode[] = [];
-  for (const id of request.masterIds) {
-    const node = await figma.getNodeByIdAsync(id);
-    if (node && node.type !== "DOCUMENT" && node.type !== "PAGE" && isMasterNode(node)) selected.push(node);
-  }
-  const resolved = await resolveMasters(selected);
-  const masters = resolved.masters;
-  if (masters.length === 0) {
-    throw new Error("Выделите KV_Trail и KV_Trail1 из файла «Исходники для подрядчиков»");
+  const needsMaster = request.formats.some((format) => format.channel !== "ai");
+  const masters: MasterNode[] = [];
+  const notes: string[] = [];
+  if (needsMaster) {
+    const selected: MasterNode[] = [];
+    for (const id of request.masterIds) {
+      const node = await figma.getNodeByIdAsync(id);
+      if (node && node.type !== "DOCUMENT" && node.type !== "PAGE" && isMasterNode(node)) selected.push(node);
+    }
+    const resolved = await resolveMasters(selected);
+    masters.push(...resolved.masters);
+    notes.push(...resolved.notes);
+    if (masters.length === 0) {
+      throw new Error("Выделите KV_Trail и KV_Trail1 из файла «Исходники для подрядчиков»");
+    }
   }
 
   const named = masters.some((master) => master.children.some((child) => roleFromName(child.name)));
@@ -56,8 +63,8 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
   page.setPluginData("campaign", campaign);
   page.setPluginData("contractor", contractor);
 
-  const warnings: string[] = [...resolved.notes];
-  if (!named) {
+  const warnings: string[] = [...notes];
+  if (needsMaster && !named) {
     warnings.push("Слои не названы. Масштаб и дорисовка сработают, но проверка не отличит логотип от фона. Назовите слои или пометьте #bg и #fix.");
   }
   const grouped = new Map<Channel, FrameNode[]>();
@@ -74,14 +81,29 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       break;
     }
     const spec = withDisclaimer(format, request.overrides);
-    if (spec.channel === "ai" && !notedAi) {
-      notedAi = true;
-      warnings.push("AI-ролик — кадр 1080×1920 без дисклеймера. Сценарий ТЗ про страховку от мошенничества в приложении, это не макет «140 дней». MP4 плагин не собирает.");
+    const label = `${spec.widthPx}×${spec.heightPx} ${spec.title}`;
+    if (spec.channel === "ai") {
+      if (!notedAi) {
+        notedAi = true;
+        warnings.push("AI-ролик — раскадровка 1080×1920, четыре шота, до 10 с, без дисклеймера. Сценарий про страховку от мошенничества в приложении, не макет «140 дней». MP4 собирает scripts/assemble-ai-film.mjs из PNG, субтитров и озвучки.");
+      }
+      if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
+        warnings.push(`${label}: в ТЗ кадр 1080×1920. Раскадровка собрана в размере формата, скрипт при сборке приводит PNG к 1080×1920.`);
+      }
+      const board = buildAiStoryboard(spec, campaign, contractor);
+      const list = grouped.get(spec.channel) ?? [];
+      list.push(...board);
+      grouped.set(spec.channel, list);
+      completed.push(spec.id);
+      const shots = board.filter((node) => node.getPluginData("pack") === "frame").length;
+      count += shots;
+      figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
+      postLog(`${label}: раскадровка, ${shots} шотов`);
+      continue;
     }
     const master = pickMaster(masters, spec.widthPx, spec.heightPx);
     const art = plateHasArt(master);
     const plan = outpaintPlan(master.width, master.height, spec.widthPx, spec.heightPx, request.ai.model);
-    const label = `${spec.widthPx}×${spec.heightPx} ${spec.title}`;
     let imageHash: string | null = null;
 
     if (plan.needed && art && request.ai.enabled && !request.ai.apiKey && !notedKey) {
@@ -119,7 +141,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       grouped.set(spec.channel, list);
       completed.push(spec.id);
       count += 1;
-      figma.ui.postMessage({ type: "progress", done: count, total: request.formats.length });
+      figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
       postLog(`${label}: готово из «${master.name}»${imageHash ? " (фон от модели)" : ""}`);
     } catch (error) {
       warnings.push(`${spec.title}: ${error instanceof Error ? error.message : String(error)}`);

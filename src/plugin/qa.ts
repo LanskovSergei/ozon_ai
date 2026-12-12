@@ -138,7 +138,7 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
     for (const message of proofIssues(text.characters)) proof.add(message);
   }
   for (const message of proof) fail(message);
-  if (frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
+  if (spec.channel !== "ai" && frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
     warn("В заголовке и подзаголовке нет маркера оффера: «льгот» или «140»");
   }
   if (spec.maxTextShare && spec.maxTextShare > 0) {

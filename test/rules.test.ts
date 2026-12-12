@@ -4,6 +4,7 @@ import { offerMissing, outsideSafe, readingOrderIssues } from "../src/shared/che
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
 import { aspectOf, disclaimerBandPx, fitCluster, layoutBoxes, needsReflow, shiftLogoBlock, type Aspect } from "../src/shared/layout";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, isFallbackMasterName, isLayoutDiagram } from "../src/shared/masters";
+import { AI_FILM, shotFrameName, toSrt, totalDurationSec, voiceoverText } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
 import { roleFromName, roleOf } from "../src/shared/roles";
 import { mmToPx } from "../src/shared/units";
@@ -293,6 +294,42 @@ test("broken channel is rejected", () => {
     threw = true;
   }
   if (!threw) throw new Error("expected a parse error");
+});
+
+test("ai storyboard follows the fraud-insurance script and stays within 10s", () => {
+  eq(AI_FILM.shots.length, 4);
+  eq(AI_FILM.width, 1080);
+  eq(AI_FILM.height, 1920);
+  const total = totalDurationSec();
+  if (total > AI_FILM.maxSec) throw new Error(String(total));
+  eq(total, 10);
+  eq(AI_FILM.shots.map((shot) => shot.voice), [
+    "Приятно откладывать деньги на планы и мечты.",
+    "А ещё приятно знать, что деньги под защитой от мошенников.",
+    "В этом поможет страховка, которую можно оформить в приложении Ozon Банка. А палочка — это так, для красоты.",
+    "",
+  ]);
+  eq(AI_FILM.shots[0].action, "Девушка сидит в уютном доме и строит горочку из бумажных купюр.");
+  eq(AI_FILM.shots[1].action, "Достаёт волшебную палочку, взмахивает ею — и над ней и деньгами образуется защитный купол.");
+  eq(AI_FILM.shots[2].action, "О купол разбиваются молнии, звонки и сообщения.");
+  eq(AI_FILM.shots[3].action, "Улыбается + появляется логотип Ozon Банка");
+  const spoken = voiceoverText();
+  if (spoken.includes("140") || spoken.includes("ОЦЕНИВАЙТЕ")) throw new Error(spoken);
+  const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
+  if (!ai) throw new Error("no ai");
+  const [file] = filesFor(ai, "ролик", "");
+  eq(file.filename, "1080x1920_ролик_mp4.mp4");
+  const stem = file.filename.replace(/\.[^.]+$/, "");
+  eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_ролик_mp4_01_2.0s");
+  eq(shotFrameName(stem, AI_FILM.shots[1]), "1080x1920_ролик_mp4_02_2.5s");
+  eq(shotFrameName(stem, AI_FILM.shots[2]), "1080x1920_ролик_mp4_03_4.0s");
+  eq(shotFrameName(stem, AI_FILM.shots[3]), "1080x1920_ролик_mp4_04_1.5s");
+  const srt = toSrt();
+  if (!srt.includes("00:00:00,000 --> 00:00:02,000")) throw new Error(srt);
+  if (!srt.includes("00:00:02,000 --> 00:00:04,500")) throw new Error(srt);
+  if (!srt.includes("00:00:04,500 --> 00:00:08,500")) throw new Error(srt);
+  if (srt.includes("00:00:08,500 -->")) throw new Error("logo shot has no voice line");
+  if (!srt.includes(AI_FILM.shots[2].voice)) throw new Error("voice missing");
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);

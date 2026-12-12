@@ -38,7 +38,10 @@ async function boot(): Promise<void> {
 async function handle(message: UiToPlugin): Promise<void> {
   try {
     if (message.type === "generate") {
-      if (running) return;
+      if (running) {
+        post({ type: "error", message: "Сборка уже идёт. Нажмите «Стоп», чтобы прервать." });
+        return;
+      }
       running = true;
       try {
         await figma.clientStorage.setAsync("ai-settings", message.ai);

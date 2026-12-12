@@ -15,12 +15,18 @@ const GROUPS: { channel: Channel; title: string; meta: string }[] = [
   { channel: "ai", title: "AI-ролик", meta: "9:16, без дисклеймера, не оффер 140 дней" },
 ];
 
+const NEED_MASTERS = "Выделите на холсте KV_Trail и KV_Trail1. Слайды «Slide 16:9» выделять не нужно.";
+const NEED_FORMATS = "Включите хотя бы один формат на вкладке «Форматы».";
+
 let formats: FormatSpec[] = STARTER_FORMATS.map((format) => ({ ...format }));
 let selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
 let overrides: Record<string, DisclaimerMode> = {};
 let masters: MasterInfo[] = [];
 let issues: QaIssue[] = [];
 let applyingAi = false;
+let busy = false;
+let selectionKnown = false;
+let shownBlock = "";
 
 const selection = must<HTMLDivElement>("selection");
 const slots = must<HTMLDivElement>("slots");
@@ -86,6 +92,7 @@ window.onmessage = (event: MessageEvent) => {
     return;
   }
   if (message.type === "selection") {
+    selectionKnown = true;
     masters = message.masters;
     renderSlots();
     return;
@@ -122,28 +129,50 @@ window.onmessage = (event: MessageEvent) => {
   if (message.type === "error") setStatus(message.message, true);
 };
 
-function blocksGenerate(): boolean {
-  return masters.length === 0 || masters.some((item) => isLayoutDiagram(item.name));
+function blockReason(): string | null {
+  const diagram = masters.find((item) => isLayoutDiagram(item.name));
+  if (diagram) return diagramRefusal(diagram.name);
+  if (masters.length === 0) return NEED_MASTERS;
+  return null;
+}
+
+function refuse(text: string): void {
+  setStatus(text, true);
+  logLine(text);
+}
+
+function syncBlockStatus(): void {
+  if (!selectionKnown || busy) return;
+  const note = blockReason() ?? "";
+  const current = status.textContent ?? "";
+  const showingBlock = shownBlock !== "" && current === shownBlock;
+  if (note) {
+    if (current === "" || showingBlock) setStatus(note, true);
+    shownBlock = note;
+    return;
+  }
+  if (showingBlock) setStatus("");
+  shownBlock = "";
 }
 
 function onGenerate(): void {
-  const diagram = masters.find((item) => isLayoutDiagram(item.name));
-  if (diagram) {
-    setStatus(diagramRefusal(diagram.name), true);
+  if (busy) {
+    refuse("Сборка уже идёт. Нажмите «Стоп», чтобы прервать.");
     return;
   }
-  if (masters.length === 0) {
-    setStatus(SELECT_MASTERS_COPY, true);
+  const reason = blockReason();
+  if (reason) {
+    refuse(reason);
     return;
   }
   const chosen = chosenFormats();
   if (chosen.length === 0) {
-    setStatus("Выберите форматы", true);
+    refuse(NEED_FORMATS);
     showTab("formats");
     return;
   }
   if (chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
-    setStatus("Для digital нужно имя подрядчика", true);
+    refuse("Для digital нужно имя подрядчика.");
     showTab("master");
     return;
   }
@@ -171,7 +200,7 @@ function chosenFormats(): FormatSpec[] {
 
 function renderSlots(): void {
   const diagram = masters.find((item) => isLayoutDiagram(item.name));
-  generate.disabled = blocksGenerate();
+  syncBlockStatus();
   selection.classList.toggle("bad", Boolean(diagram));
   if (diagram) {
     selection.textContent = diagramRefusal(diagram.name);
@@ -371,9 +400,11 @@ function applyAi(ai: AiSettings): void {
   applyingAi = false;
 }
 
-function setBusy(busy: boolean): void {
-  generate.disabled = busy || blocksGenerate();
-  stop.disabled = !busy;
+function setBusy(next: boolean): void {
+  busy = next;
+  generate.disabled = next;
+  stop.disabled = !next;
+  if (!next) syncBlockStatus();
 }
 
 function logLine(text: string): void {
