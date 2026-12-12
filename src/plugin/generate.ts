@@ -1,14 +1,15 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch, type LayerFacts } from "../shared/adapt";
-import { AGE_MARK, disclaimerText, legalBoldRanges } from "../shared/brand";
-import { overlapRatio } from "../shared/checks";
-import { edgeMarginPx, aspectOf, disclaimerBandPx, fitCluster, layoutBoxes, needsReflow, placeBox, safeBounds, shiftLogoBlock, typeLimits } from "../shared/layout";
+import { AGE_MARK, BRAND_COLORS, disclaimerText, legalBoldRanges } from "../shared/brand";
+import { compositionOf, fitCluster, needsReflow, placeVisual, planFrame, safeBounds, shiftLogoBlock, trimUnderText, typeLimits, visualZone, type LegalZone } from "../shared/layout";
+import { boxOf, isLogoMark, moveBoxTo, prepareCopy, renderBoxOf, visualSize } from "./frameTools";
 import type { GenerateRequest } from "../shared/messages";
 import { filesFor, layerNameFor } from "../shared/naming";
 import { isProtectedVisual, roleFromName, roleOf, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
 import { buildAiStoryboard } from "./aiStoryboard";
 import { requestImage } from "./bridge";
-import { fitText, loadBrandFonts, loadTreeFonts, scaleLayer, uiFont } from "./fonts";
+import { fitKeepingStyle, fitText, hugText, loadBrandFonts, loadTreeFonts, scaleLayer, shrinkText, textSize, uiFont } from "./fonts";
+import { textShareOf } from "./measure";
 import { resolveMasters, type MasterNode } from "./masters";
 import { isMasterNode } from "./slots";
 
@@ -101,9 +102,10 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       postLog(`${label}: раскадровка, ${shots} шотов`);
       continue;
     }
-    const master = pickMaster(masters, spec.widthPx, spec.heightPx);
+    const master = chooseMaster(masters, spec.widthPx, spec.heightPx);
     const art = plateHasArt(master);
-    const plan = outpaintPlan(master.width, master.height, spec.widthPx, spec.heightPx, request.ai.model);
+    const seen = visualSize(master);
+    const plan = outpaintPlan(seen.width, seen.height, spec.widthPx, spec.heightPx, request.ai.model);
     let imageHash: string | null = null;
 
     if (plan.needed && art && request.ai.enabled && !request.ai.apiKey && !notedKey) {
@@ -173,6 +175,18 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
   return { count, warnings, painted };
 }
 
+/**
+ * Мастер по видимым пропорциям. Вертикальной композиции нужен вертикальный мастер,
+ * полосе и широкому кадру — горизонтальный: так картинка сразу стоит как задумано.
+ */
+export function chooseMaster(masters: MasterNode[], width: number, height: number): MasterNode {
+  const seen = masters.map((node) => ({ node, ...visualSize(node) }));
+  const composition = compositionOf(width, height);
+  const wantPortrait = composition === "stack";
+  const family = seen.filter((item) => (item.height > item.width) === wantPortrait);
+  return pickMaster(family.length > 0 ? family : seen, width, height).node;
+}
+
 function withDisclaimer(format: FormatSpec, overrides: Record<string, DisclaimerMode>): FormatSpec {
   const disclaimer = overrides[format.id] ?? format.disclaimer;
   return disclaimer === format.disclaimer ? format : { ...format, disclaimer };
@@ -238,13 +252,14 @@ function plateHasArt(master: MasterNode): boolean {
 }
 
 async function exportPlate(master: MasterNode): Promise<Uint8Array> {
-  const copy = duplicate(master);
-  figma.currentPage.appendChild(copy);
-  copy.x = -200000;
-  copy.y = -200000;
+  const raw = duplicate(master);
+  figma.currentPage.appendChild(raw);
+  raw.x = -200000;
+  raw.y = -200000;
+  const copy = prepareCopy(raw);
   try {
     for (const child of [...copy.children]) {
-      if (!isPlate(facts(child, master.width, master.height))) child.remove();
+      if (!isPlate(facts(child, copy.width, copy.height))) child.remove();
     }
     const wide = copy.width >= copy.height;
     const edge = Math.max(1, Math.min(2048, Math.round(wide ? copy.width : copy.height)));
@@ -257,7 +272,7 @@ async function exportPlate(master: MasterNode): Promise<Uint8Array> {
   }
 }
 
-function buildFrame(
+export function buildFrame(
   master: MasterNode,
   format: FormatSpec,
   campaign: string,
@@ -267,19 +282,22 @@ function buildFrame(
   warnings: string[],
 ): FrameNode {
   const files = filesFor(format, campaign, contractor);
-  const frame = duplicate(master);
-  figma.currentPage.appendChild(frame);
+  const raw = duplicate(master);
+  figma.currentPage.appendChild(raw);
+  const frame = prepareCopy(raw);
   try {
-    const masterW = master.width;
-    const masterH = master.height;
-    const items = frame.children.map((child) => {
-      const layer = facts(child, masterW, masterH);
+    replaceMissingFonts(frame, format, warnings);
+    const masterW = frame.width;
+    const masterH = frame.height;
+    const items: Item[] = frame.children.map((child) => {
+      const box = boxOf(child, frame);
+      const layer = { ...facts(child, masterW, masterH), x: box.x, y: box.y, w: box.w, h: box.h };
       return {
         node: child,
-        box: { x: child.x, y: child.y, w: child.width, h: child.height },
+        box,
         plate: isPlate(layer),
         stretch: shouldStretch(layer),
-        role: roleOf(child.name, { x: child.x, y: child.y, w: child.width, h: child.height }, { w: masterW, h: masterH }, child.type, hasImage(child)),
+        role: roleOf(child.name, box, { w: masterW, h: masterH }, child.type, hasImage(child)),
       };
     });
     if (frame.layoutMode !== "NONE") frame.layoutMode = "NONE";
@@ -292,8 +310,6 @@ function buildFrame(
     frame.setPluginData("mode", imageHash ? "adapt-ai" : reflow ? "design" : "adapt");
     frame.setPluginData("sourceMaster", master.name);
     frame.setPluginData("hasArt", art || imageHash || carriesOfferImage(master) ? "1" : "0");
-    const aspect = aspectOf(format.widthPx, format.heightPx);
-    if (aspect === "strip" || aspect === "skyscraper") frame.setPluginData("draft", "narrow");
     frame.setPluginData("layerName", frame.name);
     frame.setPluginData("spec", JSON.stringify({
       id: format.id,
@@ -308,8 +324,7 @@ function buildFrame(
     }));
     frame.exportSettings = [{ format: exportKind(format), contentsOnly: true, suffix: "" }];
 
-    const logos: Array<{ node: SceneNode; x: number; y: number; w: number; h: number }> = [];
-    const pending: typeof items = [];
+    const pending: Item[] = [];
     for (const item of items) {
       try {
         if (item.role === "disclaimer") {
@@ -322,8 +337,7 @@ function buildFrame(
         }
         if (item.stretch && "resize" in item.node) {
           item.node.resize(Math.max(1, (item.box.w / masterW) * format.widthPx), Math.max(1, (item.box.h / masterH) * format.heightPx));
-          item.node.x = (item.box.x / masterW) * format.widthPx;
-          item.node.y = (item.box.y / masterH) * format.heightPx;
+          moveBoxTo(item.node, frame, (item.box.x / masterW) * format.widthPx, (item.box.y / masterH) * format.heightPx);
           if (item.plate) item.node.setPluginData("plate", "1");
           const slot = item.role ?? (hasImage(item.node) ? "visual" : "bg");
           if (slot) tag(item.node, slot, item.node.width, item.node.height);
@@ -335,80 +349,361 @@ function buildFrame(
       }
     }
 
-    const settled = new Set<SceneNode>();
-    if (reflow) {
-      const logoBoxes = pending.filter((item) => item.role === "logo").map((item) => item.box);
-      const stacked = largestIsStacked(logoBoxes);
-      const zones = layoutBoxes(aspect, format.disclaimer === "required", stacked);
-      const inset = logoClearance(logoBoxes, format.widthPx, format.heightPx, format.safePx, stacked, zones.logo);
-      const safe = safeBounds(format.widthPx, format.heightPx, inset);
-      for (const role of ["logo", "headline", "subhead", "cta", "visual"] as const) {
-        const rel = zones[role];
-        const group = pending.filter((item) => item.role === role);
-        if (!rel || group.length === 0) continue;
-        const fitted = fitCluster(group.map((item) => item.box), placeBox(safe, rel), role === "visual" ? "center" : "start");
-        group.forEach((item, index) => {
-          try {
-            applyFit(item.node, fitted[index]);
-            if (role === "logo") rememberLogo(logos, item.node);
-            tag(item.node, role, item.node.width, item.node.height);
-            settled.add(item.node);
-          } catch (error) {
-            warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
-          }
-        });
-      }
-    }
-
-    for (const item of pending) {
-      if (settled.has(item.node)) continue;
-      try {
-        const placed = placeLayer(item.box, masterW, masterH, format.widthPx, format.heightPx, !item.plate, item.plate ? 0 : format.safePx);
-        applyFit(item.node, placed);
-        if (item.role === "logo") rememberLogo(logos, item.node);
-        if (item.plate) item.node.setPluginData("plate", "1");
-        const slot = item.role ?? (item.plate ? (hasImage(item.node) ? "visual" : "bg") : null);
-        if (slot) tag(item.node, slot, item.node.width, item.node.height);
-      } catch (error) {
-        warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
-      }
-    }
-
-    const shifted = shiftLogoBlock(
-      logos.map((logo) => ({ x: logo.x, y: logo.y, w: logo.w, h: logo.h })),
-      format.widthPx,
-      format.heightPx,
-      format.safePx,
-    );
-    logos.forEach((logo, index) => {
-      logo.node.x = shifted[index].x;
-      logo.node.y = shifted[index].y;
-    });
-    if (reflow && logos.length > 0) {
-      const block = unionBox(logos.map((logo) => ({
-        x: logo.node.x,
-        y: logo.node.y,
-        w: logo.node.width,
-        h: logo.node.height,
-      })));
-      for (const item of pending) {
-        if (item.role === "logo" || item.role === "bg" || !item.node.parent) continue;
-        nudgeOffLogo(item.node, block, format.widthPx, format.heightPx);
-      }
-    }
-
+    const photo = Boolean(imageHash);
     if (imageHash) {
       frame.fills = [{ type: "IMAGE", imageHash, scaleMode: "FILL" }];
     }
-
     hideNestedDisclaimer(frame);
-    if (format.disclaimer === "required") addLegalBar(frame, format);
-    if (format.channel !== "ai") addAgeMark(frame, format);
+    const age = createAgeMark(format, photo);
+    if (reflow) composeFrame(frame, format, pending, age, photo, masterW, masterH, warnings);
+    else adaptFrame(frame, format, pending, age, photo, masterW, masterH, warnings);
+    if (format.maxTextShare && format.maxTextShare > 0) keepTextShare(frame, format.maxTextShare);
     addGuide(frame, format);
     return frame;
   } catch (error) {
     frame.remove();
     throw error;
+  }
+}
+
+interface Item {
+  node: SceneNode;
+  box: { x: number; y: number; w: number; h: number };
+  plate: boolean;
+  stretch: boolean;
+  role: Role | null;
+}
+
+const TEXT_ROLES = ["headline", "subhead", "cta"] as const;
+
+/**
+ * Кадр других пропорций собирается заново по сетке брендбука:
+ * логотип слева с отступом в его высоту, под ним крупный заголовок, KV забирает всё оставшееся место
+ * и уходит за край кадра там же, где в мастере. Дисклеймер — по нижнему краю (в полосе — колонкой).
+ */
+function composeFrame(
+  frame: FrameNode,
+  format: FormatSpec,
+  pending: Item[],
+  age: SceneNode,
+  photo: boolean,
+  masterW: number,
+  masterH: number,
+  warnings: string[],
+): void {
+  const W = format.widthPx;
+  const H = format.heightPx;
+  // Где в мастере лежит текст — до того, как слои сдвинутся.
+  const masterText = pending.filter((item) => item.role === "headline" || item.role === "subhead" || item.role === "cta"
+    || (item.role === "logo" && !isLogoMark(item.node.name)));
+  const textInMaster = masterText.length > 0 ? unionBox(masterText.map((item) => renderBoxOf(item.node, frame))) : null;
+  const logos = pending.filter((item) => item.role === "logo" && !isLogoMark(item.node.name));
+  const marks = pending.filter((item) => item.role === "logo" && isLogoMark(item.node.name));
+  const logoBlock = logos.length > 0 ? unionBox(logos.map((item) => item.box)) : null;
+  const plan = planFrame({
+    width: W,
+    height: H,
+    safePx: format.safePx,
+    logoAspect: logoBlock ? logoBlock.w / logoBlock.h : 4,
+    stackedLogo: largestIsStacked(logos.map((item) => item.box)),
+    ageW: age.width,
+    ageH: age.height,
+    legal: format.disclaimer === "required",
+    textShare: format.maxTextShare,
+  }, format.disclaimerMinPx ?? 0);
+  const limits = typeLimits(W, H, plan.composition);
+  const settled = new Set<SceneNode>();
+  const fail = (item: Item, error: unknown) => {
+    warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
+  };
+
+  if (logos.length > 0) {
+    const fitted = fitCluster(logos.map((item) => item.box), plan.logo, "start");
+    logos.forEach((item, index) => {
+      try {
+        placeScaled(item, frame, fitted[index]);
+        tag(item.node, "logo", item.node.width, item.node.height);
+        settled.add(item.node);
+      } catch (error) {
+        fail(item, error);
+      }
+    });
+  }
+
+  // Сердечко и 18+ — справа на линии логотипа.
+  const lineY = plan.logo.y + plan.logo.h / 2;
+  let cursorRight = W - plan.margin;
+  for (const item of marks) {
+    try {
+      const size = plan.logo.h * 0.85;
+      const k = size / Math.max(1, Math.max(item.box.w, item.box.h));
+      scaleLayer(item.node, k);
+      const box = boxOf(item.node, frame);
+      moveBoxTo(item.node, frame, cursorRight - box.w, lineY - box.h / 2);
+      cursorRight -= box.w + plan.gap * 0.6;
+      tag(item.node, "logo", box.w, box.h);
+      settled.add(item.node);
+    } catch (error) {
+      fail(item, error);
+    }
+  }
+  frame.appendChild(age);
+  if (marks.length > 0) {
+    age.x = cursorRight - age.width;
+    age.y = lineY - age.height / 2;
+  } else {
+    age.x = plan.age.x;
+    age.y = plan.composition === "row" ? plan.age.y : Math.max(plan.age.y, lineY - age.height / 2);
+  }
+  const topRightBottom = Math.max(age.y + age.height, ...marks.map((item) => item.node.y + item.node.height));
+
+  const text = placeTexts(pending, plan.text, limits, plan.composition === "row", settled, format, warnings);
+
+  let legal: FrameNode | null = null;
+  if (plan.legal) {
+    legal = createDisclaimer(plan.legal, format, limits.disclaimer, text.size, photo);
+    frame.appendChild(legal);
+  }
+  let beforeVisual = legal ? legal.x + legal.width : text.right;
+  if (plan.composition === "row" && marks.length === 0) {
+    // В полосе 18+ стоит между дисклеймером и картинкой, а не поверх карты.
+    age.x = beforeVisual + plan.gap * 0.6;
+    age.y = plan.text.y;
+    beforeVisual = age.x + age.width;
+  }
+
+  const { zone, open } = visualZone(
+    plan,
+    W,
+    H,
+    text.bottom,
+    text.right,
+    legal ? legal.y : null,
+    plan.composition === "row" ? beforeVisual : legal ? legal.x + legal.width : null,
+    topRightBottom,
+  );
+  const visuals = pending.filter((item) => item.role === "visual" && !settled.has(item.node));
+  if (visuals.length > 0) {
+    const group = unionBox(visuals.map((item) => item.box));
+    const shown = intersect(group, { x: 0, y: 0, w: masterW, h: masterH }) ?? group;
+    const seen = trimUnderText(shown, textInMaster);
+    const bleed = {
+      l: group.x < -1 && shown.x <= 1,
+      r: group.x + group.w > masterW + 1 && shown.x + shown.w >= masterW - 1,
+      t: group.y < -1 && shown.y <= 1,
+      b: group.y + group.h > masterH + 1 && shown.y + shown.h >= masterH - 1,
+    };
+    const fit = placeVisual(seen, bleed, zone, open, W, H);
+    const clip = figma.createFrame();
+    clip.name = "KV-crop";
+    clip.fills = [];
+    clip.clipsContent = true;
+    frame.insertChild(firstContentIndex(frame), clip);
+    clip.x = fit.clip.x;
+    clip.y = fit.clip.y;
+    clip.resizeWithoutConstraints(Math.max(1, fit.clip.w), Math.max(1, fit.clip.h));
+    for (const item of visuals) {
+      try {
+        scaleLayer(item.node, fit.k);
+        clip.appendChild(item.node);
+        moveBoxTo(item.node, frame, fit.x + (item.box.x - seen.x) * fit.k, fit.y + (item.box.y - seen.y) * fit.k);
+        settled.add(item.node);
+      } catch (error) {
+        fail(item, error);
+      }
+    }
+    tag(clip, "visual", clip.width, clip.height);
+  }
+
+  for (const item of pending) {
+    if (settled.has(item.node)) continue;
+    try {
+      const placed = placeLayer(item.box, masterW, masterH, W, H, !item.plate, item.plate ? 0 : format.safePx);
+      placeScaled(item, frame, placed);
+      if (item.plate) item.node.setPluginData("plate", "1");
+      const slot = item.role ?? (item.plate ? (hasImage(item.node) ? "visual" : "bg") : null);
+      if (slot) tag(item.node, slot, item.node.width, item.node.height);
+    } catch (error) {
+      fail(item, error);
+    }
+  }
+  if (legal) frame.appendChild(legal);
+  frame.appendChild(age);
+}
+
+/** Слой масштабируется и встаёт рамкой в нужную точку, даже если он повёрнут внутри. */
+function placeScaled(item: Item, frame: FrameNode, placed: { k: number; x: number; y: number }): void {
+  scaleLayer(item.node, placed.k);
+  moveBoxTo(item.node, frame, placed.x, placed.y);
+}
+
+/** KV ложится под текст и логотип, но над фоном. */
+function firstContentIndex(frame: FrameNode): number {
+  let index = 0;
+  frame.children.forEach((child, position) => {
+    if (child.getPluginData("plate") === "1" || child.getPluginData("slot") === "bg") index = position + 1;
+  });
+  return index;
+}
+
+function intersect(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const r = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  if (r <= x || bottom <= y) return null;
+  return { x, y, w: r - x, h: bottom - y };
+}
+
+/** Заголовок, подзаголовок и кнопка друг под другом. Кегль подбирается под зону, стиль мастера сохраняется. */
+function placeTexts(
+  pending: Item[],
+  zone: { x: number; y: number; w: number; h: number },
+  limits: ReturnType<typeof typeLimits>,
+  centerVertically: boolean,
+  settled: Set<SceneNode>,
+  format: FormatSpec,
+  warnings: string[],
+): { bottom: number; right: number; size: number } {
+  const present = TEXT_ROLES.filter((role) => pending.some((item) => item.role === role));
+  const share: Record<(typeof TEXT_ROLES)[number], number> = present.length === 1
+    ? { headline: 1, subhead: 1, cta: 1 }
+    : present.includes("cta") && present.length === 3
+      ? { headline: 0.55, subhead: 0.25, cta: 0.2 }
+      : { headline: 0.64, subhead: 0.36, cta: 0.36 };
+  let cursor = zone.y;
+  let right = zone.x;
+  let headlineSize = 0;
+  const placed: SceneNode[] = [];
+  for (const role of present) {
+    for (const item of pending.filter((entry) => entry.role === role)) {
+      const budget = Math.max(4, Math.min(zone.h * share[role], zone.y + zone.h - cursor));
+      try {
+        if (item.node.type === "TEXT") {
+          const lim = limits[role];
+          const cap = role === "headline" || headlineSize <= 0 ? lim.max : Math.min(lim.max, Math.floor(headlineSize * 0.7));
+          const size = fitKeepingStyle(item.node, zone.w, budget, cap, Math.min(lim.min, cap));
+          if (role === "headline") headlineSize = Math.max(headlineSize, size);
+          item.node.x = zone.x;
+          item.node.y = cursor;
+          cursor += item.node.height + Math.max(2, Math.round(size * 0.35));
+        } else {
+          const fitted = fitCluster([item.box], { x: zone.x, y: cursor, w: zone.w, h: budget }, "start");
+          applyFit(item.node, fitted[0]);
+          cursor += item.node.height + Math.max(2, Math.round(zone.h * 0.04));
+        }
+        tag(item.node, role, zone.w, Math.max(item.node.height, budget));
+        settled.add(item.node);
+        placed.push(item.node);
+        right = Math.max(right, item.node.x + item.node.width);
+      } catch (error) {
+        warnings.push(`${format.title}: текст «${item.node.name}» не уложился (${error instanceof Error ? error.message : String(error)})`);
+      }
+    }
+  }
+  if (placed.length === 0) return { bottom: zone.y, right: zone.x, size: 0 };
+  const top = Math.min(...placed.map((node) => node.y));
+  let bottom = Math.max(...placed.map((node) => node.y + node.height));
+  if (centerVertically) {
+    const shift = Math.max(0, (zone.h - (bottom - top)) / 2) - (top - zone.y);
+    for (const node of placed) node.y += shift;
+    bottom += shift;
+  }
+  return { bottom, right, size: headlineSize };
+}
+
+/** Кадр тех же пропорций: мастер масштабируется целиком, как есть; дисклеймер и 18+ добавляются сверху. */
+function adaptFrame(
+  frame: FrameNode,
+  format: FormatSpec,
+  pending: Item[],
+  age: SceneNode,
+  photo: boolean,
+  masterW: number,
+  masterH: number,
+  warnings: string[],
+): void {
+  const W = format.widthPx;
+  const H = format.heightPx;
+  const sx = W / Math.max(1, masterW);
+  const sy = H / Math.max(1, masterH);
+  const k = Math.sqrt(sx * sy);
+  const safe = safeBounds(W, H, format.safePx);
+  const logos: SceneNode[] = [];
+  for (const item of pending) {
+    try {
+      placeScaled(item, frame, { k, x: item.box.x * sx, y: item.box.y * sy });
+      if (item.node.type === "TEXT" && item.role) {
+        const room = safe.x + safe.w - item.node.x;
+        if (item.node.width > room) hugText(item.node, Math.max(4, room));
+      }
+      if (item.role === "logo") logos.push(item.node);
+      if (item.plate) item.node.setPluginData("plate", "1");
+      const slot = item.role ?? (item.plate ? (hasImage(item.node) ? "visual" : "bg") : null);
+      if (slot) tag(item.node, slot, item.node.width, item.node.height);
+    } catch (error) {
+      warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
+    }
+  }
+
+  if (logos.length > 0) {
+    const block = unionBox(logos.map((node) => boxOf(node, frame)));
+    if (block.x < safe.x - 1 || block.y < safe.y - 1 || block.x + block.w > safe.x + safe.w + 1) {
+      const shifted = shiftLogoBlock(logos.map((node) => boxOf(node, frame)), W, H, format.safePx);
+      logos.forEach((node, index) => moveBoxTo(node, frame, shifted[index].x, shifted[index].y));
+    }
+  }
+
+  // Поля мастера: отступ логотипа слева повторяется справа и у дисклеймера.
+  const words = logos.filter((node) => !isLogoMark(node.name));
+  const block = words.length > 0 ? unionBox(words.map((node) => boxOf(node, frame))) : null;
+  const inset = Math.max(format.safePx, block ? Math.min(block.x, W * 0.08) : 0);
+  const limits = typeLimits(W, H);
+  if (format.disclaimer === "required") {
+    const zone = {
+      x: inset,
+      w: W - inset * 2,
+      bottom: safe.y + safe.h - Math.max(0, inset - format.safePx) * 0.5,
+      minH: Math.max(Math.ceil((W * H * 0.05) / Math.max(1, W - inset * 2)), format.disclaimerMinPx ?? 0),
+      maxH: safe.h * 0.3,
+    };
+    const legal = createDisclaimer(zone, format, limits.disclaimer, headlineSizeOf(pending), photo);
+    frame.appendChild(legal);
+    for (const item of pending) {
+      const node = item.node;
+      if (!node.parent || item.plate || item.role === "visual" || item.role === "bg") continue;
+      const box = boxOf(node, frame);
+      if (box.y + box.h > legal.y) moveBoxTo(node, frame, box.x, Math.max(safe.y, legal.y - box.h - 2));
+    }
+  }
+  frame.appendChild(age);
+  // 18+ — на линии логотипа у правого поля, левее сердечка, если оно есть.
+  const marks = logos.filter((node) => isLogoMark(node.name)).map((node) => boxOf(node, frame));
+  const lineY = block ? block.y + block.h / 2 : safe.y + age.height / 2;
+  const rightEdge = marks.length > 0 ? Math.min(...marks.map((box) => box.x)) - Math.max(4, Math.round(age.height * 0.4)) : W - inset;
+  age.x = Math.max(safe.x, rightEdge - age.width);
+  age.y = Math.max(safe.y, lineY - age.height / 2);
+}
+
+function headlineSizeOf(pending: Item[]): number {
+  const node = pending.find((item) => item.role === "headline" && item.node.type === "TEXT")?.node as TextNode | undefined;
+  return node ? textSize(node) : 0;
+}
+
+/** VK Ads: текст не больше 20% кадра. Заголовок и подзаголовок уменьшаются, пока не уложатся. */
+function keepTextShare(frame: FrameNode, limit: number): void {
+  const editable = frame.children.filter((child) => {
+    const slot = child.getPluginData("slot");
+    return child.type === "TEXT" && (slot === "headline" || slot === "subhead" || slot === "cta");
+  }) as TextNode[];
+  for (let step = 0; step < 10; step += 1) {
+    if (textShareOf(frame) <= limit * 0.92) return;
+    for (const node of editable) {
+      const width = Number(node.getPluginData("slotW")) || node.width;
+      const bottom = node.y + node.height;
+      shrinkText(node, 0.9, width);
+      node.y = bottom - node.height;
+    }
   }
 }
 
@@ -418,33 +713,10 @@ function largestIsStacked(boxes: Array<{ w: number; h: number }>): boolean {
   return primary.h > primary.w;
 }
 
-function logoClearance(
-  boxes: Array<{ x: number; y: number; w: number; h: number }>,
-  width: number,
-  height: number,
-  safePx: number,
-  stacked: boolean,
-  zone: { x: number; y: number; w: number; h: number } | undefined,
-): number {
-  if (!zone || boxes.length === 0) return safePx;
-  const fitted = fitCluster(boxes, placeBox(safeBounds(width, height, safePx), zone), "start");
-  const scale = fitted[0]?.k ?? 1;
-  const minY = Math.min(...boxes.map((box) => box.y));
-  const maxY = Math.max(...boxes.map((box) => box.y + box.h));
-  return Math.max(safePx, edgeMarginPx((maxY - minY) * scale, stacked));
-}
-
 function applyFit(node: SceneNode, placed: { k: number; x: number; y: number }): void {
   scaleLayer(node, placed.k);
   node.x = placed.x;
   node.y = placed.y;
-}
-
-function rememberLogo(
-  logos: Array<{ node: SceneNode; x: number; y: number; w: number; h: number }>,
-  node: SceneNode,
-): void {
-  logos.push({ node, x: node.x, y: node.y, w: node.width, h: node.height });
 }
 
 function unionBox(boxes: Array<{ x: number; y: number; w: number; h: number }>): { x: number; y: number; w: number; h: number } {
@@ -455,24 +727,19 @@ function unionBox(boxes: Array<{ x: number; y: number; w: number; h: number }>):
   return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
 }
 
-function nudgeOffLogo(
-  node: SceneNode,
-  logo: { x: number; y: number; w: number; h: number },
-  frameW: number,
-  frameH: number,
-): void {
-  const box = { x: node.x, y: node.y, w: node.width, h: node.height };
-  if (overlapRatio(box, logo) <= 0.01) return;
-  const gap = 4;
-  const right = logo.x + logo.w + gap;
-  const below = logo.y + logo.h + gap;
-  const preferRight = box.x + box.w / 2 >= logo.x + logo.w / 2;
-  if (preferRight && right + box.w <= frameW + 1) {
-    node.x = right;
-    return;
+/** Шрифта мастера нет в этой Figma: такой текст нельзя переверстать, он набирается фирменным или Inter. */
+function replaceMissingFonts(frame: FrameNode, format: FormatSpec, warnings: string[]): void {
+  const missing = frame.findAll((node) => node.type === "TEXT" && (node as TextNode).hasMissingFont) as TextNode[];
+  for (const node of missing) {
+    try {
+      node.fontName = uiFont("Bold");
+    } catch {
+      // Оставляем как есть: проверка покажет проблему.
+    }
   }
-  if (below + box.h <= frameH + 1) node.y = below;
-  else if (right + box.w <= frameW + 1) node.x = right;
+  if (missing.length > 0) {
+    warnings.push(`${format.title}: шрифта мастера нет в этой Figma, заголовок набран ${uiFont("Bold").family}. Установите GT Eesti Pro Display и соберите заново.`);
+  }
 }
 
 function hideNestedDisclaimer(frame: FrameNode): void {
@@ -481,72 +748,75 @@ function hideNestedDisclaimer(frame: FrameNode): void {
   }
 }
 
-function addLegalBar(frame: FrameNode, format: FormatSpec): void {
-  const safe = safeBounds(format.widthPx, format.heightPx, format.safePx);
-  const band = disclaimerBandPx(format.widthPx, format.heightPx, safe.h, format.disclaimerMinPx ?? 0);
-  const top = safe.y + safe.h - band;
-  for (const child of [...frame.children]) {
-    if (!child.visible || child.getPluginData("plate") === "1") continue;
-    const bottom = child.y + child.height;
-    if (bottom > top) child.y = Math.max(safe.y, top - child.height - 2);
-  }
-  const legal = createDisclaimer(safe.w, band, format);
-  frame.appendChild(legal);
-  legal.x = safe.x;
-  legal.y = top;
-  tag(legal, "disclaimer", safe.w, band);
-}
-
 function exportKind(format: FormatSpec): "JPG" | "PNG" {
   if (format.channel === "ooh" || format.fileKind === "jpg") return "JPG";
   return "PNG";
 }
 
-function createDisclaimer(width: number, height: number, format: FormatSpec): FrameNode {
+function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: number; max: number }, headlineSize: number, photo: boolean): FrameNode {
+  const pad = photo ? Math.max(2, Math.round(limit.min * 0.6)) : 0;
   const wrap = figma.createFrame();
   wrap.name = "disclaimer";
-  wrap.resize(Math.max(4, width), Math.max(4, height));
   wrap.clipsContent = true;
-  wrap.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.55 }];
+  wrap.fills = photo ? [{ type: "SOLID", color: hexColor(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
   const text = figma.createText();
   text.name = "disclaimer-text";
   text.fontName = uiFont("Regular");
   text.characters = disclaimerText(format.channel);
   text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
-  text.textAlignHorizontal = "LEFT";
   wrap.appendChild(text);
-  text.x = 4;
-  text.y = 2;
-  const limits = typeLimits(Math.min(format.widthPx, format.heightPx)).disclaimer;
-  fitText(text, Math.max(4, width - 8), Math.max(4, height - 4), limits.max, limits.min);
+  const innerW = Math.max(4, zone.w - pad * 2);
+  const max = Math.max(limit.min, headlineSize > 0 ? Math.min(limit.max, Math.floor(headlineSize * 0.45)) : limit.max);
+  const floor = (zone.fixedH ?? zone.minH) - pad * 2;
+  let size = fitText(text, innerW, Math.max(4, floor), max, limit.min);
+  if (text.height > floor + 0.5 && zone.fixedH == null) {
+    size = fitText(text, innerW, Math.max(4, zone.maxH - pad * 2), max, limit.min);
+  }
   const bold = uiFont("Bold");
   for (const range of legalBoldRanges(text.characters)) {
     if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
   }
+  const room = zone.fixedH != null ? zone.fixedH - pad * 2 : Math.max(floor, Math.min(zone.maxH - pad * 2, text.height));
+  while (text.height > room + 0.5 && size > limit.min) {
+    size = Math.max(limit.min, size - 0.5);
+    text.fontSize = size;
+  }
+  const band = Math.max(zone.fixedH ?? Math.max(zone.minH, Math.min(zone.maxH, text.height + pad * 2)), 4);
+  wrap.resize(Math.max(4, zone.w), band);
+  text.x = pad;
+  text.y = zone.fixedH != null ? Math.max(0, (band - text.height) / 2) : Math.max(0, band - pad - text.height);
+  wrap.x = zone.x;
+  wrap.y = zone.fixedY ?? zone.bottom - band;
+  tag(wrap, "disclaimer", zone.w, band);
   return wrap;
 }
 
-function addAgeMark(frame: FrameNode, format: FormatSpec): void {
-  const safe = safeBounds(format.widthPx, format.heightPx, format.safePx);
+function hexColor(hex: string): RGB {
+  const value = parseInt(hex.replace("#", ""), 16);
+  return { r: ((value >> 16) & 255) / 255, g: ((value >> 8) & 255) / 255, b: (value & 255) / 255 };
+}
+
+/** «18+» белым по фону, как логотип. Плашка — только поверх фото от модели. */
+function createAgeMark(format: FormatSpec, photo: boolean): FrameNode {
+  const short = Math.min(format.widthPx, format.heightPx);
+  const row = compositionOf(format.widthPx, format.heightPx) === "row";
   const text = figma.createText();
   text.name = "age-mark";
   text.fontName = uiFont("Bold");
   text.characters = AGE_MARK;
-  text.fontSize = Math.max(8, Math.round(Math.min(format.widthPx, format.heightPx) * 0.035));
+  text.fontSize = Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03));
   text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
-  text.textAlignHorizontal = "LEFT";
   text.textAutoResize = "WIDTH_AND_HEIGHT";
-  const pad = Math.max(3, Math.round(text.fontSize * 0.4));
+  const pad = photo ? Math.max(3, Math.round(text.fontSize * 0.4)) : 0;
   const badge = figma.createFrame();
   badge.name = "age-mark";
-  badge.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.55 }];
+  badge.fills = photo ? [{ type: "SOLID", color: hexColor(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
   badge.appendChild(text);
   text.x = pad;
   text.y = Math.round(pad / 2);
   badge.resize(Math.max(4, text.width + pad * 2), Math.max(4, text.height + pad));
-  frame.appendChild(badge);
-  badge.x = Math.max(safe.x, safe.x + safe.w - badge.width);
-  badge.y = safe.y;
+  badge.setPluginData("slot", "age");
+  return badge;
 }
 
 function tag(node: SceneNode, role: Role, slotW: number, slotH: number): void {
