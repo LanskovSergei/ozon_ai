@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Продакшен ресайзов</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header>
+        <div class="title">Продакшен ресайзов</div>
+        <div class="sub">Текст остаётся слоем, фон дорисовывается при смене пропорций</div>
+      </header>
+      <nav class="tabs">
+        <button class="tab active" data-tab="master" type="button">Макет</button>
+        <button class="tab" data-tab="formats" type="button">Форматы</button>
+        <button class="tab" data-tab="qa" type="button">Проверка</button>
+        <button class="tab" data-tab="ship" type="button">Сдача</button>
+      </nav>
+
+      <section id="tab-master" class="panel active">
+        <div id="selection" class="card">Выделите один или два фрейма мастера</div>
+        <div id="slots" class="slots"></div>
+        <p class="hint">Можно выделить горизонтальный и вертикальный мастер: для каждого формата берётся ближайший по пропорциям. Текст и логотип остаются слоями и держатся своего края. Фон и key visual при сильной смене пропорций уходят в Nano Banana, исходные пиксели возвращаются поверх. Имена: headline, logo, visual, bg — или пометки #bg и #fix.</p>
+        <label class="field">Название макета
+          <input id="campaign" type="text" value="кредитная-карта" />
+        </label>
+        <label class="field">Подрядчик
+          <input id="contractor" type="text" placeholder="папка и префикс digital" />
+        </label>
+        <details>
+          <summary>Дисклеймер оффера</summary>
+          <p class="legal" id="legal"></p>
+        </details>
+        <label class="check"><input id="ai-enabled" type="checkbox" checked /> Дорисовывать фон, если пропорции далеки от мастера</label>
+        <label class="field">Ключ Gemini
+          <input id="ai-key" type="password" autocomplete="off" placeholder="хранится в этом клиенте Figma" />
+        </label>
+        <p class="hint">Ключ уходит только в Gemini. Близкие форматы, например 1200×628 к мастеру 16:9, собираются без модели. Плоский макет без фото тоже не отправляется.</p>
+        <details>
+          <summary>Параметры модели</summary>
+          <label class="field">Модель
+            <input id="ai-model" type="text" list="ai-models" />
+          </label>
+          <datalist id="ai-models">
+            <option value="gemini-nano-banana-2.1"></option>
+            <option value="gemini-3.1-flash-image"></option>
+            <option value="gemini-3-pro-image"></option>
+            <option value="gemini-2.5-flash-image"></option>
+          </datalist>
+          <div class="row">
+            <label class="field">Размер
+              <select id="ai-size">
+                <option>1K</option>
+                <option selected>2K</option>
+                <option>4K</option>
+              </select>
+            </label>
+            <label class="field">Где оставить исходник
+              <select id="ai-anchor">
+                <option value="center">По центру</option>
+                <option value="start">Слева / сверху</option>
+                <option value="end">Справа / снизу</option>
+              </select>
+            </label>
+          </div>
+          <label class="check"><input id="ai-keep" type="checkbox" checked /> Вернуть исходные пиксели поверх результата</label>
+          <label class="field">Уточнение к промпту
+            <textarea id="ai-extra" rows="2" placeholder="например: фон — сине-фиолетовый градиент, без новых объектов"></textarea>
+          </label>
+          <label class="field">API
+            <select id="ai-mode">
+              <option value="interactions">Interactions API</option>
+              <option value="generateContent">generateContent</option>
+            </select>
+          </label>
+          <label class="field">Базовый URL
+            <input id="ai-base" type="text" />
+          </label>
+          <p class="hint">Для прокси укажите свой адрес и добавьте домен в networkAccess манифеста.</p>
+        </details>
+        <pre id="log" class="log"></pre>
+        <button id="template" class="ghost" type="button">Создать мастер-шаблон</button>
+      </section>
+
+      <section id="tab-formats" class="panel">
+        <p class="hint">В брифе нет таблицы площадок. Ниже стартовый набор, его нужно сверить с медиапланом или заменить своим списком.</p>
+        <input id="search" type="search" placeholder="Поиск формата" />
+        <div id="format-list"></div>
+        <details>
+          <summary>Вставить свои ТТ</summary>
+          <p class="hint">Таблица из Excel или JSON. Колонки: канал, название, ширина px, высота px, охранное поле px, файл, дисклеймер, размер в имени.</p>
+          <textarea id="custom" rows="7" spellcheck="false">channel;title;widthPx;heightPx;safePx;fileKind;disclaimer;sizeLabel
+ooh;Ситиформат;1417;2126;47;tiff;required;1200x1800
+digital;Баннер;300;250;12;jpg;required;300x250
+ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
+          <div class="row">
+            <button id="apply-formats" class="ghost" type="button">Заменить список</button>
+            <button id="reset-formats" class="ghost" type="button">Стартовый набор</button>
+          </div>
+        </details>
+      </section>
+
+      <section id="tab-qa" class="panel">
+        <ul class="criteria">
+          <li>Иерархия: заголовок крупнее подзаголовка и дисклеймера</li>
+          <li>Текст и логотип внутри охранного поля и не наезжают друг на друга</li>
+          <li>Узкий формат остаётся черновиком</li>
+          <li>Дисклеймер дословно из брифа, в AI-ролике его нет</li>
+          <li>Полный набор выбранных форматов</li>
+        </ul>
+        <label class="check"><input id="guides" type="checkbox" /> Показать охранные поля</label>
+        <div id="qa-list" class="issues"></div>
+      </section>
+
+      <section id="tab-ship" class="panel">
+        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра: папка пикселей, файл размер_название_mp4. Digital: папка подрядчика, файл подрядчик_размер.</p>
+        <pre id="tree" class="tree"></pre>
+        <button id="copy" class="ghost" type="button">Скопировать манифест</button>
+      </section>
+
+      <footer>
+        <div id="status" class="status"></div>
+        <div class="row foot">
+          <button id="stop" class="ghost" type="button" disabled>Стоп</button>
+          <button id="generate" class="primary" type="button">Собрать ресайзы</button>
+        </div>
+      </footer>
+    </div>
+    <script src="ui.js"></script>
+  </body>
+</html>
