@@ -2,7 +2,7 @@ import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch } from "..
 import { DISCLAIMER, disclaimerMatches, disclaimerText, legalBoldRanges } from "../src/shared/brand";
 import { offerMissing, outsideSafe, readingOrderIssues } from "../src/shared/checks";
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
-import { aspectOf, disclaimerBandPx, fitCluster, layoutBoxes, needsReflow, shiftLogoBlock, type Aspect } from "../src/shared/layout";
+import { aspectOf, compositionOf, fitCluster, needsReflow, placeVisual, planFrame, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, isFallbackMasterName, isLayoutDiagram } from "../src/shared/masters";
 import { AI_FILM, fullPrompt, shotFrameName, shotSubtitle, toSrt, totalDurationSec, voiceoverText, wordsPerSecond } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
@@ -132,29 +132,71 @@ test("offer marker and role names", () => {
   eq(roleOf("Rectangle 12", { x: 40, y: 40, w: 80, h: 80 }, { w: 1920, h: 1080 }, "RECTANGLE", false), null);
 });
 
-test("aspect and layout stay inside the safe box", () => {
-  const aspects: Aspect[] = ["landscape", "portrait", "square", "strip", "skyscraper"];
+test("grid plan keeps logo, text and disclaimer inside the frame and apart", () => {
   eq(aspectOf(728, 90), "strip");
   eq(aspectOf(160, 600), "skyscraper");
   eq(aspectOf(1920, 1080), "landscape");
   eq(aspectOf(1080, 1920), "portrait");
   eq(aspectOf(1080, 1080), "square");
-  for (const aspect of aspects) {
+  eq(compositionOf(728, 90), "row");
+  eq(compositionOf(1440, 720), "split");
+  eq(compositionOf(600, 600), "stack");
+  eq(compositionOf(3402, 4989), "stack");
+  eq(compositionOf(120, 600), "stack");
+  const sizes: Array<[number, number, number]> = [
+    [3402, 4989, 0], [600, 600, 0], [1080, 1350, 0], [300, 250, 12], [728, 90, 0], [1200, 120, 0],
+    [120, 600, 0], [1440, 720, 20], [17008, 8504, 120], [240, 400, 0], [2160, 3840, 0],
+  ];
+  const inside = (box: { x: number; y: number; w: number; h: number }, w: number, h: number) =>
+    box.x >= -0.5 && box.y >= -0.5 && box.x + box.w <= w + 0.5 && box.y + box.h <= h + 0.5;
+  const apart = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5;
+  for (const [w, h, safe] of sizes) {
     for (const legal of [true, false]) {
-      const boxes = layoutBoxes(aspect, legal);
-      if (legal && !boxes.disclaimer) throw new Error(`${aspect} needs disclaimer`);
-      if (!legal && boxes.disclaimer) throw new Error(`${aspect} should drop disclaimer`);
-      for (const box of Object.values(boxes)) {
-        if (!box) continue;
-        if (box.x < 0 || box.y < 0 || box.x + box.w > 1.001 || box.y + box.h > 1.001) {
-          throw new Error(`${aspect} ${JSON.stringify(box)}`);
-        }
+      const plan = planFrame({ width: w, height: h, safePx: safe, logoAspect: 6.5, stackedLogo: false, ageW: w * 0.05, ageH: h * 0.03, legal });
+      const label = `${w}x${h}`;
+      if (!inside(plan.logo, w, h) || !inside(plan.text, w, h)) throw new Error(`${label} logo/text out of frame`);
+      if (plan.logo.x < safe || plan.margin < safe) throw new Error(`${label} logo inside safe field`);
+      if (Math.abs(plan.logo.x - plan.margin) > 0.5) throw new Error(`${label} logo sits on the left margin`);
+      if (!apart(plan.logo, plan.text)) throw new Error(`${label} text runs into the logo`);
+      if (legal) {
+        if (!plan.legal) throw new Error(`${label} needs disclaimer`);
+        const band = { x: plan.legal.x, y: plan.legal.fixedY ?? plan.legal.bottom - plan.legal.minH, w: plan.legal.w, h: plan.legal.fixedH ?? plan.legal.minH };
+        if (!inside(band, w, h)) throw new Error(`${label} disclaimer out of frame`);
+        if (band.w * band.h < w * h * 0.05 - 1) throw new Error(`${label} disclaimer under 5%`);
+        if (!apart(band, plan.logo)) throw new Error(`${label} disclaimer runs into the logo`);
+        if (plan.composition === "row" && !apart(band, plan.text)) throw new Error(`${label} disclaimer runs into the text`);
+      } else if (plan.legal) {
+        throw new Error(`${label} should drop disclaimer`);
       }
-      if (boxes.logo && boxes.logo.x !== 0) throw new Error(`${aspect} logo should sit on the left`);
+      const { zone } = visualZone(plan, w, h, plan.text.y + plan.text.h * 0.5, plan.text.x + plan.text.w, legal ? h - plan.margin - 40 : null, plan.legal ? plan.legal.x + plan.legal.w : null, plan.age.y + h * 0.03);
+      if (!inside(zone, w, h) || zone.w < 1 || zone.h < 1) throw new Error(`${label} visual zone ${JSON.stringify(zone)}`);
     }
   }
-  const band = disclaimerBandPx(1000, 1000, 1000, 10);
-  if (band < 50) throw new Error(`band ${band} is under 5%`);
+  const limits = typeLimits(3402, 4989);
+  if (limits.headline.max < 300) throw new Error("ooh headline must stay large");
+  if (limits.disclaimer.max >= limits.subhead.min * 2) throw new Error("disclaimer stays small");
+});
+
+test("KV keeps the master's bleed: edge-cut sides stay on the frame edge", () => {
+  // KV_Trail1: видно 1080×1694 снизу, карта срезана слева, справа и снизу.
+  const seen = { x: 0, y: 226, w: 1080, h: 1694 };
+  const bleed = { l: true, r: true, t: false, b: true };
+  const zone = { x: 60, y: 1400, w: 3282, h: 3400 };
+  const fit = placeVisual(seen, bleed, zone, { l: true, r: true, t: false, b: true }, 3402, 4989);
+  if (fit.clip.x !== 0 || fit.clip.x + fit.clip.w !== 3402 || fit.clip.y + fit.clip.h !== 4989) throw new Error(JSON.stringify(fit.clip));
+  if (fit.clip.y !== 1400) throw new Error("KV must not climb over the text");
+  if (seen.w * fit.k < 3402 * 0.6) throw new Error(`KV too small: ${seen.w * fit.k}`);
+  // KV_Trail в полосе: срезан сверху, снизу и справа — прижат к правому краю.
+  const strip = placeVisual({ x: 514, y: 0, w: 1406, h: 1080 }, { l: false, r: true, t: true, b: true }, { x: 560, y: 7, w: 160, h: 76 }, { l: false, r: true, t: true, b: true }, 728, 90);
+  if (strip.clip.x !== 560 || strip.clip.x + strip.clip.w !== 728 || strip.clip.y !== 0 || strip.clip.h !== 90) throw new Error(JSON.stringify(strip.clip));
+  if (strip.x < 560 - 0.01) throw new Error("KV leaks over the disclaimer");
+  // Без среза картинка просто вписывается в зону по центру.
+  const plain = placeVisual({ x: 0, y: 0, w: 100, h: 100 }, { l: false, r: false, t: false, b: false }, { x: 10, y: 10, w: 200, h: 100 }, { l: true, r: true, t: true, b: true }, 300, 300);
+  eq([plain.k, plain.x, plain.y], [1, 60, 10]);
+});
+
+test("layout helpers", () => {
   const shifted = shiftLogoBlock(
     [{ x: 300, y: 10, w: 200, h: 40 }, { x: 510, y: 12, w: 40, h: 36 }],
     1000,
@@ -262,13 +304,12 @@ test("contractor masters are KV_Trail and KV_Trail1, slides are refused", () => 
   eq(chooseContractorMasters([wide, small], new Set([small]))[0], small);
 });
 
-test("same aspect keeps the master, other aspects use the design zones", () => {
-  if (needsReflow(1920, 1080, 1440, 720)) throw new Error("16:9 stays on KV_Trail");
-  if (needsReflow(1920, 1080, 1200, 628)) throw new Error("close landscape stays");
-  if (!needsReflow(1920, 1080, 1080, 1920)) throw new Error("portrait must reflow when only the wide master is used");
+test("same aspect keeps the master, other aspects use the grid", () => {
+  if (needsReflow(1920, 1080, 1280, 720)) throw new Error("16:9 stays on KV_Trail");
+  if (needsReflow(1080, 1920, 2160, 3840)) throw new Error("9:16 stays on KV_Trail1");
+  if (!needsReflow(1920, 1080, 1440, 720)) throw new Error("2:1 is rebuilt, not stretched");
+  if (!needsReflow(1080, 1920, 3402, 4989)) throw new Error("citylight is rebuilt from KV_Trail1");
   if (!needsReflow(1920, 1080, 728, 90)) throw new Error("strip follows the layout diagram");
-  const stacked = layoutBoxes("landscape", true, true);
-  if (!stacked.logo || stacked.logo.x !== 0 || stacked.logo.w > 0.22) throw new Error(JSON.stringify(stacked.logo));
   const zone = { x: 100, y: 40, w: 200, h: 200 };
   const fitted = fitCluster([{ x: 0, y: 0, w: 800, h: 400 }], zone, "center");
   if (Math.abs(fitted[0].k - 0.25) > 1e-9) throw new Error(String(fitted[0].k));

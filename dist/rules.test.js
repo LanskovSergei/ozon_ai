@@ -710,64 +710,10 @@ function aspectOf(width, height) {
   if (ratio <= 0.85) return "portrait";
   return "square";
 }
-var RECIPES = {
-  landscape: {
-    logo: { x: 0, y: 0, w: 0.32, h: 0.14 },
-    headline: { x: 0, y: 0.18, w: 0.46, h: 0.26 },
-    subhead: { x: 0, y: 0.46, w: 0.44, h: 0.14 },
-    cta: { x: 0, y: 0.64, w: 0.28, h: 0.1 },
-    visual: { x: 0.5, y: 0, w: 0.5, h: 0.78 },
-    disclaimer: { x: 0, y: 0.82, w: 1, h: 0.18 }
-  },
-  portrait: {
-    logo: { x: 0, y: 0, w: 0.42, h: 0.09 },
-    headline: { x: 0, y: 0.12, w: 0.92, h: 0.14 },
-    subhead: { x: 0, y: 0.27, w: 0.9, h: 0.08 },
-    visual: { x: 0, y: 0.38, w: 1, h: 0.42 },
-    cta: { x: 0.12, y: 0.82, w: 0.6, h: 0.06 },
-    disclaimer: { x: 0, y: 0.84, w: 1, h: 0.16 }
-  },
-  square: {
-    logo: { x: 0, y: 0, w: 0.34, h: 0.12 },
-    headline: { x: 0, y: 0.16, w: 0.48, h: 0.24 },
-    subhead: { x: 0, y: 0.42, w: 0.46, h: 0.14 },
-    cta: { x: 0, y: 0.58, w: 0.36, h: 0.1 },
-    visual: { x: 0.52, y: 0.12, w: 0.48, h: 0.62 },
-    disclaimer: { x: 0, y: 0.8, w: 1, h: 0.2 }
-  },
-  strip: {
-    logo: { x: 0, y: 0.08, w: 0.16, h: 0.7 },
-    headline: { x: 0.2, y: 0.08, w: 0.32, h: 0.36 },
-    subhead: { x: 0.2, y: 0.46, w: 0.32, h: 0.28 },
-    visual: { x: 0.56, y: 0.08, w: 0.44, h: 0.7 },
-    disclaimer: { x: 0, y: 0.8, w: 1, h: 0.2 }
-  },
-  skyscraper: {
-    logo: { x: 0, y: 0, w: 0.72, h: 0.08 },
-    headline: { x: 0, y: 0.1, w: 0.92, h: 0.14 },
-    subhead: { x: 0, y: 0.25, w: 0.92, h: 0.08 },
-    visual: { x: 0.04, y: 0.36, w: 0.92, h: 0.4 },
-    cta: { x: 0.08, y: 0.78, w: 0.84, h: 0.06 },
-    disclaimer: { x: 0, y: 0.84, w: 1, h: 0.16 }
-  }
-};
-function layoutBoxes(aspect, legal, stacked = false) {
-  const source = RECIPES[aspect];
-  const boxes = {};
-  for (const role of Object.keys(source)) {
-    const box = source[role];
-    if (!box) continue;
-    if (!legal && role === "disclaimer") continue;
-    boxes[role] = { ...box };
-  }
-  if (stacked && boxes.logo) {
-    boxes.logo = { ...boxes.logo, w: Math.min(boxes.logo.w, 0.22) };
-  }
-  return boxes;
-}
+var SAME_RATIO_GAP = 0.04;
 function needsReflow(masterW, masterH, targetW, targetH) {
   if (masterW <= 0 || masterH <= 0 || targetW <= 0 || targetH <= 0) return false;
-  return aspectOf(masterW, masterH) !== aspectOf(targetW, targetH);
+  return Math.abs(Math.log(targetW / targetH / (masterW / masterH))) > SAME_RATIO_GAP;
 }
 function fitCluster(items, zone, anchor) {
   if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
@@ -810,14 +756,157 @@ function shiftLogoBlock(boxes, frameW, frameH, safePx) {
   if (minY + dy < 0) dy = -minY;
   return boxes.map((box) => ({ x: box.x + dx, y: box.y + dy }));
 }
-function disclaimerBandPx(width, height, safeH, statedPx = 0) {
-  const areaFloor = Math.ceil(Math.max(0, height) * DISCLAIMER_MIN_AREA);
-  const aspect = aspectOf(width, height);
-  const ratio = aspect === "strip" ? 0.36 : aspect === "skyscraper" ? 0.2 : 0.16;
-  const designed = Math.max(20, Math.round(Math.max(0, height) * ratio));
-  const room = Math.max(4, Math.round(Math.max(0, safeH)));
-  const band = Math.max(areaFloor, statedPx, Math.min(designed, Math.round(room * 0.42)));
-  return Math.max(4, Math.min(band, room));
+var SPLIT_RATIO = 1.4;
+function compositionOf(width, height) {
+  if (aspectOf(width, height) === "strip") return "row";
+  if (width / height > SPLIT_RATIO) return "split";
+  return "stack";
+}
+function planFrame(input, statedLegalPx = 0) {
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  const composition = compositionOf(W, H);
+  const aspect = Math.max(0.3, Math.min(12, input.logoAspect > 0 ? input.logoAspect : 4));
+  const marginShare = input.stackedLogo ? 1 / 3 : 1;
+  const safe = Math.max(0, input.safePx);
+  let logoH;
+  if (composition === "row") {
+    logoH = input.stackedLogo ? H * 0.6 : H / 3;
+    logoH = Math.min(logoH, W * 0.18 / aspect);
+  } else if (composition === "split") {
+    logoH = Math.min(W * (input.stackedLogo ? 0.1 : 0.2) / aspect, H * (input.stackedLogo ? 0.2 : 0.1));
+  } else {
+    logoH = Math.min(W * (input.stackedLogo ? 0.22 : 0.36) / aspect, H * (input.stackedLogo ? 0.12 : 0.07));
+    logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+  }
+  logoH = Math.max(4, logoH);
+  const logoW = logoH * aspect;
+  const short = Math.min(W, H);
+  const margin = Math.round(Math.max(safe, Math.min(logoH * marginShare, short * 0.14)));
+  const gap = Math.max(4, Math.round(composition === "row" ? logoH * 0.5 : Math.max(margin * 0.5, logoH * 0.5)));
+  const marginV = composition === "row" ? Math.round(Math.max(safe, H * 0.08, 2)) : margin;
+  const logo = {
+    x: margin,
+    y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : margin,
+    w: logoW,
+    h: logoH
+  };
+  const age = { x: W - margin - input.ageW, y: composition === "row" ? marginV : margin };
+  const floor = (zoneW) => Math.max(
+    Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
+    Math.round(statedLegalPx)
+  );
+  if (composition === "row") {
+    const textX = logo.x + logo.w + gap * 1.5;
+    const rest = Math.max(10, W - margin - textX);
+    const textW2 = rest * (input.legal ? 0.32 : 0.5);
+    const legalW = input.legal ? rest * 0.36 : 0;
+    const fixedH = H - marginV * 2;
+    return {
+      composition,
+      margin,
+      gap,
+      logo,
+      age,
+      text: { x: textX, y: marginV, w: textW2, h: fixedH },
+      legal: input.legal ? { x: textX + textW2 + gap, w: legalW, bottom: marginV + fixedH, minH: fixedH, maxH: fixedH, fixedY: marginV, fixedH } : null
+    };
+  }
+  if (composition === "split") {
+    const colW = (W - margin * 2 - gap) * 0.46;
+    const textY2 = logo.y + logo.h + gap;
+    return {
+      composition,
+      margin,
+      gap,
+      logo,
+      age,
+      text: { x: margin, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
+      legal: input.legal ? { x: margin, w: colW, bottom: H - margin, minH: floor(colW), maxH: H * 0.45 } : null
+    };
+  }
+  const textY = logo.y + logo.h + gap;
+  const textW = W - margin * 2;
+  return {
+    composition,
+    margin,
+    gap,
+    logo,
+    age,
+    text: { x: margin, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
+    legal: input.legal ? { x: margin, w: textW, bottom: H - margin, minH: floor(textW), maxH: H * 0.3 } : null
+  };
+}
+function visualZone(plan, width, height, textBottom, textRight, legalTop, legalRight, topRightBottom) {
+  const { margin, gap } = plan;
+  if (plan.composition === "row") {
+    const x = Math.max(textRight, legalRight ?? textRight) + gap;
+    return { zone: { x, y: plan.text.y, w: Math.max(1, width - margin - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
+  }
+  if (plan.composition === "split") {
+    const x = plan.text.x + plan.text.w + gap * 2;
+    const y2 = topRightBottom + gap;
+    return {
+      zone: { x, y: y2, w: Math.max(1, width - margin - x), h: Math.max(1, height - margin - y2) },
+      open: { l: false, r: true, t: true, b: true }
+    };
+  }
+  const y = textBottom + gap;
+  const bottom = (legalTop ?? height - margin) - gap;
+  return {
+    zone: { x: margin, y, w: Math.max(1, width - margin * 2), h: Math.max(1, bottom - y) },
+    open: { l: true, r: true, t: false, b: true }
+  };
+}
+var BLEED_SLACK = 1.3;
+function placeVisual(visible, bleed, zone, open, frameW, frameH) {
+  const eff = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
+  const left = eff.l ? 0 : zone.x;
+  const right = eff.r ? frameW : zone.x + zone.w;
+  const top = eff.t ? 0 : zone.y;
+  const bottom = eff.b ? frameH : zone.y + zone.h;
+  const zw = Math.max(1, right - left);
+  const zh = Math.max(1, bottom - top);
+  const vw = Math.max(1, visible.w);
+  const vh = Math.max(1, visible.h);
+  const kW = zw / vw * (eff.l && eff.r ? BLEED_SLACK : 1);
+  const kH = zh / vh * (eff.t && eff.b ? BLEED_SLACK : 1);
+  const k = Math.max(0.01, Math.min(kW, kH));
+  const w = vw * k;
+  const h = vh * k;
+  const along = (start, size, used, lead, trail) => {
+    if (used <= size) {
+      if (lead && !trail) return start;
+      if (trail && !lead) return start + size - used;
+      return start + (size - used) / 2;
+    }
+    if (lead && !trail) return start + size - used;
+    return start;
+  };
+  return {
+    k,
+    x: along(left, zw, w, eff.l, eff.r),
+    y: along(top, zh, h, eff.t, eff.b),
+    clip: { x: left, y: top, w: zw, h: zh }
+  };
+}
+function typeLimits(width, height, composition = compositionOf(width, height)) {
+  const short = Math.min(width, height);
+  const clamp = (value, min) => Math.max(min, Math.round(value));
+  if (composition === "row") {
+    return {
+      headline: { max: clamp(height * 0.36, 12), min: clamp(height * 0.16, 9) },
+      subhead: { max: clamp(height * 0.2, 9), min: clamp(height * 0.11, 7) },
+      cta: { max: clamp(height * 0.18, 9), min: clamp(height * 0.1, 7) },
+      disclaimer: { max: clamp(height * 0.09, 6), min: 6 }
+    };
+  }
+  return {
+    headline: { max: clamp(short * 0.11, 14), min: clamp(short * 0.045, 10) },
+    subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
+    cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
+    disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
+  };
 }
 
 // src/shared/masters.ts
@@ -1184,29 +1273,73 @@ test("offer marker and role names", () => {
   eq(roleOf("Rectangle 4253065", { x: 0, y: 0, w: 1920, h: 1080 }, { w: 1920, h: 1080 }, "RECTANGLE", false), "bg");
   eq(roleOf("Rectangle 12", { x: 40, y: 40, w: 80, h: 80 }, { w: 1920, h: 1080 }, "RECTANGLE", false), null);
 });
-test("aspect and layout stay inside the safe box", () => {
-  const aspects = ["landscape", "portrait", "square", "strip", "skyscraper"];
+test("grid plan keeps logo, text and disclaimer inside the frame and apart", () => {
   eq(aspectOf(728, 90), "strip");
   eq(aspectOf(160, 600), "skyscraper");
   eq(aspectOf(1920, 1080), "landscape");
   eq(aspectOf(1080, 1920), "portrait");
   eq(aspectOf(1080, 1080), "square");
-  for (const aspect of aspects) {
+  eq(compositionOf(728, 90), "row");
+  eq(compositionOf(1440, 720), "split");
+  eq(compositionOf(600, 600), "stack");
+  eq(compositionOf(3402, 4989), "stack");
+  eq(compositionOf(120, 600), "stack");
+  const sizes = [
+    [3402, 4989, 0],
+    [600, 600, 0],
+    [1080, 1350, 0],
+    [300, 250, 12],
+    [728, 90, 0],
+    [1200, 120, 0],
+    [120, 600, 0],
+    [1440, 720, 20],
+    [17008, 8504, 120],
+    [240, 400, 0],
+    [2160, 3840, 0]
+  ];
+  const inside = (box, w, h) => box.x >= -0.5 && box.y >= -0.5 && box.x + box.w <= w + 0.5 && box.y + box.h <= h + 0.5;
+  const apart = (a, b) => a.x + a.w <= b.x + 0.5 || b.x + b.w <= a.x + 0.5 || a.y + a.h <= b.y + 0.5 || b.y + b.h <= a.y + 0.5;
+  for (const [w, h, safe] of sizes) {
     for (const legal of [true, false]) {
-      const boxes = layoutBoxes(aspect, legal);
-      if (legal && !boxes.disclaimer) throw new Error(`${aspect} needs disclaimer`);
-      if (!legal && boxes.disclaimer) throw new Error(`${aspect} should drop disclaimer`);
-      for (const box of Object.values(boxes)) {
-        if (!box) continue;
-        if (box.x < 0 || box.y < 0 || box.x + box.w > 1.001 || box.y + box.h > 1.001) {
-          throw new Error(`${aspect} ${JSON.stringify(box)}`);
-        }
+      const plan = planFrame({ width: w, height: h, safePx: safe, logoAspect: 6.5, stackedLogo: false, ageW: w * 0.05, ageH: h * 0.03, legal });
+      const label = `${w}x${h}`;
+      if (!inside(plan.logo, w, h) || !inside(plan.text, w, h)) throw new Error(`${label} logo/text out of frame`);
+      if (plan.logo.x < safe || plan.margin < safe) throw new Error(`${label} logo inside safe field`);
+      if (Math.abs(plan.logo.x - plan.margin) > 0.5) throw new Error(`${label} logo sits on the left margin`);
+      if (!apart(plan.logo, plan.text)) throw new Error(`${label} text runs into the logo`);
+      if (legal) {
+        if (!plan.legal) throw new Error(`${label} needs disclaimer`);
+        const band = { x: plan.legal.x, y: plan.legal.fixedY ?? plan.legal.bottom - plan.legal.minH, w: plan.legal.w, h: plan.legal.fixedH ?? plan.legal.minH };
+        if (!inside(band, w, h)) throw new Error(`${label} disclaimer out of frame`);
+        if (band.w * band.h < w * h * 0.05 - 1) throw new Error(`${label} disclaimer under 5%`);
+        if (!apart(band, plan.logo)) throw new Error(`${label} disclaimer runs into the logo`);
+        if (plan.composition === "row" && !apart(band, plan.text)) throw new Error(`${label} disclaimer runs into the text`);
+      } else if (plan.legal) {
+        throw new Error(`${label} should drop disclaimer`);
       }
-      if (boxes.logo && boxes.logo.x !== 0) throw new Error(`${aspect} logo should sit on the left`);
+      const { zone } = visualZone(plan, w, h, plan.text.y + plan.text.h * 0.5, plan.text.x + plan.text.w, legal ? h - plan.margin - 40 : null, plan.legal ? plan.legal.x + plan.legal.w : null, plan.age.y + h * 0.03);
+      if (!inside(zone, w, h) || zone.w < 1 || zone.h < 1) throw new Error(`${label} visual zone ${JSON.stringify(zone)}`);
     }
   }
-  const band = disclaimerBandPx(1e3, 1e3, 1e3, 10);
-  if (band < 50) throw new Error(`band ${band} is under 5%`);
+  const limits = typeLimits(3402, 4989);
+  if (limits.headline.max < 300) throw new Error("ooh headline must stay large");
+  if (limits.disclaimer.max >= limits.subhead.min * 2) throw new Error("disclaimer stays small");
+});
+test("KV keeps the master's bleed: edge-cut sides stay on the frame edge", () => {
+  const seen = { x: 0, y: 226, w: 1080, h: 1694 };
+  const bleed = { l: true, r: true, t: false, b: true };
+  const zone = { x: 60, y: 1400, w: 3282, h: 3400 };
+  const fit = placeVisual(seen, bleed, zone, { l: true, r: true, t: false, b: true }, 3402, 4989);
+  if (fit.clip.x !== 0 || fit.clip.x + fit.clip.w !== 3402 || fit.clip.y + fit.clip.h !== 4989) throw new Error(JSON.stringify(fit.clip));
+  if (fit.clip.y !== 1400) throw new Error("KV must not climb over the text");
+  if (seen.w * fit.k < 3402 * 0.6) throw new Error(`KV too small: ${seen.w * fit.k}`);
+  const strip = placeVisual({ x: 514, y: 0, w: 1406, h: 1080 }, { l: false, r: true, t: true, b: true }, { x: 560, y: 7, w: 160, h: 76 }, { l: false, r: true, t: true, b: true }, 728, 90);
+  if (strip.clip.x !== 560 || strip.clip.x + strip.clip.w !== 728 || strip.clip.y !== 0 || strip.clip.h !== 90) throw new Error(JSON.stringify(strip.clip));
+  if (strip.x < 560 - 0.01) throw new Error("KV leaks over the disclaimer");
+  const plain = placeVisual({ x: 0, y: 0, w: 100, h: 100 }, { l: false, r: false, t: false, b: false }, { x: 10, y: 10, w: 200, h: 100 }, { l: true, r: true, t: true, b: true }, 300, 300);
+  eq([plain.k, plain.x, plain.y], [1, 60, 10]);
+});
+test("layout helpers", () => {
   const shifted = shiftLogoBlock(
     [{ x: 300, y: 10, w: 200, h: 40 }, { x: 510, y: 12, w: 40, h: 36 }],
     1e3,
@@ -1307,13 +1440,12 @@ test("contractor masters are KV_Trail and KV_Trail1, slides are refused", () => 
   eq(chooseContractorMasters([wide, tall, small, { name: "Slide 16:9 - 78", width: 1920, height: 1080 }]).map((item) => item.name), ["KV_Trail", "KV_Trail1"]);
   eq(chooseContractorMasters([wide, small], /* @__PURE__ */ new Set([small]))[0], small);
 });
-test("same aspect keeps the master, other aspects use the design zones", () => {
-  if (needsReflow(1920, 1080, 1440, 720)) throw new Error("16:9 stays on KV_Trail");
-  if (needsReflow(1920, 1080, 1200, 628)) throw new Error("close landscape stays");
-  if (!needsReflow(1920, 1080, 1080, 1920)) throw new Error("portrait must reflow when only the wide master is used");
+test("same aspect keeps the master, other aspects use the grid", () => {
+  if (needsReflow(1920, 1080, 1280, 720)) throw new Error("16:9 stays on KV_Trail");
+  if (needsReflow(1080, 1920, 2160, 3840)) throw new Error("9:16 stays on KV_Trail1");
+  if (!needsReflow(1920, 1080, 1440, 720)) throw new Error("2:1 is rebuilt, not stretched");
+  if (!needsReflow(1080, 1920, 3402, 4989)) throw new Error("citylight is rebuilt from KV_Trail1");
   if (!needsReflow(1920, 1080, 728, 90)) throw new Error("strip follows the layout diagram");
-  const stacked = layoutBoxes("landscape", true, true);
-  if (!stacked.logo || stacked.logo.x !== 0 || stacked.logo.w > 0.22) throw new Error(JSON.stringify(stacked.logo));
   const zone = { x: 100, y: 40, w: 200, h: 200 };
   const fitted = fitCluster([{ x: 0, y: 0, w: 800, h: 400 }], zone, "center");
   if (Math.abs(fitted[0].k - 0.25) > 1e-9) throw new Error(String(fitted[0].k));

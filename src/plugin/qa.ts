@@ -4,6 +4,7 @@ import type { QaIssue } from "../shared/messages";
 import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode } from "../shared/types";
 import { PAGE_NAME } from "./generate";
+import { textShareOf } from "./measure";
 
 interface StoredSpec {
   id: string;
@@ -110,23 +111,13 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   };
   for (const message of readingOrderIssues(sizes)) warn(message);
 
-  if (frame.getPluginData("draft") === "narrow") {
-    warn("Узкий формат — черновик: текст может наехать на логотип, его нужно доверстать.");
-  }
+  for (const message of overlaps(frame)) warn(message.text, message.node);
 
   const logo = childBySlot(frame, "logo");
   if (logo && distorted(logo)) warn("Форма логотипа искажена: масштаб по осям разный", logo);
   if (logo && "effects" in logo && Array.isArray(logo.effects)) {
     const shadow = logo.effects.some((effect) => effect.visible !== false && effect.type === "DROP_SHADOW");
     if (shadow) warn("У логотипа тень — брендбук это запрещает", logo);
-  }
-  const headline = childBySlot(frame, "headline");
-  if (logo && headline) {
-    const ratio = overlapRatio(
-      { x: logo.x, y: logo.y, w: logo.width, h: logo.height },
-      { x: headline.x, y: headline.y, w: headline.width, h: headline.height },
-    );
-    if (ratio > 0.15) warn("Текст наезжает на логотип", headline);
   }
 
   const proof = new Set<string>();
@@ -141,19 +132,47 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   if (spec.channel !== "ai" && frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
     warn("В заголовке и подзаголовке нет маркера оффера: «льгот» или «140»");
   }
-  if (spec.maxTextShare && spec.maxTextShare > 0) {
-    let textArea = 0;
-    for (const node of frame.findAll((child) => child.type === "TEXT" && child.visible)) {
-      const text = node as TextNode;
-      if (text.name === "age-mark" || text.name === "disclaimer-text") continue;
-      if (inherited(text, "slot") === "disclaimer") continue;
-      textArea += Math.max(0, text.width) * Math.max(0, text.height);
-    }
-    if (textArea > frame.width * frame.height * spec.maxTextShare) {
-      warn("Текст занимает больше 20% площади — лимит VK Ads");
-    }
+  if (spec.maxTextShare && spec.maxTextShare > 0 && textShareOf(frame) > spec.maxTextShare) {
+    warn(`Текст занимает больше ${Math.round(spec.maxTextShare * 100)}% площади — лимит VK Ads`);
   }
   return issues;
+}
+
+const OVERLAP_SLOTS = ["logo", "headline", "subhead", "cta", "visual", "disclaimer", "age"];
+const SLOT_LABEL: Record<string, string> = { ...ROLE_LABEL, age: "18+" };
+
+/** Любые два блока кадра не должны залезать друг на друга: логотип, текст, картинка, дисклеймер, 18+. */
+function overlaps(frame: FrameNode): Array<{ text: string; node: SceneNode }> {
+  const full = frame.width * frame.height * 0.8;
+  const blocks = frame.children.filter((child) => child.visible
+    && OVERLAP_SLOTS.includes(child.getPluginData("slot"))
+    && child.getPluginData("plate") !== "1"
+    && child.width * child.height < full);
+  const found: Array<{ text: string; node: SceneNode }> = [];
+  for (let i = 0; i < blocks.length; i += 1) {
+    for (let j = i + 1; j < blocks.length; j += 1) {
+      const a = blocks[i];
+      const b = blocks[j];
+      const slotA = a.getPluginData("slot");
+      const slotB = b.getPluginData("slot");
+      if (slotA === slotB) continue;
+      if (overlayAllowed(a, slotA, slotB) || overlayAllowed(b, slotB, slotA)) continue;
+      const boxA = { x: a.x, y: a.y, w: a.width, h: a.height };
+      const boxB = { x: b.x, y: b.y, w: b.width, h: b.height };
+      const share = Math.max(overlapRatio(boxA, boxB), overlapRatio(boxB, boxA));
+      if (share > 0.03) {
+        const front = slotA === "visual" ? b : a;
+        found.push({ text: `«${SLOT_LABEL[slotA] ?? slotA}» наезжает на «${SLOT_LABEL[slotB] ?? slotB}»`, node: front });
+      }
+    }
+  }
+  return found;
+}
+
+/** Поверх картинки можно класть дисклеймер, 18+ и сердечко — так сделано в мастерах. */
+function overlayAllowed(node: SceneNode, slot: string, other: string): boolean {
+  if (other !== "visual") return false;
+  return slot === "disclaimer" || slot === "age" || /heart/i.test(node.name);
 }
 
 function distorted(node: SceneNode): boolean {

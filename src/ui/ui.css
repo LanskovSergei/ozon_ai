@@ -105,8 +105,8 @@ summary { cursor: pointer; }
   cursor: pointer;
   background: var(--figma-color-bg-secondary);
 }
-.issue.error { background: var(--figma-color-bg-danger); color: var(--figma-color-text-danger); }
-.issue.warn { background: var(--figma-color-bg-warning); color: var(--figma-color-text-warning); }
+.issue.error { background: #fdecec; color: #8a1c1c; border-left: 3px solid #e5383b; }
+.issue.warn { background: #fff6db; color: #6b4e00; border-left: 3px solid #f2b705; }
 .issue span { display: block; }
 .tree {
   white-space: pre-wrap;
