@@ -33,6 +33,7 @@ header { padding: 12px 12px 8px; }
   margin-bottom: 10px;
 }
 .card strong { color: var(--figma-color-text); }
+.card.bad { color: var(--figma-color-text-danger); background: var(--figma-color-bg-danger); }
 .slots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .chip {
   border-radius: 999px;

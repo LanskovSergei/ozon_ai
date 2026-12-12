@@ -14,6 +14,7 @@ interface StoredSpec {
   safePx: number;
   disclaimer: DisclaimerMode;
   sizeLabel: string;
+  maxTextShare?: number;
 }
 
 const SAFE_SLOTS = new Set(["logo", "headline", "subhead", "cta", "disclaimer"]);
@@ -88,8 +89,14 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   if (spec.disclaimer === "required" && legalNodes.length === 0) fail("Нет обязательного дисклеймера");
 
   const legalText = findLegalText(frame);
-  if (spec.disclaimer === "required" && legalText && !disclaimerMatches(legalText.characters)) {
+  if (spec.disclaimer === "required" && legalText && !disclaimerMatches(legalText.characters, spec.channel)) {
     fail("Дисклеймер не совпадает с текстом брифа", legalText);
+  }
+  if (spec.disclaimer === "required") {
+    const bar = legalNodes[0];
+    if (bar && bar.width * bar.height < frame.width * frame.height * 0.05 - 1) {
+      fail("Дисклеймер занимает меньше 5% площади кадра", bar);
+    }
   }
   if (legalText) {
     const slotH = Number(inherited(legalText, "slotH"));
@@ -108,6 +115,11 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   }
 
   const logo = childBySlot(frame, "logo");
+  if (logo && distorted(logo)) warn("Форма логотипа искажена: масштаб по осям разный", logo);
+  if (logo && "effects" in logo && Array.isArray(logo.effects)) {
+    const shadow = logo.effects.some((effect) => effect.visible !== false && effect.type === "DROP_SHADOW");
+    if (shadow) warn("У логотипа тень — брендбук это запрещает", logo);
+  }
   const headline = childBySlot(frame, "headline");
   if (logo && headline) {
     const ratio = overlapRatio(
@@ -129,7 +141,28 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   if (frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
     warn("В заголовке и подзаголовке нет маркера оффера: «льгот» или «140»");
   }
+  if (spec.maxTextShare && spec.maxTextShare > 0) {
+    let textArea = 0;
+    for (const node of frame.findAll((child) => child.type === "TEXT" && child.visible)) {
+      const text = node as TextNode;
+      if (text.name === "age-mark" || text.name === "disclaimer-text") continue;
+      if (inherited(text, "slot") === "disclaimer") continue;
+      textArea += Math.max(0, text.width) * Math.max(0, text.height);
+    }
+    if (textArea > frame.width * frame.height * spec.maxTextShare) {
+      warn("Текст занимает больше 20% площади — лимит VK Ads");
+    }
+  }
   return issues;
+}
+
+function distorted(node: SceneNode): boolean {
+  if (!("relativeTransform" in node)) return false;
+  const transform = node.relativeTransform;
+  const sx = Math.hypot(transform[0][0], transform[1][0]);
+  const sy = Math.hypot(transform[0][1], transform[1][1]);
+  if (sx <= 0.001 || sy <= 0.001) return false;
+  return Math.abs(sx - sy) / Math.max(sx, sy) > 0.08;
 }
 
 function findLegalText(frame: FrameNode): TextNode | null {

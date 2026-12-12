@@ -1,5 +1,12 @@
 import type { MasterInfo } from "../shared/messages";
-import { CONTENT_ROLES, ROLES, roleFromName, type Role } from "../shared/roles";
+import { CONTENT_ROLES, ROLES, roleOf, type Role } from "../shared/roles";
+
+function nodeHasImage(node: SceneNode): boolean {
+  if ("fills" in node && Array.isArray(node.fills)) {
+    return node.fills.some((paint) => paint.type === "IMAGE" && paint.visible !== false);
+  }
+  return false;
+}
 
 export function isMasterNode(node: SceneNode): node is FrameNode | ComponentNode | InstanceNode {
   return node.type === "FRAME" || node.type === "COMPONENT" || node.type === "INSTANCE";
@@ -7,9 +14,19 @@ export function isMasterNode(node: SceneNode): node is FrameNode | ComponentNode
 
 export function findSlots(root: SceneNode): Map<Role, SceneNode> {
   const found = new Map<Role, SceneNode>();
+  const sized = root as SceneNode & { width?: number; height?: number };
+  const frame = typeof sized.width === "number" && typeof sized.height === "number"
+    ? { w: sized.width, h: sized.height }
+    : null;
   const visit = (node: SceneNode, depth: number) => {
     if (node !== root) {
-      const role = roleFromName(node.name);
+      const role = roleOf(
+        node.name,
+        { x: node.x, y: node.y, w: node.width, h: node.height },
+        frame,
+        node.type,
+        nodeHasImage(node),
+      );
       if (role && !found.has(role)) found.set(role, node);
     }
     if (depth >= 4 || !("children" in node)) return;

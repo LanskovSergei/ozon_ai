@@ -1,4 +1,28 @@
+import { BRAND_FONT_FAMILY } from "../shared/brand";
+
 const FALLBACK: FontName = { family: "Inter", style: "Regular" };
+
+let brandReady = false;
+
+/** GT Eesti Pro Display, если шрифт установлен. Иначе дисклеймер собирается Inter. */
+export async function loadBrandFonts(): Promise<void> {
+  await figma.loadFontAsync({ family: "Inter", style: "Regular" });
+  await figma.loadFontAsync({ family: "Inter", style: "Bold" });
+  try {
+    await figma.loadFontAsync({ family: BRAND_FONT_FAMILY, style: "Light" });
+    await figma.loadFontAsync({ family: BRAND_FONT_FAMILY, style: "Regular" });
+    await figma.loadFontAsync({ family: BRAND_FONT_FAMILY, style: "Bold" });
+    brandReady = true;
+  } catch {
+    brandReady = false;
+  }
+}
+
+export function uiFont(weight: "Light" | "Regular" | "Bold"): FontName {
+  if (brandReady) return { family: BRAND_FONT_FAMILY, style: weight };
+  if (weight === "Bold") return { family: "Inter", style: "Bold" };
+  return FALLBACK;
+}
 
 export async function loadTreeFonts(roots: SceneNode[]): Promise<void> {
   const fonts = new Map<string, FontName>();
@@ -33,6 +57,7 @@ export async function loadTreeFonts(roots: SceneNode[]): Promise<void> {
 
 export function fitText(node: TextNode, boxWidth: number, boxHeight: number, maxPx: number, minPx: number): number {
   if (node.fontName === figma.mixed) node.fontName = FALLBACK;
+  node.textAlignHorizontal = "LEFT";
   node.textAutoResize = "HEIGHT";
   node.lineHeight = { unit: "PERCENT", value: 110 };
   node.resize(Math.max(4, boxWidth), Math.max(1, node.height));

@@ -1,17 +1,18 @@
 import { DEFAULT_AI, type AiSettings, type GeminiApiMode, type ImageSize, type OutpaintAnchor } from "../shared/ai";
-import { DISCLAIMER, OFFER_TITLE } from "../shared/brand";
+import { AGE_MARK, DISCLAIMER, disclaimerText, OFFER_TITLE } from "../shared/brand";
 import { parseFormats, STARTER_FORMATS } from "../shared/formats";
 import { buildManifest, deliveryTree } from "../shared/naming";
+import { diagramRefusal, isLayoutDiagram, SELECT_MASTERS_COPY } from "../shared/masters";
 import { ROLE_LABEL } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
 import type { MasterInfo, PluginToUi, QaIssue, UiToPlugin } from "../shared/messages";
 import { outpaintImage } from "./gemini";
 
 const GROUPS: { channel: Channel; title: string; meta: string }[] = [
-  { channel: "ooh", title: "OOH · статика", meta: "TIFF и JPG-превью" },
-  { channel: "dooh", title: "DOOH · цифра", meta: "MP4" },
-  { channel: "digital", title: "Digital", meta: "папка подрядчика" },
-  { channel: "ai", title: "AI-ролик", meta: "без дисклеймера" },
+  { channel: "ooh", title: "OOH · статика", meta: "TIFF и JPG-превью, лист «ТТ_Статика»" },
+  { channel: "dooh", title: "DOOH · цифра", meta: "кадр под MP4, плагин ролик не пишет" },
+  { channel: "digital", title: "Digital", meta: "папка подрядчика, без первой строки дисклеймера" },
+  { channel: "ai", title: "AI-ролик", meta: "9:16, без дисклеймера, не оффер 140 дней" },
 ];
 
 let formats: FormatSpec[] = STARTER_FORMATS.map((format) => ({ ...format }));
@@ -45,7 +46,7 @@ const aiBase = must<HTMLInputElement>("ai-base");
 const logBox = must<HTMLPreElement>("log");
 const stop = must<HTMLButtonElement>("stop");
 
-must<HTMLElement>("legal").textContent = `${OFFER_TITLE}\n\n${DISCLAIMER}`;
+must<HTMLElement>("legal").textContent = `${OFFER_TITLE}\n\n${DISCLAIMER}\n\nDigital, без первой строки:\n${disclaimerText("digital")}\n\nВозрастная отметка: ${AGE_MARK}`;
 
 document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
   tab.addEventListener("click", () => showTab(tab.dataset.tab ?? "master"));
@@ -121,9 +122,18 @@ window.onmessage = (event: MessageEvent) => {
   if (message.type === "error") setStatus(message.message, true);
 };
 
+function blocksGenerate(): boolean {
+  return masters.length === 0 || masters.some((item) => isLayoutDiagram(item.name));
+}
+
 function onGenerate(): void {
+  const diagram = masters.find((item) => isLayoutDiagram(item.name));
+  if (diagram) {
+    setStatus(diagramRefusal(diagram.name), true);
+    return;
+  }
   if (masters.length === 0) {
-    setStatus("Сначала выделите фрейм мастера", true);
+    setStatus(SELECT_MASTERS_COPY, true);
     return;
   }
   const chosen = chosenFormats();
@@ -160,9 +170,16 @@ function chosenFormats(): FormatSpec[] {
 }
 
 function renderSlots(): void {
-  generate.disabled = masters.length === 0;
+  const diagram = masters.find((item) => isLayoutDiagram(item.name));
+  generate.disabled = blocksGenerate();
+  selection.classList.toggle("bad", Boolean(diagram));
+  if (diagram) {
+    selection.textContent = diagramRefusal(diagram.name);
+    slots.innerHTML = "";
+    return;
+  }
   if (masters.length === 0) {
-    selection.innerHTML = "Выделите один или два фрейма мастера";
+    selection.textContent = SELECT_MASTERS_COPY;
     slots.innerHTML = "";
     return;
   }
@@ -311,10 +328,16 @@ function showTab(name: string): void {
 }
 
 function meta(format: FormatSpec): string {
+  const bits: string[] = [];
   if (format.channel === "ooh") {
-    return `${format.sizeLabel} мм · кадр ${format.widthPx}×${format.heightPx} · поле ${format.safePx}px`;
+    bits.push(`${format.sizeLabel} мм`, `кадр ${format.widthPx}×${format.heightPx}`, `поле ${format.safePx}px`);
+    if (format.dpi) bits.push(`${format.dpi} dpi`);
+  } else {
+    bits.push(`${format.widthPx}×${format.heightPx}`, `поле ${format.safePx}px`, format.fileKind);
   }
-  return `${format.widthPx}×${format.heightPx} · поле ${format.safePx}px · ${format.fileKind}`;
+  if (format.durationSec) bits.push(`${format.durationSec} с`);
+  if (format.maxKb) bits.push(format.maxKb % 1024 === 0 ? `до ${format.maxKb / 1024} МБ` : `до ${format.maxKb} КБ`);
+  return bits.join(" · ");
 }
 
 function readAi(): AiSettings {
@@ -349,7 +372,7 @@ function applyAi(ai: AiSettings): void {
 }
 
 function setBusy(busy: boolean): void {
-  generate.disabled = busy || masters.length === 0;
+  generate.disabled = busy || blocksGenerate();
   stop.disabled = !busy;
 }
 

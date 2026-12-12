@@ -1,84 +1,38 @@
-import { DISCLAIMER } from "../shared/brand";
+import { loadBrandFonts, uiFont } from "./fonts";
+import { focusContractorMasters } from "./masters";
 
-export async function createTemplate(): Promise<void> {
-  await figma.loadFontAsync({ family: "Inter", style: "Regular" });
-  await figma.loadFontAsync({ family: "Inter", style: "Medium" });
-  await figma.loadFontAsync({ family: "Inter", style: "Bold" });
+/** Черновик только если в файле нет KV_Trail и KV_Trail1. Это не продакшен-мастер. */
+export async function useContractorMasters(): Promise<string> {
+  return focusContractorMasters(createFallback);
+}
+
+async function createFallback(): Promise<void> {
+  await loadBrandFonts();
 
   const frame = figma.createFrame();
-  frame.name = "Мастер — кредитная карта";
-  frame.resize(1080, 1080);
+  frame.name = "Черновик — не KV_Trail";
+  frame.resize(960, 540);
   frame.clipsContent = true;
-  frame.fills = [{ type: "SOLID", color: hex("#005BFF") }];
+  frame.fills = [{ type: "SOLID", color: { r: 0.91, g: 0.92, b: 0.94 } }];
+  frame.setPluginData("fallback", "1");
 
-  const visual = figma.createRectangle();
-  visual.name = "visual";
-  visual.resize(420, 440);
-  visual.x = 600;
-  visual.y = 160;
-  visual.cornerRadius = 40;
-  visual.fills = [{ type: "SOLID", color: hex("#E7EEFF") }];
-  frame.appendChild(visual);
-
-  frame.appendChild(place(text("logo", "ozon банк", 32, "Bold"), 64, 64));
-  frame.appendChild(place(text("headline", "140 дней", 112, "Bold"), 64, 200));
-  const subhead = text("subhead", "Льготный период\nна покупки на Ozon", 40, "Medium");
-  subhead.resize(500, subhead.height);
-  frame.appendChild(place(subhead, 64, 360));
-
-  const button = figma.createFrame();
-  button.name = "cta";
-  button.resize(240, 72);
-  button.cornerRadius = 16;
-  button.fills = [{ type: "SOLID", color: hex("#FFFFFF") }];
-  const label = text("cta-label", "Оформить", 28, "Bold");
-  label.fills = [{ type: "SOLID", color: hex("#005BFF") }];
-  button.appendChild(label);
-  label.x = 48;
-  label.y = 18;
-  frame.appendChild(place(button, 64, 540));
-
-  const bar = figma.createFrame();
-  bar.name = "disclaimer";
-  bar.resize(1080, 210);
-  bar.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.45 }];
-  const legal = text("disclaimer-text", DISCLAIMER, 15, "Regular");
-  legal.resize(1000, legal.height);
-  bar.appendChild(legal);
-  legal.x = 40;
-  legal.y = 16;
-  frame.appendChild(place(bar, 0, 870));
+  const note = figma.createText();
+  note.name = "note";
+  note.fontName = uiFont("Regular");
+  note.fontSize = 28;
+  note.characters = "Это не мастер.\nОткройте файл «Исходники для подрядчиков»\nи выделите KV_Trail и KV_Trail1.";
+  note.fills = [{ type: "SOLID", color: { r: 0.12, g: 0.14, b: 0.18 } }];
+  note.textAlignHorizontal = "LEFT";
+  note.lineHeight = { unit: "PERCENT", value: 120 };
+  note.textAutoResize = "HEIGHT";
+  note.resize(820, note.height);
+  frame.appendChild(note);
+  note.x = 64;
+  note.y = 180;
 
   const center = figma.viewport.center;
-  frame.x = Math.round(center.x - 540);
-  frame.y = Math.round(center.y - 540);
+  frame.x = Math.round(center.x - 480);
+  frame.y = Math.round(center.y - 270);
   figma.currentPage.selection = [frame];
   figma.viewport.scrollAndZoomIntoView([frame]);
-}
-
-function text(name: string, value: string, size: number, style: string): TextNode {
-  const node = figma.createText();
-  node.name = name;
-  node.fontName = { family: "Inter", style };
-  node.fontSize = size;
-  node.characters = value;
-  node.fills = [{ type: "SOLID", color: hex("#FFFFFF") }];
-  node.lineHeight = { unit: "PERCENT", value: 110 };
-  node.textAutoResize = "HEIGHT";
-  return node;
-}
-
-function place<T extends SceneNode>(node: T, x: number, y: number): T {
-  node.x = x;
-  node.y = y;
-  return node;
-}
-
-function hex(value: string): RGB {
-  const raw = value.replace("#", "");
-  return {
-    r: parseInt(raw.slice(0, 2), 16) / 255,
-    g: parseInt(raw.slice(2, 4), 16) / 255,
-    b: parseInt(raw.slice(4, 6), 16) / 255,
-  };
 }

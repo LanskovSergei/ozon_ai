@@ -2,119 +2,344 @@ import type { Channel, DisclaimerMode, FileKind, FormatSpec } from "./types";
 import { mmToPx } from "./units";
 
 /**
- * Стартовый набор носителей.
- * В презентации брифа нет медиаплана и таблиц площадок — только правила сдачи.
- * Этот список заменяется вставкой своего ТТ, его не нужно считать медиапланом тендера.
+ * Стартовый набор — листы «ТТ_Статика», «ТТ_Цифра», «Digital» и «AI Ролик».
+ * Мастера KV_Trail 1920×1080 и KV_Trail1 1080×1920 в таблицу носителей не входят.
+ * Слайды 16:9 дизайн-системы тоже не носители.
+ *
+ * Не попали в список, потому что из строки нельзя собрать кадр:
+ * статика 5800×3000 без dpi, 6000×3000 без dpi, строка BB без размера;
+ * DOOH MF без размера в пикселях.
  */
 
-function digital(
-  id: string,
-  title: string,
-  width: number,
-  height: number,
-  hint: string,
-  defaultOn = false,
-): FormatSpec {
-  const shortSide = Math.min(width, height);
-  const safePx = height <= 120
-    ? Math.max(4, Math.round(height * 0.08))
-    : Math.max(8, Math.round(shortSide * 0.04));
-  return {
-    id,
-    channel: "digital",
-    title,
-    sizeLabel: `${width}x${height}`,
-    widthPx: width,
-    heightPx: height,
-    safePx,
-    fileKind: "jpg",
-    disclaimer: "required",
-    defaultOn,
-    hint,
-  };
-}
+const AD_LABEL = "Реклама. Рекламодатель: ООО «ОЗОН Банк», ИНН 9703077050";
 
-function screen(
-  channel: "dooh" | "ai",
-  id: string,
-  title: string,
-  width: number,
-  height: number,
-  hint: string,
-  defaultOn = false,
-): FormatSpec {
-  const shortSide = Math.min(width, height);
+function printFormat(args: {
+  id: string;
+  title: string;
+  printW: number;
+  printH: number;
+  infoW: number;
+  infoH: number;
+  dpi: number;
+  disclaimerMm?: number;
+  areaDisclaimer?: boolean;
+  sizeLabel: string;
+  defaultOn?: boolean;
+  hint: string;
+}): FormatSpec {
+  const widthPx = mmToPx(args.printW, args.dpi);
+  const heightPx = mmToPx(args.printH, args.dpi);
+  const insetX = Math.max(0, Math.round((widthPx - mmToPx(args.infoW, args.dpi)) / 2));
+  const insetY = Math.max(0, Math.round((heightPx - mmToPx(args.infoH, args.dpi)) / 2));
+  const stated = args.disclaimerMm ? mmToPx(args.disclaimerMm, args.dpi) : 0;
+  const area = args.areaDisclaimer ? Math.ceil(heightPx * 0.05) : 0;
+  const disclaimerMinPx = Math.max(stated, area);
   return {
-    id,
-    channel,
-    title,
-    sizeLabel: `${width}x${height}`,
-    widthPx: width,
-    heightPx: height,
-    safePx: Math.max(16, Math.round(shortSide * 0.05)),
-    fileKind: "mp4",
-    disclaimer: channel === "ai" ? "omit" : "required",
-    defaultOn,
-    hint,
-  };
-}
-
-function printFormat(
-  id: string,
-  title: string,
-  widthMm: number,
-  heightMm: number,
-  dpi: number,
-  safeMm: number,
-  hint: string,
-  defaultOn = false,
-): FormatSpec {
-  return {
-    id,
+    id: args.id,
     channel: "ooh",
-    title,
-    sizeLabel: `${widthMm}x${heightMm}`,
-    widthPx: mmToPx(widthMm, dpi),
-    heightPx: mmToPx(heightMm, dpi),
-    safePx: mmToPx(safeMm, dpi),
+    title: args.title,
+    sizeLabel: args.sizeLabel,
+    widthPx,
+    heightPx,
+    safePx: Math.max(insetX, insetY),
     fileKind: "tiff",
     disclaimer: "required",
-    defaultOn,
-    hint,
-    widthMm,
-    heightMm,
-    dpi,
+    defaultOn: args.defaultOn ?? false,
+    hint: args.hint,
+    widthMm: args.printW,
+    heightMm: args.printH,
+    dpi: args.dpi,
+    disclaimerMinPx: disclaimerMinPx || undefined,
   };
 }
 
-export const STARTER_FORMATS: FormatSpec[] = [
-  printFormat("ooh-city", "Ситиформат", 1200, 1800, 30, 40, "1200×1800 мм, 30 dpi. Вылеты в кадр не входят.", true),
-  printFormat("ooh-billboard", "Щит 6×3", 6000, 3000, 12, 80, "6000×3000 мм, 12 dpi. Вылеты в кадр не входят.", true),
-  printFormat("ooh-supersite", "Суперсайт 15×5", 15000, 5000, 6, 150, "15000×5000 мм, 6 dpi. Вылеты в кадр не входят."),
-  printFormat("ooh-pillar", "Пиллар", 1400, 3000, 24, 50, "1400×3000 мм, 24 dpi. Вылеты в кадр не входят."),
+function motion(args: {
+  channel: "dooh" | "ai";
+  id: string;
+  title: string;
+  width: number;
+  height: number;
+  durationSec?: number;
+  maxKb?: number;
+  disclaimer: DisclaimerMode;
+  disclaimerPx?: number;
+  safePx?: number;
+  sizeLabel?: string;
+  defaultOn?: boolean;
+  hint: string;
+}): FormatSpec {
+  const area = args.disclaimer === "required" ? Math.ceil(args.height * 0.05) : 0;
+  const stated = args.disclaimerPx ?? 0;
+  const disclaimerMinPx = args.disclaimer === "required" ? Math.max(stated, area) : undefined;
+  return {
+    id: args.id,
+    channel: args.channel,
+    title: args.title,
+    sizeLabel: args.sizeLabel ?? `${args.width}x${args.height}`,
+    widthPx: args.width,
+    heightPx: args.height,
+    safePx: args.safePx ?? (stated > 0 ? stated : area),
+    fileKind: "mp4",
+    disclaimer: args.disclaimer,
+    defaultOn: args.defaultOn ?? false,
+    hint: args.hint,
+    durationSec: args.durationSec,
+    maxKb: args.maxKb,
+    disclaimerMinPx,
+  };
+}
 
-  screen("dooh", "dooh-fhd", "DOOH FHD", 1920, 1080, "Горизонтальный экран", true),
-  screen("dooh", "dooh-portrait", "DOOH портрет", 1080, 1920, "Вертикальный экран", true),
-  screen("dooh", "dooh-uhd", "DOOH 4K", 3840, 2160, "Горизонтальный 4K"),
-  screen("dooh", "dooh-hd", "DOOH HD", 1280, 720, "Горизонтальный HD"),
-  screen("dooh", "dooh-square", "DOOH квадрат", 1080, 1080, "Квадратный экран"),
+function banner(args: {
+  id: string;
+  title: string;
+  width: number;
+  height: number;
+  fileKind?: FileKind;
+  maxKb?: number;
+  disclaimer?: DisclaimerMode;
+  safePx?: number;
+  sizeLabel?: string;
+  defaultOn?: boolean;
+  hint: string;
+  maxTextShare?: number;
+  adLabel?: string;
+}): FormatSpec {
+  return {
+    id: args.id,
+    channel: "digital",
+    title: args.title,
+    sizeLabel: args.sizeLabel ?? `${args.width}x${args.height}`,
+    widthPx: args.width,
+    heightPx: args.height,
+    safePx: args.safePx ?? 0,
+    fileKind: args.fileKind ?? "jpg",
+    disclaimer: args.disclaimer ?? "required",
+    defaultOn: args.defaultOn ?? false,
+    hint: args.hint,
+    maxKb: args.maxKb,
+    maxTextShare: args.maxTextShare,
+    adLabel: args.adLabel,
+  };
+}
 
-  digital("d-300x250", "Медиабаннер", 300, 250, "Yandex / VK / myTarget", true),
-  digital("d-240x400", "240×400", 240, 400, "Yandex"),
-  digital("d-300x600", "300×600", 300, 600, "Yandex", true),
-  digital("d-728x90", "728×90", 728, 90, "Yandex", true),
-  digital("d-160x600", "160×600", 160, 600, "Yandex"),
-  digital("d-970x250", "970×250", 970, 250, "Yandex"),
-  digital("d-320x50", "320×50", 320, 50, "Мобильный баннер"),
-  digital("d-320x100", "320×100", 320, 100, "Мобильный баннер"),
-  digital("d-336x280", "336×280", 336, 280, "IAB"),
-  digital("d-1080", "Квадрат 1080", 1080, 1080, "VK / performance", true),
-  digital("d-1080x1350", "Портрет 4:5", 1080, 1350, "VK"),
-  digital("d-stories", "Stories", 1080, 1920, "Stories", true),
-  digital("d-1920x1080", "Обложка 16:9", 1920, 1080, "Digital / video cover", true),
-
-  screen("ai", "ai-fhd", "AI-ролик", 1920, 1080, "Кадр раскадровки. Дисклеймер не ставится. Размер замените, если во вкладке ТТ он другой.", true),
+const OOH: FormatSpec[] = [
+  printFormat({
+    id: "ooh-cf-1200x1760",
+    title: "CF 1,2×1,8",
+    printW: 1200,
+    printH: 1760,
+    infoW: 1070,
+    infoH: 1660,
+    dpi: 72,
+    areaDisclaimer: true,
+    sizeLabel: "1200x1760",
+    defaultOn: true,
+    hint: "Запечатка 1200×1760 мм, инфополе 1070×1660 мм, 72 dpi, TIFF. Дисклеймер не меньше 5% площади.",
+  }),
+  printFormat({
+    id: "ooh-bb-5700x2900-60",
+    title: "BB 6×3 5700×2900",
+    printW: 5700,
+    printH: 2900,
+    infoW: 5600,
+    infoH: 2800,
+    dpi: 60,
+    disclaimerMm: 35,
+    sizeLabel: "5700x2900",
+    hint: "Запечатка 5700×2900 мм, инфополе 5600×2800 мм, дисклеймер 35 мм, 60 dpi, TIFF.",
+  }),
+  printFormat({
+    id: "ooh-bb-6000x3000-60-29",
+    title: "BB 6×3 6000×3000 · 60 dpi · 29 мм",
+    printW: 6000,
+    printH: 3000,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 60,
+    disclaimerMm: 29,
+    sizeLabel: "6000x3000_60dpi_29mm",
+    hint: "Запечатка 6000×3000 мм, инфополе 5800×2800 мм, дисклеймер 29 мм, 60 dpi, TIFF.",
+  }),
+  printFormat({
+    id: "ooh-bb-6000x3000-40-35",
+    title: "BB 6×3 6000×3000 · 40 dpi · 35 мм",
+    printW: 6000,
+    printH: 3000,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 40,
+    disclaimerMm: 35,
+    sizeLabel: "6000x3000_40dpi_35mm",
+    hint: "Запечатка 6000×3000 мм, инфополе 5800×2800 мм, дисклеймер 35 мм, 40 dpi, TIFF.",
+  }),
+  printFormat({
+    id: "ooh-bb-6000x3000-60-35",
+    title: "BB 6×3 6000×3000 · 60 dpi · 35 мм",
+    printW: 6000,
+    printH: 3000,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 60,
+    disclaimerMm: 35,
+    sizeLabel: "6000x3000_60dpi_35mm",
+    hint: "Запечатка 6000×3000 мм, инфополе 5800×2800 мм, дисклеймер 35 мм, 60 dpi, TIF.",
+  }),
+  printFormat({
+    id: "ooh-bb-6100x3050-60",
+    title: "BB 6×3 6100×3050",
+    printW: 6100,
+    printH: 3050,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 60,
+    disclaimerMm: 29,
+    sizeLabel: "6100x3050",
+    hint: "Запечатка 6100×3050 мм, инфополе 5800×2800 мм, дисклеймер 29 мм, 60 dpi, TIFF.",
+  }),
+  printFormat({
+    id: "ooh-bb-6100x3100-60",
+    title: "BB 6×3 6100×3100",
+    printW: 6100,
+    printH: 3100,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 60,
+    disclaimerMm: 29,
+    sizeLabel: "6100x3100",
+    hint: "Запечатка 6100×3100 мм, инфополе 5800×2800 мм, дисклеймер 29 мм, 60 dpi, TIFF.",
+  }),
+  printFormat({
+    id: "ooh-bb-6150x3000-60",
+    title: "BB 6×3 6150×3000",
+    printW: 6150,
+    printH: 3000,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 60,
+    disclaimerMm: 29,
+    sizeLabel: "6150x3000",
+    hint: "Запечатка 6150×3000 мм, инфополе 5800×2800 мм, дисклеймер 29 мм, 60 dpi, TIF.",
+  }),
 ];
+
+const DOOH: FormatSpec[] = [
+  motion({ channel: "dooh", id: "dooh-dbs-2160x3840", title: "DBS 0,81×1,44", width: 2160, height: 3840, durationSec: 5, disclaimer: "required", disclaimerPx: 25, defaultOn: true, hint: "2160×3840, 5 с, H.264. Дисклеймер 25 px." }),
+  motion({ channel: "dooh", id: "dooh-dcf-416x572", title: "DCF 1,2×1,8 416×572", width: 416, height: 572, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "416×572, 5 с, H.264. Дисклеймер 10 px." }),
+  motion({ channel: "dooh", id: "dooh-dcf-512x704", title: "DCF 1,2×1,8 512×704", width: 512, height: 704, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "512×704, 5 с, H.264. Дисклеймер 8 px." }),
+  motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15×5 1248×416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "1248×416, 5 с, H.264. Дисклеймер 10 px." }),
+  motion({ channel: "dooh", id: "dooh-dss-900x300", title: "DSS 15×5 900×300", width: 900, height: 300, durationSec: 5, disclaimer: "required", hint: "900×300, 5 с, H.264. Дисклеймер не меньше 5% площади." }),
+  motion({ channel: "dooh", id: "dooh-dcb-440x320", title: "DCB 3,7×2,7 440×320", width: 440, height: 320, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "440×320, 5 с, H.264. Дисклеймер 7 px." }),
+  motion({ channel: "dooh", id: "dooh-dcb-770x562", title: "DCB 3,7×2,7 770×562", width: 770, height: 562, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "770×562, 5 с, H.264. Дисклеймер 9 px." }),
+  motion({ channel: "dooh", id: "dooh-dcb-960x720", title: "DCB 3,7×2,7 960×720", width: 960, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "960×720, 5 с, H.264. Дисклеймер 9 px." }),
+  motion({ channel: "dooh", id: "dooh-dcb-768x544", title: "DCB 4×3 768×544", width: 768, height: 544, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "768×544, 5 с, H.264. Дисклеймер 8 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-1152x576", title: "DBB 6×3 1152×576", width: 1152, height: 576, durationSec: 5, disclaimer: "required", hint: "1152×576, 5 с, H.264. Дисклеймер не меньше 5% площади." }),
+  motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6×3 1440×720 · 5 с", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440×720, 5 с, H.264. Дисклеймер 20 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6×3 540×270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540×270, 5 с, H.264. Дисклеймер 7 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6×3 592×304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592×304, 5 с, H.264. Дисклеймер 9 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6×3 720×360 · 5 с", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720×360, 5 с. В ТТ также AVI. Дисклеймер 30 px." }),
+  motion({
+    channel: "dooh",
+    id: "dooh-dbb-1000x500",
+    title: "DBB 6×3 1000×500",
+    width: 1000,
+    height: 500,
+    durationSec: 10,
+    disclaimer: "required",
+    disclaimerPx: 12,
+    safePx: 100,
+    hint: "1000×500, в скобках ТТ 800×400. 10 с, H.264. Дисклеймер 12 px.",
+  }),
+  motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6×3 1440×720 · 10 с", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440×720, 10 с, H.264. Дисклеймер 20 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6×3 576×288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576×288, 10 с. В ТТ строка помечена «можно пропустить». Дисклеймер 30 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6×3 720×360 · 10 с", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_10s", hint: "720×360, 10 с. В ТТ также AVI. Дисклеймер 30 px." }),
+];
+
+const PROGRAMMATIC: Array<[number, number, boolean?]> = [
+  [240, 400],
+  [300, 250, true],
+  [300, 600, true],
+  [160, 600],
+  [300, 300],
+  [970, 250],
+  [336, 280],
+  [320, 480],
+  [480, 320],
+  [320, 100],
+  [250, 250],
+  [720, 1280, true],
+  [1280, 720, true],
+  [300, 100],
+  [240, 600],
+  [1000, 120],
+  [200, 200],
+  [120, 600],
+  [300, 500],
+];
+
+const DIGITAL: FormatSpec[] = [
+  banner({ id: "dig-vk-600x600", title: "VK 1:1", width: 600, height: 600, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG или PNG. Нужна возрастная маркировка. Текст на изображении не больше 20%." }),
+  banner({ id: "dig-vk-1080x1350", title: "VK 4:5", width: 1080, height: 1350, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG или PNG. Нужна возрастная маркировка. Текст на изображении не больше 20%." }),
+  banner({ id: "dig-vk-1080x607", title: "VK 16:9", width: 1080, height: 607, maxKb: 1024, maxTextShare: 0.2, hint: "JPG или PNG. Нужна возрастная маркировка. Текст на изображении не больше 20%." }),
+  banner({ id: "dig-vk-256x256", title: "VK иконка", width: 256, height: 256, maxKb: 1024, hint: "Иконка 256×256, не баннер. JPG или PNG." }),
+  banner({ id: "dig-avito-n-600x1200", title: "Avito натив 1:2", width: 600, height: 1200, maxKb: 2048, hint: "Нативный баннер. JPG или PNG." }),
+  banner({ id: "dig-avito-n-472x628", title: "Avito натив 3:4", width: 472, height: 628, maxKb: 2048, hint: "Нативный баннер. JPG или PNG." }),
+  banner({ id: "dig-avito-n-720x240", title: "Avito натив 3:1", width: 720, height: 240, maxKb: 2048, hint: "Нативный баннер. JPG или PNG." }),
+  banner({ id: "dig-avito-logo-50x50", title: "Avito логотип", width: 50, height: 50, maxKb: 250, hint: "Логотип площадки 50×50, не баннер. JPEG или PNG, до 250 КБ." }),
+  ...PROGRAMMATIC.map(([width, height, on]) => banner({
+    id: `dig-prg-${width}x${height}`,
+    title: `Programmatic ${width}×${height}`,
+    width,
+    height,
+    maxKb: 150,
+    defaultOn: on === true,
+    hint: "JPG, PNG или GIF.",
+    adLabel: AD_LABEL,
+  })),
+  banner({ id: "dig-bankiros-1200x120", title: "Банкирос desk 1200×120", width: 1200, height: 120, fileKind: "gif", maxKb: 150, hint: "Перетяжка, первый ресайз, desk. GIF.", adLabel: AD_LABEL }),
+  banner({ id: "dig-bankiros-740x370", title: "Банкирос mob 740×370", width: 740, height: 370, fileKind: "gif", maxKb: 150, hint: "Перетяжка, первый ресайз, mob. GIF.", adLabel: AD_LABEL }),
+  banner({ id: "dig-bankiros-1200x240", title: "Банкирос desk 1200×240", width: 1200, height: 240, fileKind: "gif", maxKb: 150, hint: "Перетяжка, второй ресайз, desk. GIF.", adLabel: AD_LABEL }),
+  banner({ id: "dig-bankiros-495x360", title: "Банкирос mob 495×360", width: 495, height: 360, fileKind: "gif", maxKb: 150, hint: "Перетяжка, mob. Во втором и третьем ресайзе размер один и тот же. GIF.", adLabel: AD_LABEL }),
+  banner({ id: "dig-bankiros-1200x500", title: "Банкирос desk 1200×500", width: 1200, height: 500, fileKind: "gif", maxKb: 150, hint: "Перетяжка, третий ресайз, desk. GIF.", adLabel: AD_LABEL }),
+  banner({ id: "dig-avito-m-600x750", title: "Avito медиа 600×750", width: 600, height: 750, maxKb: 2048, hint: "Медийный баннер. JPG или PNG." }),
+  banner({ id: "dig-avito-m-720x540", title: "Avito медиа 720×540", width: 720, height: 540, maxKb: 2048, hint: "Медийный баннер. JPG или PNG." }),
+  banner({ id: "dig-avito-m-472x472", title: "Avito медиа 472×472", width: 472, height: 472, maxKb: 2048, hint: "Медийный баннер. JPG или PNG." }),
+  banner({ id: "dig-avito-m-1372x512", title: "Avito медиа 1372×512", width: 1372, height: 512, maxKb: 2048, hint: "Медийный баннер. JPG или PNG." }),
+  banner({ id: "dig-fm-1000x750", title: "Formats Media ТГБ", width: 1000, height: 750, maxKb: 1024, hint: "ТГБ 4:3, 1000×750. JPG или PNG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-gnezdo-400x400", title: "Gnezdo ТГБ", width: 400, height: 400, maxKb: 200, hint: "Не меньше 400×400. JPEG, PNG или WEBP.", adLabel: AD_LABEL }),
+  banner({
+    id: "dig-rent-400x300",
+    title: "Native Rent 4:3",
+    width: 400,
+    height: 300,
+    maxKb: 400,
+    disclaimer: "omit",
+    safePx: 30,
+    hint: "Не меньше 400×300, горизонталь. В ТТ у дисклеймера прочерк. Значимое в центре: сверху и снизу может срезаться до 10%, по бокам нет.",
+    adLabel: AD_LABEL,
+  }),
+  banner({ id: "dig-scan-240x400", title: "Scanners 240×400", width: 240, height: 400, maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-300x250", title: "Scanners 300×250", width: 300, height: 250, maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-250x250", title: "Scanners 250×250", width: 250, height: 250, maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-120x600", title: "Scanners 120×600", width: 120, height: 600, maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-728x90", title: "Scanners 728×90", width: 728, height: 90, maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
+];
+
+const AI: FormatSpec[] = [
+  motion({
+    channel: "ai",
+    id: "ai-9x16",
+    title: "AI-ролик 9:16",
+    width: 1080,
+    height: 1920,
+    durationSec: 10,
+    maxKb: 51200,
+    disclaimer: "omit",
+    defaultOn: true,
+    hint: "1080×1920, до 10 с, до 50 МБ. Нужны субтитры и закадровый голос. Сценарий — страховка от мошенничества в приложении, не оффер «140 дней». Дисклеймер не ставится.",
+  }),
+];
+
+export const STARTER_FORMATS: FormatSpec[] = [...OOH, ...DOOH, ...DIGITAL, ...AI];
 
 const CHANNELS: Channel[] = ["ooh", "dooh", "digital", "ai"];
 const KINDS: FileKind[] = ["jpg", "png", "gif", "html", "tiff", "mp4"];

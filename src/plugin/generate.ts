@@ -1,12 +1,14 @@
-import { isFullBleed, isPlate, outpaintPlan, pickMaster, placeLayer, type LayerFacts } from "../shared/adapt";
-import { DISCLAIMER } from "../shared/brand";
-import { aspectOf, safeBounds, typeLimits } from "../shared/layout";
+import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch, type LayerFacts } from "../shared/adapt";
+import { AGE_MARK, disclaimerText, legalBoldRanges } from "../shared/brand";
+import { overlapRatio } from "../shared/checks";
+import { edgeMarginPx, aspectOf, disclaimerBandPx, fitCluster, layoutBoxes, needsReflow, placeBox, safeBounds, shiftLogoBlock, typeLimits } from "../shared/layout";
 import type { GenerateRequest } from "../shared/messages";
 import { filesFor, layerNameFor } from "../shared/naming";
-import { roleFromName, type Role } from "../shared/roles";
+import { isProtectedVisual, roleFromName, roleOf, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
 import { requestImage } from "./bridge";
-import { fitText, loadTreeFonts, scaleLayer } from "./fonts";
+import { fitText, loadBrandFonts, loadTreeFonts, scaleLayer, uiFont } from "./fonts";
+import { resolveMasters, type MasterNode } from "./masters";
 import { isMasterNode } from "./slots";
 
 export const PAGE_NAME = "Ресайзы";
@@ -17,8 +19,6 @@ const SECTION_TITLE: Record<Channel, string> = {
   digital: "Digital",
   ai: "AI-ролик",
 };
-
-type MasterNode = FrameNode | ComponentNode | InstanceNode;
 
 let cancelled = false;
 
@@ -36,22 +36,27 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     throw new Error("Для digital нужно имя подрядчика: оно становится папкой и префиксом файла");
   }
 
-  const masters: MasterNode[] = [];
+  const selected: MasterNode[] = [];
   for (const id of request.masterIds) {
     const node = await figma.getNodeByIdAsync(id);
-    if (node && node.type !== "DOCUMENT" && node.type !== "PAGE" && isMasterNode(node)) masters.push(node);
+    if (node && node.type !== "DOCUMENT" && node.type !== "PAGE" && isMasterNode(node)) selected.push(node);
   }
-  if (masters.length === 0) throw new Error("Выделите фрейм мастер-макета");
+  const resolved = await resolveMasters(selected);
+  const masters = resolved.masters;
+  if (masters.length === 0) {
+    throw new Error("Выделите KV_Trail и KV_Trail1 из файла «Исходники для подрядчиков»");
+  }
 
   const named = masters.some((master) => master.children.some((child) => roleFromName(child.name)));
   await loadTreeFonts(masters);
+  await loadBrandFonts();
 
   const page = await ensurePage();
   clearPack(page);
   page.setPluginData("campaign", campaign);
   page.setPluginData("contractor", contractor);
 
-  const warnings: string[] = [];
+  const warnings: string[] = [...resolved.notes];
   if (!named) {
     warnings.push("Слои не названы. Масштаб и дорисовка сработают, но проверка не отличит логотип от фона. Назовите слои или пометьте #bg и #fix.");
   }
@@ -61,6 +66,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
   let count = 0;
   let painted = 0;
   let notedKey = false;
+  let notedAi = false;
 
   for (const format of request.formats) {
     if (cancelled) {
@@ -68,6 +74,10 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       break;
     }
     const spec = withDisclaimer(format, request.overrides);
+    if (spec.channel === "ai" && !notedAi) {
+      notedAi = true;
+      warnings.push("AI-ролик — кадр 1080×1920 без дисклеймера. Сценарий ТЗ про страховку от мошенничества в приложении, это не макет «140 дней». MP4 плагин не собирает.");
+    }
     const master = pickMaster(masters, spec.widthPx, spec.heightPx);
     const art = plateHasArt(master);
     const plan = outpaintPlan(master.width, master.height, spec.widthPx, spec.heightPx, request.ai.model);
@@ -110,7 +120,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       completed.push(spec.id);
       count += 1;
       figma.ui.postMessage({ type: "progress", done: count, total: request.formats.length });
-      postLog(`${label}: готово${imageHash ? " (фон от модели)" : ""}`);
+      postLog(`${label}: готово из «${master.name}»${imageHash ? " (фон от модели)" : ""}`);
     } catch (error) {
       warnings.push(`${spec.title}: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -179,12 +189,23 @@ function facts(node: SceneNode, masterW: number, masterH: number): LayerFacts {
   return {
     name: node.name,
     type: node.type,
+    x: node.x,
+    y: node.y,
     w: node.width,
     h: node.height,
     hasImage: hasImage(node),
     masterW,
     masterH,
   };
+}
+
+function carriesOfferImage(master: MasterNode): boolean {
+  const visit = (node: SceneNode): boolean => {
+    if (isProtectedVisual(node.name) && hasImage(node)) return true;
+    if ("children" in node) return node.children.some((child) => visit(child));
+    return false;
+  };
+  return visit(master);
 }
 
 function plateHasArt(master: MasterNode): boolean {
@@ -229,20 +250,26 @@ function buildFrame(
   try {
     const masterW = master.width;
     const masterH = master.height;
-    const items = frame.children.map((child) => ({
-      node: child,
-      box: { x: child.x, y: child.y, w: child.width, h: child.height },
-      plate: isPlate(facts(child, masterW, masterH)),
-      role: roleFromName(child.name),
-    }));
+    const items = frame.children.map((child) => {
+      const layer = facts(child, masterW, masterH);
+      return {
+        node: child,
+        box: { x: child.x, y: child.y, w: child.width, h: child.height },
+        plate: isPlate(layer),
+        stretch: shouldStretch(layer),
+        role: roleOf(child.name, { x: child.x, y: child.y, w: child.width, h: child.height }, { w: masterW, h: masterH }, child.type, hasImage(child)),
+      };
+    });
     if (frame.layoutMode !== "NONE") frame.layoutMode = "NONE";
     frame.resizeWithoutConstraints(format.widthPx, format.heightPx);
     frame.clipsContent = true;
     frame.name = layerNameFor(files);
     frame.setPluginData("pack", "frame");
     frame.setPluginData("formatId", format.id);
-    frame.setPluginData("mode", imageHash ? "adapt-ai" : "adapt");
-    frame.setPluginData("hasArt", art || imageHash ? "1" : "0");
+    const reflow = needsReflow(masterW, masterH, format.widthPx, format.heightPx);
+    frame.setPluginData("mode", imageHash ? "adapt-ai" : reflow ? "design" : "adapt");
+    frame.setPluginData("sourceMaster", master.name);
+    frame.setPluginData("hasArt", art || imageHash || carriesOfferImage(master) ? "1" : "0");
     const aspect = aspectOf(format.widthPx, format.heightPx);
     if (aspect === "strip" || aspect === "skyscraper") frame.setPluginData("draft", "narrow");
     frame.setPluginData("layerName", frame.name);
@@ -255,9 +282,12 @@ function buildFrame(
       safePx: format.safePx,
       disclaimer: format.disclaimer,
       sizeLabel: format.sizeLabel,
+      maxTextShare: format.maxTextShare,
     }));
     frame.exportSettings = [{ format: exportKind(format), contentsOnly: true, suffix: "" }];
 
+    const logos: Array<{ node: SceneNode; x: number; y: number; w: number; h: number }> = [];
+    const pending: typeof items = [];
     for (const item of items) {
       try {
         if (item.role === "disclaimer") {
@@ -268,21 +298,80 @@ function buildFrame(
           item.node.remove();
           continue;
         }
-        if (isFullBleed(item.box, masterW, masterH) && item.node.type !== "TEXT" && "resize" in item.node) {
+        if (item.stretch && "resize" in item.node) {
           item.node.resize(Math.max(1, (item.box.w / masterW) * format.widthPx), Math.max(1, (item.box.h / masterH) * format.heightPx));
           item.node.x = (item.box.x / masterW) * format.widthPx;
           item.node.y = (item.box.y / masterH) * format.heightPx;
-        } else {
-          const placed = placeLayer(item.box, masterW, masterH, format.widthPx, format.heightPx, !item.plate, item.plate ? 0 : format.safePx);
-          scaleLayer(item.node, placed.k);
-          item.node.x = placed.x;
-          item.node.y = placed.y;
+          if (item.plate) item.node.setPluginData("plate", "1");
+          const slot = item.role ?? (hasImage(item.node) ? "visual" : "bg");
+          if (slot) tag(item.node, slot, item.node.width, item.node.height);
+          continue;
         }
+        pending.push(item);
+      } catch (error) {
+        warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
+      }
+    }
+
+    const settled = new Set<SceneNode>();
+    if (reflow) {
+      const logoBoxes = pending.filter((item) => item.role === "logo").map((item) => item.box);
+      const stacked = largestIsStacked(logoBoxes);
+      const zones = layoutBoxes(aspect, format.disclaimer === "required", stacked);
+      const inset = logoClearance(logoBoxes, format.widthPx, format.heightPx, format.safePx, stacked, zones.logo);
+      const safe = safeBounds(format.widthPx, format.heightPx, inset);
+      for (const role of ["logo", "headline", "subhead", "cta", "visual"] as const) {
+        const rel = zones[role];
+        const group = pending.filter((item) => item.role === role);
+        if (!rel || group.length === 0) continue;
+        const fitted = fitCluster(group.map((item) => item.box), placeBox(safe, rel), role === "visual" ? "center" : "start");
+        group.forEach((item, index) => {
+          try {
+            applyFit(item.node, fitted[index]);
+            if (role === "logo") rememberLogo(logos, item.node);
+            tag(item.node, role, item.node.width, item.node.height);
+            settled.add(item.node);
+          } catch (error) {
+            warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
+          }
+        });
+      }
+    }
+
+    for (const item of pending) {
+      if (settled.has(item.node)) continue;
+      try {
+        const placed = placeLayer(item.box, masterW, masterH, format.widthPx, format.heightPx, !item.plate, item.plate ? 0 : format.safePx);
+        applyFit(item.node, placed);
+        if (item.role === "logo") rememberLogo(logos, item.node);
         if (item.plate) item.node.setPluginData("plate", "1");
         const slot = item.role ?? (item.plate ? (hasImage(item.node) ? "visual" : "bg") : null);
         if (slot) tag(item.node, slot, item.node.width, item.node.height);
       } catch (error) {
         warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
+      }
+    }
+
+    const shifted = shiftLogoBlock(
+      logos.map((logo) => ({ x: logo.x, y: logo.y, w: logo.w, h: logo.h })),
+      format.widthPx,
+      format.heightPx,
+      format.safePx,
+    );
+    logos.forEach((logo, index) => {
+      logo.node.x = shifted[index].x;
+      logo.node.y = shifted[index].y;
+    });
+    if (reflow && logos.length > 0) {
+      const block = unionBox(logos.map((logo) => ({
+        x: logo.node.x,
+        y: logo.node.y,
+        w: logo.node.width,
+        h: logo.node.height,
+      })));
+      for (const item of pending) {
+        if (item.role === "logo" || item.role === "bg" || !item.node.parent) continue;
+        nudgeOffLogo(item.node, block, format.widthPx, format.heightPx);
       }
     }
 
@@ -292,12 +381,76 @@ function buildFrame(
 
     hideNestedDisclaimer(frame);
     if (format.disclaimer === "required") addLegalBar(frame, format);
+    if (format.channel !== "ai") addAgeMark(frame, format);
     addGuide(frame, format);
     return frame;
   } catch (error) {
     frame.remove();
     throw error;
   }
+}
+
+function largestIsStacked(boxes: Array<{ w: number; h: number }>): boolean {
+  if (boxes.length === 0) return false;
+  const primary = boxes.reduce((best, box) => (box.w * box.h > best.w * best.h ? box : best));
+  return primary.h > primary.w;
+}
+
+function logoClearance(
+  boxes: Array<{ x: number; y: number; w: number; h: number }>,
+  width: number,
+  height: number,
+  safePx: number,
+  stacked: boolean,
+  zone: { x: number; y: number; w: number; h: number } | undefined,
+): number {
+  if (!zone || boxes.length === 0) return safePx;
+  const fitted = fitCluster(boxes, placeBox(safeBounds(width, height, safePx), zone), "start");
+  const scale = fitted[0]?.k ?? 1;
+  const minY = Math.min(...boxes.map((box) => box.y));
+  const maxY = Math.max(...boxes.map((box) => box.y + box.h));
+  return Math.max(safePx, edgeMarginPx((maxY - minY) * scale, stacked));
+}
+
+function applyFit(node: SceneNode, placed: { k: number; x: number; y: number }): void {
+  scaleLayer(node, placed.k);
+  node.x = placed.x;
+  node.y = placed.y;
+}
+
+function rememberLogo(
+  logos: Array<{ node: SceneNode; x: number; y: number; w: number; h: number }>,
+  node: SceneNode,
+): void {
+  logos.push({ node, x: node.x, y: node.y, w: node.width, h: node.height });
+}
+
+function unionBox(boxes: Array<{ x: number; y: number; w: number; h: number }>): { x: number; y: number; w: number; h: number } {
+  const minX = Math.min(...boxes.map((box) => box.x));
+  const minY = Math.min(...boxes.map((box) => box.y));
+  const maxX = Math.max(...boxes.map((box) => box.x + box.w));
+  const maxY = Math.max(...boxes.map((box) => box.y + box.h));
+  return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+}
+
+function nudgeOffLogo(
+  node: SceneNode,
+  logo: { x: number; y: number; w: number; h: number },
+  frameW: number,
+  frameH: number,
+): void {
+  const box = { x: node.x, y: node.y, w: node.width, h: node.height };
+  if (overlapRatio(box, logo) <= 0.01) return;
+  const gap = 4;
+  const right = logo.x + logo.w + gap;
+  const below = logo.y + logo.h + gap;
+  const preferRight = box.x + box.w / 2 >= logo.x + logo.w / 2;
+  if (preferRight && right + box.w <= frameW + 1) {
+    node.x = right;
+    return;
+  }
+  if (below + box.h <= frameH + 1) node.y = below;
+  else if (right + box.w <= frameW + 1) node.x = right;
 }
 
 function hideNestedDisclaimer(frame: FrameNode): void {
@@ -308,9 +461,7 @@ function hideNestedDisclaimer(frame: FrameNode): void {
 
 function addLegalBar(frame: FrameNode, format: FormatSpec): void {
   const safe = safeBounds(format.widthPx, format.heightPx, format.safePx);
-  const aspect = aspectOf(format.widthPx, format.heightPx);
-  const ratio = aspect === "strip" ? 0.36 : aspect === "skyscraper" ? 0.2 : 0.16;
-  const band = Math.min(Math.round(safe.h * 0.42), Math.max(20, Math.round(format.heightPx * ratio)));
+  const band = disclaimerBandPx(format.widthPx, format.heightPx, safe.h, format.disclaimerMinPx ?? 0);
   const top = safe.y + safe.h - band;
   for (const child of [...frame.children]) {
     if (!child.visible || child.getPluginData("plate") === "1") continue;
@@ -337,15 +488,43 @@ function createDisclaimer(width: number, height: number, format: FormatSpec): Fr
   wrap.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.55 }];
   const text = figma.createText();
   text.name = "disclaimer-text";
-  text.fontName = { family: "Inter", style: "Regular" };
-  text.characters = DISCLAIMER;
+  text.fontName = uiFont("Regular");
+  text.characters = disclaimerText(format.channel);
   text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+  text.textAlignHorizontal = "LEFT";
   wrap.appendChild(text);
   text.x = 4;
   text.y = 2;
   const limits = typeLimits(Math.min(format.widthPx, format.heightPx)).disclaimer;
   fitText(text, Math.max(4, width - 8), Math.max(4, height - 4), limits.max, limits.min);
+  const bold = uiFont("Bold");
+  for (const range of legalBoldRanges(text.characters)) {
+    if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
+  }
   return wrap;
+}
+
+function addAgeMark(frame: FrameNode, format: FormatSpec): void {
+  const safe = safeBounds(format.widthPx, format.heightPx, format.safePx);
+  const text = figma.createText();
+  text.name = "age-mark";
+  text.fontName = uiFont("Bold");
+  text.characters = AGE_MARK;
+  text.fontSize = Math.max(8, Math.round(Math.min(format.widthPx, format.heightPx) * 0.035));
+  text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+  text.textAlignHorizontal = "LEFT";
+  text.textAutoResize = "WIDTH_AND_HEIGHT";
+  const pad = Math.max(3, Math.round(text.fontSize * 0.4));
+  const badge = figma.createFrame();
+  badge.name = "age-mark";
+  badge.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.55 }];
+  badge.appendChild(text);
+  text.x = pad;
+  text.y = Math.round(pad / 2);
+  badge.resize(Math.max(4, text.width + pad * 2), Math.max(4, text.height + pad));
+  frame.appendChild(badge);
+  badge.x = Math.max(safe.x, safe.x + safe.w - badge.width);
+  badge.y = safe.y;
 }
 
 function tag(node: SceneNode, role: Role, slotW: number, slotH: number): void {

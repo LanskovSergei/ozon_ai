@@ -9,7 +9,7 @@
     <div class="app">
       <header>
         <div class="title">Продакшен ресайзов</div>
-        <div class="sub">Текст остаётся слоем, фон дорисовывается при смене пропорций</div>
+        <div class="sub">Мастера KV_Trail и KV_Trail1 из файла «Исходники для подрядчиков»</div>
       </header>
       <nav class="tabs">
         <button class="tab active" data-tab="master" type="button">Макет</button>
@@ -19,9 +19,9 @@
       </nav>
 
       <section id="tab-master" class="panel active">
-        <div id="selection" class="card">Выделите один или два фрейма мастера</div>
+        <div id="selection" class="card">Откройте файл «Исходники для подрядчиков» и выделите KV_Trail и KV_Trail1. Слайды «Slide 16:9» — схема сетки, их выделять не нужно.</div>
         <div id="slots" class="slots"></div>
-        <p class="hint">Можно выделить горизонтальный и вертикальный мастер: для каждого формата берётся ближайший по пропорциям. Текст и логотип остаются слоями и держатся своего края. Фон и key visual при сильной смене пропорций уходят в Nano Banana, исходные пиксели возвращаются поверх. Имена: headline, logo, visual, bg — или пометки #bg и #fix.</p>
+        <p class="hint">Выделите KV_Trail (горизонтальный, вектор ozon_bank_line) и KV_Trail1 (вертикальный, группа Logo с сердечком). Для каждого формата берётся ближайший по пропорциям; если второго нет в выделении, он берётся из файла. Текст «Кредитная карта» остаётся слоем. Логотип слева: отступ равен высоте знака, у вертикального — трети высоты. Группа KV и картинка «140 1» не растягиваются и не уходят в перерисовку. Если пропорции другие, текст и key visual встают в свои поля по схеме макета, а не в новый синий шаблон. Слайды «Slide 16:9» плагин не собирает.</p>
         <label class="field">Название макета
           <input id="campaign" type="text" value="кредитная-карта" />
         </label>
@@ -80,11 +80,15 @@
           <p class="hint">Для прокси укажите свой адрес и добавьте домен в networkAccess манифеста.</p>
         </details>
         <pre id="log" class="log"></pre>
-        <button id="template" class="ghost" type="button">Создать мастер-шаблон</button>
+        <details>
+          <summary>Если файла с исходниками нет</summary>
+          <p class="hint">Черновик нужен только чтобы проверить плагин без макета. Это не KV_Trail. Если в файле уже есть KV_Trail или KV_Trail1, кнопка их выделит и ничего не нарисует.</p>
+          <button id="template" class="ghost" type="button">Черновик без исходников</button>
+        </details>
       </section>
 
       <section id="tab-formats" class="panel">
-        <p class="hint">В брифе нет таблицы площадок. Ниже стартовый набор, его нужно сверить с медиапланом или заменить своим списком.</p>
+        <p class="hint">Стартовый набор собран из листов ТТ: статика, цифра, digital и AI-ролик. Щиты с одинаковым миллиметровым размером различаются dpi и полем дисклеймера. Узкий формат остаётся черновиком.</p>
         <input id="search" type="search" placeholder="Поиск формата" />
         <div id="format-list"></div>
         <details>
@@ -93,7 +97,7 @@
           <textarea id="custom" rows="7" spellcheck="false">channel;title;widthPx;heightPx;safePx;fileKind;disclaimer;sizeLabel
 ooh;Ситиформат;1417;2126;47;tiff;required;1200x1800
 digital;Баннер;300;250;12;jpg;required;300x250
-ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
+ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
           <div class="row">
             <button id="apply-formats" class="ghost" type="button">Заменить список</button>
             <button id="reset-formats" class="ghost" type="button">Стартовый набор</button>
@@ -106,7 +110,8 @@ ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
           <li>Иерархия: заголовок крупнее подзаголовка и дисклеймера</li>
           <li>Текст и логотип внутри охранного поля и не наезжают друг на друга</li>
           <li>Узкий формат остаётся черновиком</li>
-          <li>Дисклеймер дословно из брифа, в AI-ролике его нет</li>
+          <li>Дисклеймер дословно из листа «Дисклеймер»; у digital нет первой строки; в AI-ролике дисклеймера нет</li>
+          <li>Набивка не меньше 5% кадра, на кадре есть 18+</li>
           <li>Полный набор выбранных форматов</li>
         </ul>
         <label class="check"><input id="guides" type="checkbox" /> Показать охранные поля</label>
@@ -114,7 +119,7 @@ ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
       </section>
 
       <section id="tab-ship" class="panel">
-        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра: папка пикселей, файл размер_название_mp4. Digital: папка подрядчика, файл подрядчик_размер.</p>
+        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра и AI: папка пикселей, файл размер_название_mp4 — это имя сдачи, сам MP4 плагин не экспортирует. Digital: папка подрядчика, файл подрядчик_размер.</p>
         <pre id="tree" class="tree"></pre>
         <button id="copy" class="ghost" type="button">Скопировать манифест</button>
       </section>

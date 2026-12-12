@@ -11,6 +11,18 @@ export function sanitizeFilePart(input: string): string {
   return cleaned || "maket";
 }
 
+function weightLabel(maxKb: number): string {
+  return maxKb % 1024 === 0 ? `${maxKb / 1024} МБ` : `${maxKb} КБ`;
+}
+
+function deliveryNote(format: FormatSpec, base: string): string {
+  const parts = [base];
+  if (format.durationSec) parts.push(`Хроно ${format.durationSec} с.`);
+  if (format.maxKb) parts.push(`Вес до ${weightLabel(format.maxKb)}.`);
+  if (format.adLabel) parts.push(format.adLabel);
+  return parts.join(" ");
+}
+
 export function filesFor(format: FormatSpec, campaign: string, contractor: string): DeliveryFile[] {
   const name = sanitizeFilePart(campaign);
   const size = sanitizeFilePart(format.sizeLabel);
@@ -31,7 +43,10 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
         folder: size,
         filename: `${size}_${name}_mp4.mp4`,
         kind: "dooh-mp4",
-        note: "Кадр задаёт размер ролика. MP4 собирается из анимации.",
+        note: deliveryNote(
+          format,
+          "Кадр задаёт размер ролика. Плагин не экспортирует MP4: ролик собирается из Master_KK-140day_1920х1080 или Master_KK-140day_1080х1920, проект After Effects «ФРК август». Эти файлы в репозиторий не кладутся.",
+        ),
       },
     ];
   }
@@ -41,19 +56,24 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
         folder: size,
         filename: `${size}_${name}_mp4.mp4`,
         kind: "ai-mp4",
-        note: "Без дисклеймера и маркировки.",
+        note: deliveryNote(
+          format,
+          "Без дисклеймера и маркировки. Нужны субтитры и закадровый голос. Сценарий — страховка от мошенничества в приложении, не оффер «140 дней». Плагин не экспортирует MP4.",
+        ),
       },
     ];
   }
   const owner = sanitizeFilePart(contractor);
+  const base = format.fileKind === "gif" || format.fileKind === "html"
+    ? "Кадр — исходник. HTML и GIF собираются отдельно, в имени размер, не вес."
+    : "";
+  const note = deliveryNote(format, base).trim();
   return [
     {
       folder: owner,
       filename: `${owner}_${size}.${format.fileKind}`,
       kind: "digital",
-      note: format.fileKind === "gif" || format.fileKind === "html"
-        ? "Кадр — исходник. HTML и GIF собираются отдельно, в имени размер, не вес."
-        : undefined,
+      note: note || undefined,
     },
   ];
 }
@@ -79,10 +99,10 @@ export function deliveryTree(files: DeliveryFile[]): string {
 }
 
 const RULES: Record<Channel, string> = {
-  ooh: "Папка — размер макета. Два файла: размер_название_jpg и размер_название_tiff.",
-  dooh: "Папка — размер ролика в пикселях. Файл: размер_название_mp4.",
-  digital: "Папка — подрядчик. Файл: подрядчик_размер. Размер — габариты, не вес.",
-  ai: "Один ролик по ТЗ. Дисклеймер и маркировку не добавляем.",
+  ooh: "Папка — размер макета. Два файла: размер_название_jpg и размер_название_tiff. Кадр в пикселях считается из миллиметров и dpi листа «ТТ_Статика».",
+  dooh: "Папка — размер ролика в пикселях. Файл: размер_название_mp4. Плагин пишет кадр, не MP4. Исходник движения — Master_KK-140day, его в репозиторий не кладём.",
+  digital: "Папка — подрядчик. Файл: подрядчик_размер. Размер — габариты, не вес. У digital-баннера из дисклеймера убрана первая строка «ООО «ОЗОН БАНК».",
+  ai: "Ролик 9:16, 1080×1920, до 10 с и 50 МБ, с субтитрами и голосом. Дисклеймер не ставим. Сценарий про страховку от мошенничества, не про 140 дней. MP4 плагин не экспортирует.",
 };
 
 export function buildManifest(

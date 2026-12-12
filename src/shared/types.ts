@@ -20,6 +20,16 @@ export interface FormatSpec {
   widthMm?: number;
   heightMm?: number;
   dpi?: number;
+  /** Минимальная высота плашки дисклеймера в пикселях кадра. */
+  disclaimerMinPx?: number;
+  /** Хронометраж ролика, секунды. */
+  durationSec?: number;
+  /** Верхняя граница веса файла, килобайты. */
+  maxKb?: number;
+  /** Доля площади кадра, которую может занимать текст. Лимит VK Ads. */
+  maxTextShare?: number;
+  /** Строка маркировки рекламы, если площадка её требует. */
+  adLabel?: string;
 }
 
 export interface DeliveryFile {

@@ -5,7 +5,7 @@ import { settleImage } from "./plugin/bridge";
 import { cancelGeneration, generatePack } from "./plugin/generate";
 import { auditPack, setGuidesVisible } from "./plugin/qa";
 import { describeSelection } from "./plugin/slots";
-import { createTemplate } from "./plugin/template";
+import { useContractorMasters } from "./plugin/template";
 
 figma.showUI(__html__, { width: 400, height: 780, themeColors: true });
 void boot();
@@ -72,7 +72,9 @@ async function handle(message: UiToPlugin): Promise<void> {
       return;
     }
     if (message.type === "template") {
-      await createTemplate();
+      const note = await useContractorMasters();
+      figma.notify(note);
+      post({ type: "log", text: note });
       post({ type: "selection", masters: describeSelection() });
       return;
     }

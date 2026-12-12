@@ -3,13 +3,153 @@
   <head>
     <meta charset="utf-8" />
     <title>Продакшен ресайзов</title>
-    <link rel="stylesheet" href="ui.css" />
+    <style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  font: 12px/1.4 Inter, ui-sans-serif, system-ui, sans-serif;
+  background: var(--figma-color-bg);
+  color: var(--figma-color-text);
+}
+button, input, textarea { font: inherit; color: inherit; }
+.app { display: flex; flex-direction: column; height: 100vh; }
+header { padding: 12px 12px 8px; }
+.title { font-size: 14px; font-weight: 650; }
+.sub { color: var(--figma-color-text-secondary); margin-top: 2px; }
+.tabs { display: flex; padding: 0 8px; border-bottom: 1px solid var(--figma-color-border); }
+.tab {
+  flex: 1;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--figma-color-text-secondary);
+  padding: 8px 4px;
+  cursor: pointer;
+}
+.tab.active { color: var(--figma-color-text); border-bottom-color: var(--figma-color-bg-brand); font-weight: 650; }
+.panel { display: none; padding: 12px; overflow: auto; flex: 1; }
+.panel.active { display: block; }
+.card, .hint, .legal, .criteria {
+  color: var(--figma-color-text-secondary);
+}
+.card {
+  background: var(--figma-color-bg-secondary);
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.card strong { color: var(--figma-color-text); }
+.card.bad { color: var(--figma-color-text-danger); background: var(--figma-color-bg-danger); }
+.slots { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.chip {
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: var(--figma-color-bg-secondary);
+  color: var(--figma-color-text-secondary);
+}
+.chip.on { background: var(--figma-color-bg-success); color: var(--figma-color-text-success); }
+.hint { margin: 0 0 10px; }
+.field { display: block; margin-bottom: 8px; color: var(--figma-color-text-secondary); }
+.field input, .field select, textarea, input[type="search"] {
+  width: 100%;
+  margin-top: 4px;
+  background: var(--figma-color-bg);
+  border: 1px solid var(--figma-color-border);
+  border-radius: 6px;
+  padding: 7px 8px;
+}
+textarea { resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
+details { margin: 8px 0; }
+summary { cursor: pointer; }
+.legal { white-space: pre-wrap; margin: 8px 0 0; }
+.ghost, .primary { border-radius: 6px; cursor: pointer; }
+.ghost {
+  background: var(--figma-color-bg-secondary);
+  border: 1px solid var(--figma-color-border);
+  padding: 7px 10px;
+}
+.primary {
+  width: 100%;
+  height: 36px;
+  border: 0;
+  background: var(--figma-color-bg-brand);
+  color: var(--figma-color-text-onbrand);
+  font-weight: 650;
+}
+.primary:disabled { opacity: 0.45; cursor: default; }
+.row { display: flex; gap: 8px; margin-top: 8px; }
+.group { margin: 12px 0; }
+.group-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.group-head button { border: 0; background: transparent; color: var(--figma-color-text-brand); cursor: pointer; padding: 0; }
+.fmt {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  gap: 8px;
+  align-items: start;
+  padding: 6px 0;
+  border-top: 1px solid var(--figma-color-border);
+}
+.fmt label { display: contents; }
+.fmt b { font-weight: 600; }
+.fmt small { display: block; color: var(--figma-color-text-secondary); }
+.linkish {
+  border: 0;
+  background: transparent;
+  color: var(--figma-color-text-secondary);
+  cursor: pointer;
+  padding: 0;
+  text-align: right;
+}
+.criteria { margin: 0 0 10px; padding-left: 18px; }
+.check { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+.issues { display: flex; flex-direction: column; gap: 6px; }
+.issue {
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px;
+  cursor: pointer;
+  background: var(--figma-color-bg-secondary);
+}
+.issue.error { background: var(--figma-color-bg-danger); color: var(--figma-color-text-danger); }
+.issue.warn { background: var(--figma-color-bg-warning); color: var(--figma-color-text-warning); }
+.issue span { display: block; }
+.tree {
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--figma-color-bg-secondary);
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 120px;
+}
+.log {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 96px;
+  overflow: auto;
+  margin: 0 0 10px;
+  background: var(--figma-color-bg-secondary);
+  border-radius: 8px;
+  padding: 8px;
+  font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--figma-color-text-secondary);
+}
+.log:empty { display: none; }
+footer { padding: 10px 12px 12px; border-top: 1px solid var(--figma-color-border); }
+footer .foot { margin-top: 0; }
+footer .primary { flex: 1; width: auto; }
+footer .ghost { flex: 0 0 88px; }
+.status { min-height: 16px; margin-bottom: 8px; color: var(--figma-color-text-secondary); }
+.status.bad { color: var(--figma-color-text-danger); }
+.hidden { display: none; }
+
+</style>
   </head>
   <body>
     <div class="app">
       <header>
         <div class="title">Продакшен ресайзов</div>
-        <div class="sub">Текст остаётся слоем, фон дорисовывается при смене пропорций</div>
+        <div class="sub">Мастера KV_Trail и KV_Trail1 из файла «Исходники для подрядчиков»</div>
       </header>
       <nav class="tabs">
         <button class="tab active" data-tab="master" type="button">Макет</button>
@@ -19,9 +159,9 @@
       </nav>
 
       <section id="tab-master" class="panel active">
-        <div id="selection" class="card">Выделите один или два фрейма мастера</div>
+        <div id="selection" class="card">Откройте файл «Исходники для подрядчиков» и выделите KV_Trail и KV_Trail1. Слайды «Slide 16:9» — схема сетки, их выделять не нужно.</div>
         <div id="slots" class="slots"></div>
-        <p class="hint">Можно выделить горизонтальный и вертикальный мастер: для каждого формата берётся ближайший по пропорциям. Текст и логотип остаются слоями и держатся своего края. Фон и key visual при сильной смене пропорций уходят в Nano Banana, исходные пиксели возвращаются поверх. Имена: headline, logo, visual, bg — или пометки #bg и #fix.</p>
+        <p class="hint">Выделите KV_Trail (горизонтальный, вектор ozon_bank_line) и KV_Trail1 (вертикальный, группа Logo с сердечком). Для каждого формата берётся ближайший по пропорциям; если второго нет в выделении, он берётся из файла. Текст «Кредитная карта» остаётся слоем. Логотип слева: отступ равен высоте знака, у вертикального — трети высоты. Группа KV и картинка «140 1» не растягиваются и не уходят в перерисовку. Если пропорции другие, текст и key visual встают в свои поля по схеме макета, а не в новый синий шаблон. Слайды «Slide 16:9» плагин не собирает.</p>
         <label class="field">Название макета
           <input id="campaign" type="text" value="кредитная-карта" />
         </label>
@@ -80,11 +220,15 @@
           <p class="hint">Для прокси укажите свой адрес и добавьте домен в networkAccess манифеста.</p>
         </details>
         <pre id="log" class="log"></pre>
-        <button id="template" class="ghost" type="button">Создать мастер-шаблон</button>
+        <details>
+          <summary>Если файла с исходниками нет</summary>
+          <p class="hint">Черновик нужен только чтобы проверить плагин без макета. Это не KV_Trail. Если в файле уже есть KV_Trail или KV_Trail1, кнопка их выделит и ничего не нарисует.</p>
+          <button id="template" class="ghost" type="button">Черновик без исходников</button>
+        </details>
       </section>
 
       <section id="tab-formats" class="panel">
-        <p class="hint">В брифе нет таблицы площадок. Ниже стартовый набор, его нужно сверить с медиапланом или заменить своим списком.</p>
+        <p class="hint">Стартовый набор собран из листов ТТ: статика, цифра, digital и AI-ролик. Щиты с одинаковым миллиметровым размером различаются dpi и полем дисклеймера. Узкий формат остаётся черновиком.</p>
         <input id="search" type="search" placeholder="Поиск формата" />
         <div id="format-list"></div>
         <details>
@@ -93,7 +237,7 @@
           <textarea id="custom" rows="7" spellcheck="false">channel;title;widthPx;heightPx;safePx;fileKind;disclaimer;sizeLabel
 ooh;Ситиформат;1417;2126;47;tiff;required;1200x1800
 digital;Баннер;300;250;12;jpg;required;300x250
-ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
+ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
           <div class="row">
             <button id="apply-formats" class="ghost" type="button">Заменить список</button>
             <button id="reset-formats" class="ghost" type="button">Стартовый набор</button>
@@ -106,7 +250,8 @@ ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
           <li>Иерархия: заголовок крупнее подзаголовка и дисклеймера</li>
           <li>Текст и логотип внутри охранного поля и не наезжают друг на друга</li>
           <li>Узкий формат остаётся черновиком</li>
-          <li>Дисклеймер дословно из брифа, в AI-ролике его нет</li>
+          <li>Дисклеймер дословно из листа «Дисклеймер»; у digital нет первой строки; в AI-ролике дисклеймера нет</li>
+          <li>Набивка не меньше 5% кадра, на кадре есть 18+</li>
           <li>Полный набор выбранных форматов</li>
         </ul>
         <label class="check"><input id="guides" type="checkbox" /> Показать охранные поля</label>
@@ -114,7 +259,7 @@ ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
       </section>
 
       <section id="tab-ship" class="panel">
-        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра: папка пикселей, файл размер_название_mp4. Digital: папка подрядчика, файл подрядчик_размер.</p>
+        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра и AI: папка пикселей, файл размер_название_mp4 — это имя сдачи, сам MP4 плагин не экспортирует. Digital: папка подрядчика, файл подрядчик_размер.</p>
         <pre id="tree" class="tree"></pre>
         <button id="copy" class="ghost" type="button">Скопировать манифест</button>
       </section>
@@ -127,6 +272,1229 @@ ai;AI-ролик;1920;1080;54;mp4;omit;1920x1080</textarea>
         </div>
       </footer>
     </div>
-    <script src="ui.js"></script>
+    <script>
+"use strict";
+(() => {
+  var __defProp = Object.defineProperty;
+  var __defProps = Object.defineProperties;
+  var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
+  var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __propIsEnum = Object.prototype.propertyIsEnumerable;
+  var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+  var __spreadValues = (a, b) => {
+    for (var prop in b || (b = {}))
+      if (__hasOwnProp.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    if (__getOwnPropSymbols)
+      for (var prop of __getOwnPropSymbols(b)) {
+        if (__propIsEnum.call(b, prop))
+          __defNormalProp(a, prop, b[prop]);
+      }
+    return a;
+  };
+  var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
+
+  // src/shared/ai.ts
+  var DEFAULT_AI = {
+    enabled: true,
+    apiKey: "",
+    model: "gemini-nano-banana-2.1",
+    size: "2K",
+    anchor: "center",
+    keep: true,
+    extra: "",
+    apiMode: "interactions",
+    baseUrl: "https://generativelanguage.googleapis.com"
+  };
+
+  // src/shared/brand.ts
+  var OFFER_TITLE = "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430 \u0441 \u043B\u044C\u0433\u043E\u0442\u043D\u044B\u043C \u043F\u0435\u0440\u0438\u043E\u0434\u043E\u043C";
+  var DISCLAIMER_ENTITY = "\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB";
+  var DISCLAIMER_WARNING = "\u041E\u0426\u0415\u041D\u0418\u0412\u0410\u0419\u0422\u0415 \u0421\u0412\u041E\u0418 \u0424\u0418\u041D\u0410\u041D\u0421\u041E\u0412\u042B\u0415 \u0412\u041E\u0417\u041C\u041E\u0416\u041D\u041E\u0421\u0422\u0418 \u0418 \u0420\u0418\u0421\u041A\u0418.";
+  var DISCLAIMER_BODY = "\u041B\u044C\u0433\u043E\u0442\u043D\u044B\u0439 \u043F\u0435\u0440\u0438\u043E\u0434 \u0434\u043E 140 \u0434\u043D\u0435\u0439 \u043F\u0440\u0435\u0434\u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0417\u0430\u0435\u043C\u0449\u0438\u043A\u0443 \u043D\u0430 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0442\u043E\u0432\u0430\u0440\u043E\u0432 \u043D\u0430 Ozon \u043F\u0440\u0438 \u043D\u0430\u043B\u0438\u0447\u0438\u0438 \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044E\u0449\u0435\u0439 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u043E\u0439 \u043F\u043B\u0430\u0448\u043A\u0438 \u0438 \u043F\u0440\u0438 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438 \u0417\u0430\u0435\u043C\u0449\u0438\u043A\u043E\u043C \u0443\u0441\u043B\u043E\u0432\u0438\u0439, \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0435\u043D\u043D\u044B\u0445 \u0432 \u041E\u0431\u0449\u0438\u0445 \u0443\u0441\u043B\u043E\u0432\u0438\u044F\u0445 \u043F\u043E\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C\u0441\u043A\u043E\u0433\u043E \u043A\u0440\u0435\u0434\u0438\u0442\u0430 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F Ozon \u041A\u0430\u0440\u0442\u0430\xBB. \u041F\u043E\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0435\u0434\u0438\u0442 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F Ozon \u041A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u0435\u0434\u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 \u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0430\u043D\u043A\xBB. \u0418\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u044F \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430 \u043D\u0430 01.08.2026 \u0438 \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u0438\u0437\u043C\u0435\u043D\u0435\u043D.";
+  var DISCLAIMER = [DISCLAIMER_ENTITY, DISCLAIMER_WARNING, DISCLAIMER_BODY].join("\n");
+  var AGE_MARK = "18+";
+  function disclaimerText(channel) {
+    if (channel === "digital") return [DISCLAIMER_WARNING, DISCLAIMER_BODY].join("\n");
+    return DISCLAIMER;
+  }
+
+  // src/shared/units.ts
+  function mmToPx(mm, dpi) {
+    return Math.round(mm / 25.4 * dpi);
+  }
+
+  // src/shared/formats.ts
+  var AD_LABEL = "\u0420\u0435\u043A\u043B\u0430\u043C\u0430. \u0420\u0435\u043A\u043B\u0430\u043C\u043E\u0434\u0430\u0442\u0435\u043B\u044C: \u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0430\u043D\u043A\xBB, \u0418\u041D\u041D 9703077050";
+  function printFormat(args) {
+    var _a;
+    const widthPx = mmToPx(args.printW, args.dpi);
+    const heightPx = mmToPx(args.printH, args.dpi);
+    const insetX = Math.max(0, Math.round((widthPx - mmToPx(args.infoW, args.dpi)) / 2));
+    const insetY = Math.max(0, Math.round((heightPx - mmToPx(args.infoH, args.dpi)) / 2));
+    const stated = args.disclaimerMm ? mmToPx(args.disclaimerMm, args.dpi) : 0;
+    const area = args.areaDisclaimer ? Math.ceil(heightPx * 0.05) : 0;
+    const disclaimerMinPx = Math.max(stated, area);
+    return {
+      id: args.id,
+      channel: "ooh",
+      title: args.title,
+      sizeLabel: args.sizeLabel,
+      widthPx,
+      heightPx,
+      safePx: Math.max(insetX, insetY),
+      fileKind: "tiff",
+      disclaimer: "required",
+      defaultOn: (_a = args.defaultOn) != null ? _a : false,
+      hint: args.hint,
+      widthMm: args.printW,
+      heightMm: args.printH,
+      dpi: args.dpi,
+      disclaimerMinPx: disclaimerMinPx || void 0
+    };
+  }
+  function motion(args) {
+    var _a, _b, _c, _d;
+    const area = args.disclaimer === "required" ? Math.ceil(args.height * 0.05) : 0;
+    const stated = (_a = args.disclaimerPx) != null ? _a : 0;
+    const disclaimerMinPx = args.disclaimer === "required" ? Math.max(stated, area) : void 0;
+    return {
+      id: args.id,
+      channel: args.channel,
+      title: args.title,
+      sizeLabel: (_b = args.sizeLabel) != null ? _b : `${args.width}x${args.height}`,
+      widthPx: args.width,
+      heightPx: args.height,
+      safePx: (_c = args.safePx) != null ? _c : stated > 0 ? stated : area,
+      fileKind: "mp4",
+      disclaimer: args.disclaimer,
+      defaultOn: (_d = args.defaultOn) != null ? _d : false,
+      hint: args.hint,
+      durationSec: args.durationSec,
+      maxKb: args.maxKb,
+      disclaimerMinPx
+    };
+  }
+  function banner(args) {
+    var _a, _b, _c, _d, _e;
+    return {
+      id: args.id,
+      channel: "digital",
+      title: args.title,
+      sizeLabel: (_a = args.sizeLabel) != null ? _a : `${args.width}x${args.height}`,
+      widthPx: args.width,
+      heightPx: args.height,
+      safePx: (_b = args.safePx) != null ? _b : 0,
+      fileKind: (_c = args.fileKind) != null ? _c : "jpg",
+      disclaimer: (_d = args.disclaimer) != null ? _d : "required",
+      defaultOn: (_e = args.defaultOn) != null ? _e : false,
+      hint: args.hint,
+      maxKb: args.maxKb,
+      maxTextShare: args.maxTextShare,
+      adLabel: args.adLabel
+    };
+  }
+  var OOH = [
+    printFormat({
+      id: "ooh-cf-1200x1760",
+      title: "CF 1,2\xD71,8",
+      printW: 1200,
+      printH: 1760,
+      infoW: 1070,
+      infoH: 1660,
+      dpi: 72,
+      areaDisclaimer: true,
+      sizeLabel: "1200x1760",
+      defaultOn: true,
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 1200\xD71760 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 1070\xD71660 \u043C\u043C, 72 dpi, TIFF. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438."
+    }),
+    printFormat({
+      id: "ooh-bb-5700x2900-60",
+      title: "BB 6\xD73 5700\xD72900",
+      printW: 5700,
+      printH: 2900,
+      infoW: 5600,
+      infoH: 2800,
+      dpi: 60,
+      disclaimerMm: 35,
+      sizeLabel: "5700x2900",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 5700\xD72900 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5600\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 35 \u043C\u043C, 60 dpi, TIFF."
+    }),
+    printFormat({
+      id: "ooh-bb-6000x3000-60-29",
+      title: "BB 6\xD73 6000\xD73000 \xB7 60 dpi \xB7 29 \u043C\u043C",
+      printW: 6e3,
+      printH: 3e3,
+      infoW: 5800,
+      infoH: 2800,
+      dpi: 60,
+      disclaimerMm: 29,
+      sizeLabel: "6000x3000_60dpi_29mm",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6000\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 29 \u043C\u043C, 60 dpi, TIFF."
+    }),
+    printFormat({
+      id: "ooh-bb-6000x3000-40-35",
+      title: "BB 6\xD73 6000\xD73000 \xB7 40 dpi \xB7 35 \u043C\u043C",
+      printW: 6e3,
+      printH: 3e3,
+      infoW: 5800,
+      infoH: 2800,
+      dpi: 40,
+      disclaimerMm: 35,
+      sizeLabel: "6000x3000_40dpi_35mm",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6000\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 35 \u043C\u043C, 40 dpi, TIFF."
+    }),
+    printFormat({
+      id: "ooh-bb-6000x3000-60-35",
+      title: "BB 6\xD73 6000\xD73000 \xB7 60 dpi \xB7 35 \u043C\u043C",
+      printW: 6e3,
+      printH: 3e3,
+      infoW: 5800,
+      infoH: 2800,
+      dpi: 60,
+      disclaimerMm: 35,
+      sizeLabel: "6000x3000_60dpi_35mm",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6000\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 35 \u043C\u043C, 60 dpi, TIF."
+    }),
+    printFormat({
+      id: "ooh-bb-6100x3050-60",
+      title: "BB 6\xD73 6100\xD73050",
+      printW: 6100,
+      printH: 3050,
+      infoW: 5800,
+      infoH: 2800,
+      dpi: 60,
+      disclaimerMm: 29,
+      sizeLabel: "6100x3050",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6100\xD73050 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 29 \u043C\u043C, 60 dpi, TIFF."
+    }),
+    printFormat({
+      id: "ooh-bb-6100x3100-60",
+      title: "BB 6\xD73 6100\xD73100",
+      printW: 6100,
+      printH: 3100,
+      infoW: 5800,
+      infoH: 2800,
+      dpi: 60,
+      disclaimerMm: 29,
+      sizeLabel: "6100x3100",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6100\xD73100 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 29 \u043C\u043C, 60 dpi, TIFF."
+    }),
+    printFormat({
+      id: "ooh-bb-6150x3000-60",
+      title: "BB 6\xD73 6150\xD73000",
+      printW: 6150,
+      printH: 3e3,
+      infoW: 5800,
+      infoH: 2800,
+      dpi: 60,
+      disclaimerMm: 29,
+      sizeLabel: "6150x3000",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6150\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 29 \u043C\u043C, 60 dpi, TIF."
+    })
+  ];
+  var DOOH = [
+    motion({ channel: "dooh", id: "dooh-dbs-2160x3840", title: "DBS 0,81\xD71,44", width: 2160, height: 3840, durationSec: 5, disclaimer: "required", disclaimerPx: 25, defaultOn: true, hint: "2160\xD73840, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 25 px." }),
+    motion({ channel: "dooh", id: "dooh-dcf-416x572", title: "DCF 1,2\xD71,8 416\xD7572", width: 416, height: 572, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "416\xD7572, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px." }),
+    motion({ channel: "dooh", id: "dooh-dcf-512x704", title: "DCF 1,2\xD71,8 512\xD7704", width: 512, height: 704, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "512\xD7704, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 8 px." }),
+    motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15\xD75 1248\xD7416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "1248\xD7416, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px." }),
+    motion({ channel: "dooh", id: "dooh-dss-900x300", title: "DSS 15\xD75 900\xD7300", width: 900, height: 300, durationSec: 5, disclaimer: "required", hint: "900\xD7300, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438." }),
+    motion({ channel: "dooh", id: "dooh-dcb-440x320", title: "DCB 3,7\xD72,7 440\xD7320", width: 440, height: 320, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "440\xD7320, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
+    motion({ channel: "dooh", id: "dooh-dcb-770x562", title: "DCB 3,7\xD72,7 770\xD7562", width: 770, height: 562, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "770\xD7562, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
+    motion({ channel: "dooh", id: "dooh-dcb-960x720", title: "DCB 3,7\xD72,7 960\xD7720", width: 960, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "960\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
+    motion({ channel: "dooh", id: "dooh-dcb-768x544", title: "DCB 4\xD73 768\xD7544", width: 768, height: 544, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "768\xD7544, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 8 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-1152x576", title: "DBB 6\xD73 1152\xD7576", width: 1152, height: 576, durationSec: 5, disclaimer: "required", hint: "1152\xD7576, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438." }),
+    motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6\xD73 540\xD7270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540\xD7270, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6\xD73 592\xD7304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592\xD7304, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
+    motion({
+      channel: "dooh",
+      id: "dooh-dbb-1000x500",
+      title: "DBB 6\xD73 1000\xD7500",
+      width: 1e3,
+      height: 500,
+      durationSec: 10,
+      disclaimer: "required",
+      disclaimerPx: 12,
+      safePx: 100,
+      hint: "1000\xD7500, \u0432 \u0441\u043A\u043E\u0431\u043A\u0430\u0445 \u0422\u0422 800\xD7400. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
+    }),
+    motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6\xD73 1440\xD7720 \xB7 10 \u0441", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440\xD7720, 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6\xD73 720\xD7360 \xB7 10 \u0441", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_10s", hint: "720\xD7360, 10 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." })
+  ];
+  var PROGRAMMATIC = [
+    [240, 400],
+    [300, 250, true],
+    [300, 600, true],
+    [160, 600],
+    [300, 300],
+    [970, 250],
+    [336, 280],
+    [320, 480],
+    [480, 320],
+    [320, 100],
+    [250, 250],
+    [720, 1280, true],
+    [1280, 720, true],
+    [300, 100],
+    [240, 600],
+    [1e3, 120],
+    [200, 200],
+    [120, 600],
+    [300, 500]
+  ];
+  var DIGITAL = [
+    banner({ id: "dig-vk-600x600", title: "VK 1:1", width: 600, height: 600, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
+    banner({ id: "dig-vk-1080x1350", title: "VK 4:5", width: 1080, height: 1350, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
+    banner({ id: "dig-vk-1080x607", title: "VK 16:9", width: 1080, height: 607, maxKb: 1024, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
+    banner({ id: "dig-vk-256x256", title: "VK \u0438\u043A\u043E\u043D\u043A\u0430", width: 256, height: 256, maxKb: 1024, hint: "\u0418\u043A\u043E\u043D\u043A\u0430 256\xD7256, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-avito-n-600x1200", title: "Avito \u043D\u0430\u0442\u0438\u0432 1:2", width: 600, height: 1200, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-avito-n-472x628", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:4", width: 472, height: 628, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-avito-n-720x240", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:1", width: 720, height: 240, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-avito-logo-50x50", title: "Avito \u043B\u043E\u0433\u043E\u0442\u0438\u043F", width: 50, height: 50, maxKb: 250, hint: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438 50\xD750, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPEG \u0438\u043B\u0438 PNG, \u0434\u043E 250 \u041A\u0411." }),
+    ...PROGRAMMATIC.map(([width, height, on]) => banner({
+      id: `dig-prg-${width}x${height}`,
+      title: `Programmatic ${width}\xD7${height}`,
+      width,
+      height,
+      maxKb: 150,
+      defaultOn: on === true,
+      hint: "JPG, PNG \u0438\u043B\u0438 GIF.",
+      adLabel: AD_LABEL
+    })),
+    banner({ id: "dig-bankiros-1200x120", title: "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441 desk 1200\xD7120", width: 1200, height: 120, fileKind: "gif", maxKb: 150, hint: "\u041F\u0435\u0440\u0435\u0442\u044F\u0436\u043A\u0430, \u043F\u0435\u0440\u0432\u044B\u0439 \u0440\u0435\u0441\u0430\u0439\u0437, desk. GIF.", adLabel: AD_LABEL }),
+    banner({ id: "dig-bankiros-740x370", title: "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441 mob 740\xD7370", width: 740, height: 370, fileKind: "gif", maxKb: 150, hint: "\u041F\u0435\u0440\u0435\u0442\u044F\u0436\u043A\u0430, \u043F\u0435\u0440\u0432\u044B\u0439 \u0440\u0435\u0441\u0430\u0439\u0437, mob. GIF.", adLabel: AD_LABEL }),
+    banner({ id: "dig-bankiros-1200x240", title: "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441 desk 1200\xD7240", width: 1200, height: 240, fileKind: "gif", maxKb: 150, hint: "\u041F\u0435\u0440\u0435\u0442\u044F\u0436\u043A\u0430, \u0432\u0442\u043E\u0440\u043E\u0439 \u0440\u0435\u0441\u0430\u0439\u0437, desk. GIF.", adLabel: AD_LABEL }),
+    banner({ id: "dig-bankiros-495x360", title: "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441 mob 495\xD7360", width: 495, height: 360, fileKind: "gif", maxKb: 150, hint: "\u041F\u0435\u0440\u0435\u0442\u044F\u0436\u043A\u0430, mob. \u0412\u043E \u0432\u0442\u043E\u0440\u043E\u043C \u0438 \u0442\u0440\u0435\u0442\u044C\u0435\u043C \u0440\u0435\u0441\u0430\u0439\u0437\u0435 \u0440\u0430\u0437\u043C\u0435\u0440 \u043E\u0434\u0438\u043D \u0438 \u0442\u043E\u0442 \u0436\u0435. GIF.", adLabel: AD_LABEL }),
+    banner({ id: "dig-bankiros-1200x500", title: "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441 desk 1200\xD7500", width: 1200, height: 500, fileKind: "gif", maxKb: 150, hint: "\u041F\u0435\u0440\u0435\u0442\u044F\u0436\u043A\u0430, \u0442\u0440\u0435\u0442\u0438\u0439 \u0440\u0435\u0441\u0430\u0439\u0437, desk. GIF.", adLabel: AD_LABEL }),
+    banner({ id: "dig-avito-m-600x750", title: "Avito \u043C\u0435\u0434\u0438\u0430 600\xD7750", width: 600, height: 750, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-avito-m-720x540", title: "Avito \u043C\u0435\u0434\u0438\u0430 720\xD7540", width: 720, height: 540, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-avito-m-472x472", title: "Avito \u043C\u0435\u0434\u0438\u0430 472\xD7472", width: 472, height: 472, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-avito-m-1372x512", title: "Avito \u043C\u0435\u0434\u0438\u0430 1372\xD7512", width: 1372, height: 512, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-fm-1000x750", title: "Formats Media \u0422\u0413\u0411", width: 1e3, height: 750, maxKb: 1024, hint: "\u0422\u0413\u0411 4:3, 1000\xD7750. JPG \u0438\u043B\u0438 PNG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-gnezdo-400x400", title: "Gnezdo \u0422\u0413\u0411", width: 400, height: 400, maxKb: 200, hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7400. JPEG, PNG \u0438\u043B\u0438 WEBP.", adLabel: AD_LABEL }),
+    banner({
+      id: "dig-rent-400x300",
+      title: "Native Rent 4:3",
+      width: 400,
+      height: 300,
+      maxKb: 400,
+      disclaimer: "omit",
+      safePx: 30,
+      hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7300, \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C. \u0412 \u0422\u0422 \u0443 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043F\u0440\u043E\u0447\u0435\u0440\u043A. \u0417\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u0432 \u0446\u0435\u043D\u0442\u0440\u0435: \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443 \u043C\u043E\u0436\u0435\u0442 \u0441\u0440\u0435\u0437\u0430\u0442\u044C\u0441\u044F \u0434\u043E 10%, \u043F\u043E \u0431\u043E\u043A\u0430\u043C \u043D\u0435\u0442.",
+      adLabel: AD_LABEL
+    }),
+    banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL })
+  ];
+  var AI = [
+    motion({
+      channel: "ai",
+      id: "ai-9x16",
+      title: "AI-\u0440\u043E\u043B\u0438\u043A 9:16",
+      width: 1080,
+      height: 1920,
+      durationSec: 10,
+      maxKb: 51200,
+      disclaimer: "omit",
+      defaultOn: true,
+      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u041D\u0443\u0436\u043D\u044B \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
+    })
+  ];
+  var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
+  var CHANNELS = ["ooh", "dooh", "digital", "ai"];
+  var KINDS = ["jpg", "png", "gif", "html", "tiff", "mp4"];
+  var MODES = ["required", "omit"];
+  var CHANNEL_ALIASES = {
+    ooh: "ooh",
+    print: "ooh",
+    \u0441\u0442\u0430\u0442\u0438\u043A\u0430: "ooh",
+    \u043F\u0435\u0447\u0430\u0442\u044C: "ooh",
+    dooh: "dooh",
+    \u0446\u0438\u0444\u0440\u0430: "dooh",
+    digital: "digital",
+    \u0434\u0438\u0434\u0436\u0438\u0442\u0430\u043B: "digital",
+    \u0431\u0430\u043D\u043D\u0435\u0440: "digital",
+    ai: "ai",
+    \u0430\u0438: "ai",
+    "ai-\u0440\u043E\u043B\u0438\u043A": "ai"
+  };
+  var KIND_ALIASES = {
+    jpg: "jpg",
+    jpeg: "jpg",
+    png: "png",
+    gif: "gif",
+    html: "html",
+    htm: "html",
+    tiff: "tiff",
+    tif: "tiff",
+    mp4: "mp4"
+  };
+  function parseFormats(raw) {
+    const rows = asRows(raw);
+    if (rows.length === 0) throw new Error("\u0412 \u0441\u043F\u0438\u0441\u043A\u0435 \u043D\u0435\u0442 \u0444\u043E\u0440\u043C\u0430\u0442\u043E\u0432");
+    if (rows.length > 200) throw new Error("\u0421\u043B\u0438\u0448\u043A\u043E\u043C \u043C\u043D\u043E\u0433\u043E \u0444\u043E\u0440\u043C\u0430\u0442\u043E\u0432, \u043C\u0430\u043A\u0441\u0438\u043C\u0443\u043C 200");
+    const formats2 = rows.map((row, index) => parseRow(row, index + 1));
+    const ids = /* @__PURE__ */ new Set();
+    for (const format of formats2) {
+      if (ids.has(format.id)) throw new Error(`\u041F\u043E\u0432\u0442\u043E\u0440\u044F\u0435\u0442\u0441\u044F id \xAB${format.id}\xBB`);
+      ids.add(format.id);
+    }
+    return formats2;
+  }
+  function asRows(raw) {
+    if (Array.isArray(raw)) return raw;
+    if (typeof raw === "string") return rowsFromText(raw);
+    throw new Error("\u041D\u0443\u0436\u0435\u043D JSON-\u043C\u0430\u0441\u0441\u0438\u0432 \u0438\u043B\u0438 \u0442\u0430\u0431\u043B\u0438\u0446\u0430");
+  }
+  function rowsFromText(text) {
+    const trimmed = text.trim();
+    if (!trimmed) throw new Error("\u041F\u0443\u0441\u0442\u043E\u0439 \u0441\u043F\u0438\u0441\u043E\u043A");
+    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+      let parsed;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch (e) {
+        throw new Error("JSON \u043D\u0435 \u0440\u0430\u0437\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F");
+      }
+      if (Array.isArray(parsed)) return parsed;
+      throw new Error("JSON \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043C\u0430\u0441\u0441\u0438\u0432\u043E\u043C");
+    }
+    const lines = trimmed.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const delimiter = lines[0].includes(";") ? ";" : lines[0].includes("	") ? "	" : ",";
+    let start = 0;
+    const header = splitCells(lines[0], delimiter).map((cell) => cell.toLowerCase());
+    if (header[0] === "channel" || header[0] === "\u043A\u0430\u043D\u0430\u043B") start = 1;
+    return lines.slice(start).map((line) => cellsToRow(splitCells(line, delimiter)));
+  }
+  function splitCells(line, delimiter) {
+    if (!line.includes('"')) return line.split(delimiter).map((cell) => cell.trim());
+    const cells = [];
+    let current = "";
+    let quoted = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const char = line[i];
+      if (char === '"') {
+        if (quoted && line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          quoted = !quoted;
+        }
+      } else if (char === delimiter && !quoted) {
+        cells.push(current.trim());
+        current = "";
+      } else {
+        current += char;
+      }
+    }
+    cells.push(current.trim());
+    return cells;
+  }
+  function cellsToRow(cells) {
+    const [channel, title, width, height, safe, fileKind, disclaimer, sizeLabel, defaultOn] = cells;
+    return {
+      channel: channel != null ? channel : "",
+      title: title != null ? title : "",
+      widthPx: width != null ? width : "",
+      heightPx: height != null ? height : "",
+      safePx: safe != null ? safe : "",
+      fileKind: fileKind != null ? fileKind : "",
+      disclaimer: disclaimer != null ? disclaimer : "",
+      sizeLabel: sizeLabel != null ? sizeLabel : "",
+      defaultOn: defaultOn != null ? defaultOn : ""
+    };
+  }
+  function parseRow(row, line) {
+    var _a, _b, _c, _d, _e, _f, _g;
+    if (!row || typeof row !== "object") throw new Error(`\u0421\u0442\u0440\u043E\u043A\u0430 ${line}: \u043D\u0443\u0436\u0435\u043D \u043E\u0431\u044A\u0435\u043A\u0442`);
+    const record = row;
+    const channel = readChannel(record.channel, line);
+    const widthPx = readPositive((_a = record.widthPx) != null ? _a : record.width, line, "\u0448\u0438\u0440\u0438\u043D\u0430");
+    const heightPx = readPositive((_b = record.heightPx) != null ? _b : record.height, line, "\u0432\u044B\u0441\u043E\u0442\u0430");
+    const safePx = readNonNegative((_d = (_c = record.safePx) != null ? _c : record.safe) != null ? _d : 0, line);
+    const fileKind = readKind(blank(record.fileKind) ? blank(record.kind) ? defaultKind(channel) : record.kind : record.fileKind, line);
+    const disclaimer = readMode(
+      blank(record.disclaimer) ? channel === "ai" ? "omit" : "required" : record.disclaimer,
+      line
+    );
+    const title = String((_e = record.title) != null ? _e : `${widthPx}x${heightPx}`).trim();
+    if (!title) throw new Error(`\u0421\u0442\u0440\u043E\u043A\u0430 ${line}: \u043D\u0435\u0442 \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F`);
+    const sizeLabel = String((_f = record.sizeLabel) != null ? _f : `${widthPx}x${heightPx}`).trim() || `${widthPx}x${heightPx}`;
+    const id = String((_g = record.id) != null ? _g : `${channel}-${sizeLabel}-${line}`).trim();
+    const defaultOn = blank(record.defaultOn) ? true : truthy(record.defaultOn);
+    const hint = blank(record.hint) ? void 0 : String(record.hint);
+    return {
+      id,
+      channel,
+      title,
+      sizeLabel,
+      widthPx,
+      heightPx,
+      safePx,
+      fileKind,
+      disclaimer,
+      defaultOn,
+      hint
+    };
+  }
+  function readChannel(value, line) {
+    const key = String(value != null ? value : "").trim().toLowerCase().replace(/ё/g, "\u0435");
+    const channel = CHANNEL_ALIASES[key];
+    if (!channel || !CHANNELS.includes(channel)) {
+      throw new Error(`\u0421\u0442\u0440\u043E\u043A\u0430 ${line}: \u043A\u0430\u043D\u0430\u043B \xAB${value}\xBB \u2014 \u043D\u0443\u0436\u0435\u043D ooh, dooh, digital \u0438\u043B\u0438 ai`);
+    }
+    return channel;
+  }
+  function readKind(value, line) {
+    const key = String(value != null ? value : "").trim().toLowerCase();
+    const kind = KIND_ALIASES[key];
+    if (!kind || !KINDS.includes(kind)) throw new Error(`\u0421\u0442\u0440\u043E\u043A\u0430 ${line}: \u0444\u043E\u0440\u043C\u0430\u0442 \u0444\u0430\u0439\u043B\u0430 \xAB${value}\xBB \u043D\u0435 \u043F\u043E\u0434\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u0435\u0442\u0441\u044F`);
+    return kind;
+  }
+  function readMode(value, line) {
+    const key = String(value != null ? value : "").trim().toLowerCase();
+    if (key === "omit" || key === "\u043D\u0435\u0442" || key === "\u0431\u0435\u0437") return "omit";
+    if (key === "required" || key === "\u0434\u0430" || key === "") return "required";
+    if (!MODES.includes(key)) {
+      throw new Error(`\u0421\u0442\u0440\u043E\u043A\u0430 ${line}: \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \xAB${value}\xBB \u2014 required \u0438\u043B\u0438 omit`);
+    }
+    return key;
+  }
+  function readPositive(value, line, label) {
+    const number = Number(String(value != null ? value : "").replace(",", "."));
+    if (!Number.isFinite(number) || number <= 0 || Math.round(number) !== number) {
+      throw new Error(`\u0421\u0442\u0440\u043E\u043A\u0430 ${line}: ${label} \u0434\u043E\u043B\u0436\u043D\u0430 \u0431\u044B\u0442\u044C \u0446\u0435\u043B\u044B\u043C \u0447\u0438\u0441\u043B\u043E\u043C \u0431\u043E\u043B\u044C\u0448\u0435 \u043D\u0443\u043B\u044F`);
+    }
+    return number;
+  }
+  function readNonNegative(value, line) {
+    const number = Number(String(value != null ? value : "").replace(",", "."));
+    if (!Number.isFinite(number) || number < 0 || Math.round(number) !== number) {
+      throw new Error(`\u0421\u0442\u0440\u043E\u043A\u0430 ${line}: \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C \u0446\u0435\u043B\u044B\u043C \u0447\u0438\u0441\u043B\u043E\u043C \u043E\u0442 \u043D\u0443\u043B\u044F`);
+    }
+    return number;
+  }
+  function defaultKind(channel) {
+    if (channel === "ooh") return "tiff";
+    if (channel === "dooh" || channel === "ai") return "mp4";
+    return "jpg";
+  }
+  function blank(value) {
+    return value == null || String(value).trim() === "";
+  }
+  function truthy(value) {
+    const key = String(value).trim().toLowerCase();
+    return key === "1" || key === "true" || key === "\u0434\u0430" || key === "yes";
+  }
+
+  // src/shared/naming.ts
+  function sanitizeFilePart(input) {
+    const cleaned = input.trim().replace(/\s+/g, "_").replace(/[\\/:*?"<>|]/g, "").replace(/_+/g, "_").replace(/^_|_$/g, "");
+    return cleaned || "maket";
+  }
+  function weightLabel(maxKb) {
+    return maxKb % 1024 === 0 ? `${maxKb / 1024} \u041C\u0411` : `${maxKb} \u041A\u0411`;
+  }
+  function deliveryNote(format, base) {
+    const parts = [base];
+    if (format.durationSec) parts.push(`\u0425\u0440\u043E\u043D\u043E ${format.durationSec} \u0441.`);
+    if (format.maxKb) parts.push(`\u0412\u0435\u0441 \u0434\u043E ${weightLabel(format.maxKb)}.`);
+    if (format.adLabel) parts.push(format.adLabel);
+    return parts.join(" ");
+  }
+  function filesFor(format, campaign2, contractor2) {
+    const name = sanitizeFilePart(campaign2);
+    const size = sanitizeFilePart(format.sizeLabel);
+    if (format.channel === "ooh") {
+      return [
+        { folder: size, filename: `${size}_${name}_jpg.jpg`, kind: "preview-jpg" },
+        {
+          folder: size,
+          filename: `${size}_${name}_tiff.tiff`,
+          kind: "print-tiff",
+          note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u0432 \u0441\u0434\u0430\u0447\u0443 \u043A\u043B\u0430\u0434\u0451\u0442\u0441\u044F TIFF."
+        }
+      ];
+    }
+    if (format.channel === "dooh") {
+      return [
+        {
+          folder: size,
+          filename: `${size}_${name}_mp4.mp4`,
+          kind: "dooh-mp4",
+          note: deliveryNote(
+            format,
+            "\u041A\u0430\u0434\u0440 \u0437\u0430\u0434\u0430\u0451\u0442 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430. \u041F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 MP4: \u0440\u043E\u043B\u0438\u043A \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F \u0438\u0437 Master_KK-140day_1920\u04451080 \u0438\u043B\u0438 Master_KK-140day_1080\u04451920, \u043F\u0440\u043E\u0435\u043A\u0442 After Effects \xAB\u0424\u0420\u041A \u0430\u0432\u0433\u0443\u0441\u0442\xBB. \u042D\u0442\u0438 \u0444\u0430\u0439\u043B\u044B \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0443\u0442\u0441\u044F."
+          )
+        }
+      ];
+    }
+    if (format.channel === "ai") {
+      return [
+        {
+          folder: size,
+          filename: `${size}_${name}_mp4.mp4`,
+          kind: "ai-mp4",
+          note: deliveryNote(
+            format,
+            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u041D\u0443\u0436\u043D\u044B \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u041F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 MP4."
+          )
+        }
+      ];
+    }
+    const owner = sanitizeFilePart(contractor2);
+    const base = format.fileKind === "gif" || format.fileKind === "html" ? "\u041A\u0430\u0434\u0440 \u2014 \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A. HTML \u0438 GIF \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u0432 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441." : "";
+    const note = deliveryNote(format, base).trim();
+    return [
+      {
+        folder: owner,
+        filename: `${owner}_${size}.${format.fileKind}`,
+        kind: "digital",
+        note: note || void 0
+      }
+    ];
+  }
+  function deliveryTree(files) {
+    var _a;
+    const grouped = /* @__PURE__ */ new Map();
+    for (const file of files) {
+      const list = (_a = grouped.get(file.folder)) != null ? _a : [];
+      list.push(file);
+      grouped.set(file.folder, list);
+    }
+    const lines = [];
+    for (const [folder, entries] of grouped) {
+      lines.push(`${folder}/`);
+      for (const entry of entries) lines.push(`  ${entry.filename}`);
+    }
+    return lines.join("\n");
+  }
+  var RULES = {
+    ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
+    dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
+    digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A. \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
+    ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411, \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430, \u043D\u0435 \u043F\u0440\u043E 140 \u0434\u043D\u0435\u0439. MP4 \u043F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442."
+  };
+  function buildManifest(formats2, campaign2, contractor2) {
+    const files = formats2.flatMap((format) => filesFor(format, campaign2, contractor2));
+    return {
+      offer: OFFER_TITLE,
+      campaign: campaign2.trim(),
+      contractor: contractor2.trim(),
+      rules: RULES,
+      files
+    };
+  }
+
+  // src/shared/masters.ts
+  var SELECT_MASTERS_COPY = "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438 KV_Trail1. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0438\u0445 \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
+  function normalize(name) {
+    return name.trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
+  }
+  function isLayoutDiagram(name) {
+    return normalize(name).startsWith("slide 16:9");
+  }
+  function diagramRefusal(name) {
+    return `\xAB${name}\xBB \u2014 \u044D\u0442\u043E \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0430 \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438\u043B\u0438 KV_Trail1.`;
+  }
+
+  // src/shared/roles.ts
+  var ROLE_LABEL = {
+    bg: "\u0424\u043E\u043D",
+    logo: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F",
+    headline: "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
+    subhead: "\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
+    visual: "\u0412\u0438\u0437\u0443\u0430\u043B",
+    cta: "\u041A\u043D\u043E\u043F\u043A\u0430",
+    disclaimer: "\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440"
+  };
+
+  // src/ui/gemini.ts
+  var PROMPT = [
+    "This image is an advertising key visual placed on a larger canvas. The sharp region is the original artwork;",
+    "the blurred regions around it are placeholders. Repaint ONLY the blurred placeholder regions so that the background",
+    "of the original (gradient, colours, lighting, abstract shapes) continues seamlessly to the canvas edges.",
+    "Keep the sharp original region exactly as it is: do not move, resize, redraw or restyle any object, text, digit or logo in it.",
+    "Do not add any new text, letters, logos, watermarks, people or objects.",
+    "Output a single image that fills the whole canvas, with no borders or frames."
+  ].join(" ");
+  async function outpaintImage(raw, ratio, settings) {
+    const bytes = asBytes(raw);
+    if (!bytes) throw new Error("\u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435");
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    const srcUrl = URL.createObjectURL(new Blob([copy], { type: "image/png" }));
+    try {
+      const src = await loadImage(srcUrl);
+      const parts = ratio.split(":");
+      const aspect = Number(parts[0]) / Number(parts[1]);
+      const longSide = Math.min(4096, Math.max(2048, Math.round(512 * Math.max(aspect, 1 / aspect))));
+      const width = aspect >= 1 ? longSide : Math.round(longSide * aspect);
+      const height = aspect >= 1 ? Math.round(longSide / aspect) : longSide;
+      const fit = Math.min(width / src.width, height / src.height);
+      const fittedW = src.width * fit;
+      const fittedH = src.height * fit;
+      const anchor = settings.anchor === "start" ? 0 : settings.anchor === "end" ? 1 : 0.5;
+      const originX = (width - fittedW) * anchor;
+      const originY = (height - fittedH) * anchor;
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("\u043D\u0435\u0442 \u0445\u043E\u043B\u0441\u0442\u0430");
+      const cover = Math.max(width / src.width, height / src.height) * 1.15;
+      context.filter = `blur(${Math.round(longSide / 40)}px)`;
+      context.drawImage(
+        src,
+        (width - src.width * cover) / 2,
+        (height - src.height * cover) / 2,
+        src.width * cover,
+        src.height * cover
+      );
+      context.filter = "none";
+      context.drawImage(src, originX, originY, fittedW, fittedH);
+      const encoded = canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
+      if (!encoded) throw new Error("\u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043A\u0430\u0434\u0440");
+      const generated = await callModel(settings, encoded, ratio);
+      const image = await loadImage(`data:${generated.mime};base64,${generated.data}`);
+      const scale = Math.min(1, 4096 / Math.max(image.width, image.height));
+      const outW = Math.max(1, Math.round(image.width * scale));
+      const outH = Math.max(1, Math.round(image.height * scale));
+      const result = document.createElement("canvas");
+      result.width = outW;
+      result.height = outH;
+      const out = result.getContext("2d");
+      if (!out) throw new Error("\u043D\u0435\u0442 \u0445\u043E\u043B\u0441\u0442\u0430");
+      out.drawImage(image, 0, 0, outW, outH);
+      if (settings.keep) {
+        const pixelX = originX / width * outW;
+        const pixelY = originY / height * outH;
+        const pixelW = fittedW / width * outW;
+        const pixelH = fittedH / height * outH;
+        const overlay = document.createElement("canvas");
+        overlay.width = Math.max(1, Math.round(pixelW));
+        overlay.height = Math.max(1, Math.round(pixelH));
+        const paint = overlay.getContext("2d");
+        if (!paint) throw new Error("\u043D\u0435\u0442 \u0445\u043E\u043B\u0441\u0442\u0430");
+        paint.drawImage(src, 0, 0, overlay.width, overlay.height);
+        paint.globalCompositeOperation = "destination-in";
+        const edge = 2;
+        const fadeX = Math.min(0.2, outW * 0.03 / overlay.width);
+        const fadeY = Math.min(0.2, outH * 0.03 / overlay.height);
+        const horizontal = paint.createLinearGradient(0, 0, overlay.width, 0);
+        horizontal.addColorStop(0, pixelX > edge ? "rgba(0,0,0,0)" : "#000");
+        horizontal.addColorStop(fadeX, "#000");
+        horizontal.addColorStop(1 - fadeX, "#000");
+        horizontal.addColorStop(1, pixelX + pixelW < outW - edge ? "rgba(0,0,0,0)" : "#000");
+        paint.fillStyle = horizontal;
+        paint.fillRect(0, 0, overlay.width, overlay.height);
+        const vertical = paint.createLinearGradient(0, 0, 0, overlay.height);
+        vertical.addColorStop(0, pixelY > edge ? "rgba(0,0,0,0)" : "#000");
+        vertical.addColorStop(fadeY, "#000");
+        vertical.addColorStop(1 - fadeY, "#000");
+        vertical.addColorStop(1, pixelY + pixelH < outH - edge ? "rgba(0,0,0,0)" : "#000");
+        paint.fillStyle = vertical;
+        paint.fillRect(0, 0, overlay.width, overlay.height);
+        out.drawImage(overlay, pixelX, pixelY, pixelW, pixelH);
+      }
+      const blob = await new Promise((resolve) => result.toBlob(resolve, "image/png"));
+      if (!blob) throw new Error("\u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0431\u0440\u0430\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435");
+      return new Uint8Array(await blob.arrayBuffer());
+    } finally {
+      URL.revokeObjectURL(srcUrl);
+    }
+  }
+  function asBytes(value) {
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (Array.isArray(value) && value.every((item) => typeof item === "number")) return new Uint8Array(value);
+    return null;
+  }
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("\u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435"));
+      image.src = src;
+    });
+  }
+  function findImage(node) {
+    let found = null;
+    const walk = (value) => {
+      if (!value || typeof value !== "object") return;
+      if (Array.isArray(value)) {
+        value.forEach(walk);
+        return;
+      }
+      const record = value;
+      const mime = typeof record.mime_type === "string" ? record.mime_type : typeof record.mimeType === "string" ? record.mimeType : "";
+      if (typeof record.data === "string" && record.data.length > 500 && (record.type === "image" || mime.startsWith("image/"))) {
+        found = { data: record.data, mime: mime || "image/png" };
+      }
+      Object.keys(record).forEach((key) => walk(record[key]));
+    };
+    walk(node);
+    return found;
+  }
+  async function callModel(settings, imageBase64, ratio) {
+    const base = settings.baseUrl.replace(/\/+$/, "");
+    const prompt = PROMPT + (settings.extra ? ` Additional requirement: ${settings.extra}` : "");
+    let url;
+    let body;
+    const headers = {
+      "Content-Type": "application/json",
+      "x-goog-api-key": settings.apiKey
+    };
+    if (settings.apiMode === "generateContent") {
+      url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
+      body = {
+        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: imageBase64 } }] }],
+        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } }
+      };
+    } else {
+      url = `${base}/v1beta/interactions`;
+      headers["Api-Revision"] = "2026-05-20";
+      body = {
+        model: settings.model,
+        input: [{ type: "text", text: prompt }, { type: "image", mime_type: "image/jpeg", data: imageBase64 }],
+        response_format: { type: "image", mime_type: "image/png", aspect_ratio: ratio, image_size: settings.size }
+      };
+    }
+    for (let attempt = 0; ; attempt += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 24e4);
+      let response;
+      try {
+        response = await fetch(url, {
+          method: "POST",
+          headers,
+          body: JSON.stringify(body),
+          signal: controller.signal
+        });
+      } catch (error) {
+        const name = error instanceof Error ? error.name : "";
+        throw new Error(name === "AbortError" ? "\u0442\u0430\u0439\u043C\u0430\u0443\u0442 \u0437\u0430\u043F\u0440\u043E\u0441\u0430" : `\u0441\u0435\u0442\u044C: ${error instanceof Error ? error.message : String(error)}`);
+      } finally {
+        clearTimeout(timer);
+      }
+      if ((response.status === 429 || response.status >= 500) && attempt < 1) {
+        await new Promise((resolve) => setTimeout(resolve, 4e3));
+        continue;
+      }
+      const text = await response.text();
+      if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (e) {
+        throw new Error(`\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON: ${text.slice(0, 200)}`);
+      }
+      const image = findImage(parsed);
+      if (!image) throw new Error(`\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F: ${text.slice(0, 200)}`);
+      return image;
+    }
+  }
+
+  // src/ui/ui.ts
+  var GROUPS = [
+    { channel: "ooh", title: "OOH \xB7 \u0441\u0442\u0430\u0442\u0438\u043A\u0430", meta: "TIFF \u0438 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u043B\u0438\u0441\u0442 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB" },
+    { channel: "dooh", title: "DOOH \xB7 \u0446\u0438\u0444\u0440\u0430", meta: "\u043A\u0430\u0434\u0440 \u043F\u043E\u0434 MP4, \u043F\u043B\u0430\u0433\u0438\u043D \u0440\u043E\u043B\u0438\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442" },
+    { channel: "digital", title: "Digital", meta: "\u043F\u0430\u043F\u043A\u0430 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430, \u0431\u0435\u0437 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u0442\u0440\u043E\u043A\u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430" },
+    { channel: "ai", title: "AI-\u0440\u043E\u043B\u0438\u043A", meta: "9:16, \u0431\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 140 \u0434\u043D\u0435\u0439" }
+  ];
+  var formats = STARTER_FORMATS.map((format) => __spreadValues({}, format));
+  var selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
+  var overrides = {};
+  var masters = [];
+  var issues = [];
+  var applyingAi = false;
+  var selection = must("selection");
+  var slots = must("slots");
+  var formatList = must("format-list");
+  var qaList = must("qa-list");
+  var tree = must("tree");
+  var status = must("status");
+  var generate = must("generate");
+  var campaign = must("campaign");
+  var contractor = must("contractor");
+  var search = must("search");
+  var custom = must("custom");
+  var guides = must("guides");
+  var aiEnabled = must("ai-enabled");
+  var aiKey = must("ai-key");
+  var aiModel = must("ai-model");
+  var aiSize = must("ai-size");
+  var aiAnchor = must("ai-anchor");
+  var aiKeep = must("ai-keep");
+  var aiExtra = must("ai-extra");
+  var aiMode = must("ai-mode");
+  var aiBase = must("ai-base");
+  var logBox = must("log");
+  var stop = must("stop");
+  must("legal").textContent = `${OFFER_TITLE}
+
+${DISCLAIMER}
+
+Digital, \u0431\u0435\u0437 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u0442\u0440\u043E\u043A\u0438:
+${disclaimerText("digital")}
+
+\u0412\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043E\u0442\u043C\u0435\u0442\u043A\u0430: ${AGE_MARK}`;
+  document.querySelectorAll(".tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      var _a;
+      return showTab((_a = tab.dataset.tab) != null ? _a : "master");
+    });
+  });
+  campaign.addEventListener("input", renderTree);
+  contractor.addEventListener("input", renderTree);
+  search.addEventListener("input", applySearch);
+  generate.addEventListener("click", onGenerate);
+  stop.addEventListener("click", () => send({ type: "cancel" }));
+  for (const node of [aiEnabled, aiKey, aiModel, aiSize, aiAnchor, aiKeep, aiExtra, aiMode, aiBase]) {
+    node.addEventListener("change", () => {
+      if (!applyingAi) send({ type: "save-ai", ai: readAi() });
+    });
+  }
+  must("template").addEventListener("click", () => send({ type: "template" }));
+  must("copy").addEventListener("click", copyManifest);
+  must("apply-formats").addEventListener("click", applyCustom);
+  must("reset-formats").addEventListener("click", () => send({ type: "reset-formats" }));
+  guides.addEventListener("change", () => send({ type: "guides", visible: guides.checked }));
+  applyAi(DEFAULT_AI);
+  renderFormats();
+  renderSlots();
+  renderTree();
+  renderQa();
+  window.onmessage = (event) => {
+    var _a;
+    const message = event.data.pluginMessage;
+    if (!message) return;
+    if (message.type === "init") {
+      if (message.ai) applyAi(message.ai);
+      formats = ((_a = message.formats) != null ? _a : STARTER_FORMATS).map((format) => __spreadValues({}, format));
+      selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
+      overrides = {};
+      renderFormats();
+      renderTree();
+      return;
+    }
+    if (message.type === "selection") {
+      masters = message.masters;
+      renderSlots();
+      return;
+    }
+    if (message.type === "progress") {
+      setStatus(`\u0421\u0431\u043E\u0440\u043A\u0430 ${message.done} \u0438\u0437 ${message.total}`);
+      return;
+    }
+    if (message.type === "log") {
+      logLine(message.text);
+      return;
+    }
+    if (message.type === "generated") {
+      for (const warning of message.warnings) logLine(warning);
+      const painted = message.painted > 0 ? ` \u0424\u043E\u043D\u043E\u0432 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u0430\u043D\u043E: ${message.painted}.` : "";
+      const extra = message.warnings.length ? ` \u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F: ${message.warnings.length}.` : "";
+      setStatus(`\u0421\u043E\u0431\u0440\u0430\u043D\u043E \u043A\u0430\u0434\u0440\u043E\u0432: ${message.count}.${painted}${extra}`);
+      return;
+    }
+    if (message.type === "done") {
+      setBusy(false);
+      return;
+    }
+    if (message.type === "gen") {
+      void replyImage(message);
+      return;
+    }
+    if (message.type === "qa") {
+      issues = message.issues;
+      renderQa();
+      showTab(issues.length > 0 ? "qa" : "ship");
+      return;
+    }
+    if (message.type === "error") setStatus(message.message, true);
+  };
+  function blocksGenerate() {
+    return masters.length === 0 || masters.some((item) => isLayoutDiagram(item.name));
+  }
+  function onGenerate() {
+    const diagram = masters.find((item) => isLayoutDiagram(item.name));
+    if (diagram) {
+      setStatus(diagramRefusal(diagram.name), true);
+      return;
+    }
+    if (masters.length === 0) {
+      setStatus(SELECT_MASTERS_COPY, true);
+      return;
+    }
+    const chosen = chosenFormats();
+    if (chosen.length === 0) {
+      setStatus("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0444\u043E\u0440\u043C\u0430\u0442\u044B", true);
+      showTab("formats");
+      return;
+    }
+    if (chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
+      setStatus("\u0414\u043B\u044F digital \u043D\u0443\u0436\u043D\u043E \u0438\u043C\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430", true);
+      showTab("master");
+      return;
+    }
+    logBox.textContent = "";
+    const ai = readAi();
+    setStatus("\u0421\u043E\u0431\u0438\u0440\u0430\u044E \u043A\u0430\u0434\u0440\u044B\u2026");
+    setBusy(true);
+    send({
+      type: "generate",
+      masterIds: masters.map((item) => item.id),
+      campaign: campaign.value,
+      contractor: contractor.value,
+      formats: chosen,
+      overrides,
+      ai
+    });
+  }
+  function chosenFormats() {
+    return formats.filter((format) => selected.has(format.id)).map((format) => {
+      var _a;
+      return __spreadProps(__spreadValues({}, format), {
+        disclaimer: (_a = overrides[format.id]) != null ? _a : format.disclaimer
+      });
+    });
+  }
+  function renderSlots() {
+    const diagram = masters.find((item) => isLayoutDiagram(item.name));
+    generate.disabled = blocksGenerate();
+    selection.classList.toggle("bad", Boolean(diagram));
+    if (diagram) {
+      selection.textContent = diagramRefusal(diagram.name);
+      slots.innerHTML = "";
+      return;
+    }
+    if (masters.length === 0) {
+      selection.textContent = SELECT_MASTERS_COPY;
+      slots.innerHTML = "";
+      return;
+    }
+    selection.innerHTML = masters.map((item) => `<strong>${escapeHtml(item.name)}</strong> \u2014 ${item.width}\xD7${item.height}`).join("<br>");
+    const roles = masters[0].slots.map((slot) => slot.role);
+    slots.innerHTML = roles.map((role) => {
+      const found = masters.some((item) => item.slots.some((slot) => slot.role === role && slot.found));
+      return `<span class="chip${found ? " on" : ""}">${escapeHtml(ROLE_LABEL[role])}</span>`;
+    }).join("");
+  }
+  function renderFormats() {
+    const query = search.value.trim().toLowerCase();
+    formatList.innerHTML = GROUPS.map((group) => {
+      const items = formats.filter((format) => format.channel === group.channel);
+      if (items.length === 0) return "";
+      const rows = items.map((format) => {
+        var _a, _b;
+        const haystack = `${format.title} ${format.sizeLabel} ${(_a = format.hint) != null ? _a : ""}`.toLowerCase();
+        const hidden = query !== "" && !haystack.includes(query);
+        const mode = (_b = overrides[format.id]) != null ? _b : format.disclaimer;
+        return `<div class="fmt${hidden ? " hidden" : ""}">
+        <label>
+          <input type="checkbox" data-id="${escapeHtml(format.id)}" ${selected.has(format.id) ? "checked" : ""} />
+          <span><b>${escapeHtml(format.title)}</b><small>${escapeHtml(meta(format))}${format.hint ? ` \xB7 ${escapeHtml(format.hint)}` : ""}</small></span>
+        </label>
+        <button class="linkish" type="button" data-legal="${escapeHtml(format.id)}">${mode === "omit" ? "\u0431\u0435\u0437 legal" : "legal"}</button>
+      </div>`;
+      }).join("");
+      return `<div class="group" data-channel="${group.channel}">
+      <div class="group-head"><strong>${group.title}</strong><button type="button" data-all="${group.channel}">\u0432\u0441\u0435</button></div>
+      <div class="hint">${group.meta}</div>
+      ${rows}
+    </div>`;
+    }).join("");
+    formatList.querySelectorAll("input[type=checkbox]").forEach((input) => {
+      input.addEventListener("change", () => {
+        var _a;
+        const id = (_a = input.dataset.id) != null ? _a : "";
+        if (input.checked) selected.add(id);
+        else selected.delete(id);
+        renderTree();
+      });
+    });
+    formatList.querySelectorAll("[data-all]").forEach((button) => {
+      button.addEventListener("click", () => toggleGroup(button.dataset.all));
+    });
+    formatList.querySelectorAll("[data-legal]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        var _a;
+        event.preventDefault();
+        event.stopPropagation();
+        toggleLegal((_a = button.dataset.legal) != null ? _a : "");
+      });
+    });
+  }
+  function toggleGroup(channel) {
+    const items = formats.filter((format) => format.channel === channel);
+    const allOn = items.every((format) => selected.has(format.id));
+    for (const format of items) {
+      if (allOn) selected.delete(format.id);
+      else selected.add(format.id);
+    }
+    renderFormats();
+    renderTree();
+  }
+  function toggleLegal(id) {
+    var _a;
+    const format = formats.find((item) => item.id === id);
+    if (!format) return;
+    const current = (_a = overrides[id]) != null ? _a : format.disclaimer;
+    const next = current === "omit" ? "required" : "omit";
+    if (next === format.disclaimer) delete overrides[id];
+    else overrides[id] = next;
+    renderFormats();
+    renderTree();
+  }
+  function applySearch() {
+    const query = search.value.trim().toLowerCase();
+    formatList.querySelectorAll(".fmt").forEach((row) => {
+      var _a, _b;
+      const text = (_b = (_a = row.textContent) == null ? void 0 : _a.toLowerCase()) != null ? _b : "";
+      row.classList.toggle("hidden", query !== "" && !text.includes(query));
+    });
+  }
+  function renderTree() {
+    const chosen = chosenFormats();
+    if (chosen.length === 0) {
+      tree.textContent = "\u0424\u043E\u0440\u043C\u0430\u0442\u044B \u043D\u0435 \u0432\u044B\u0431\u0440\u0430\u043D\u044B";
+      return;
+    }
+    const manifest = buildManifest(chosen, campaign.value, contractor.value);
+    tree.textContent = deliveryTree(manifest.files);
+  }
+  function renderQa() {
+    if (issues.length === 0) {
+      qaList.innerHTML = `<div class="hint">\u041F\u043E\u0441\u043B\u0435 \u0441\u0431\u043E\u0440\u043A\u0438 \u0437\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u043E\u0448\u0438\u0431\u043A\u0438 \u043E\u0445\u0440\u0430\u043D\u043D\u044B\u0445 \u043F\u043E\u043B\u0435\u0439, \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u0438, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043F\u043E\u043B\u043D\u043E\u0442\u044B \u043F\u0430\u043A\u0435\u0442\u0430.</div>`;
+      return;
+    }
+    qaList.innerHTML = issues.map((item, index) => {
+      const tag = item.level === "error" ? "\u041E\u0448\u0438\u0431\u043A\u0430" : "\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u0435";
+      return `<button class="issue ${item.level}" type="button" data-index="${index}">
+      <span>${tag} \xB7 ${escapeHtml(item.frameName)}</span>
+      <span>${escapeHtml(item.text)}</span>
+    </button>`;
+    }).join("");
+    qaList.querySelectorAll(".issue").forEach((button) => {
+      button.addEventListener("click", () => {
+        const item = issues[Number(button.dataset.index)];
+        if (item == null ? void 0 : item.nodeId) send({ type: "focus", nodeId: item.nodeId });
+      });
+    });
+  }
+  function applyCustom() {
+    try {
+      const next = parseFormats(custom.value);
+      send({ type: "save-formats", formats: next });
+      setStatus(`\u0421\u043F\u0438\u0441\u043E\u043A \u0437\u0430\u043C\u0435\u043D\u0451\u043D: ${next.length}`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : String(error), true);
+    }
+  }
+  async function copyManifest() {
+    const manifest = buildManifest(chosenFormats(), campaign.value, contractor.value);
+    const text = JSON.stringify(manifest, null, 2);
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("\u041C\u0430\u043D\u0438\u0444\u0435\u0441\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D");
+    } catch (e) {
+      setStatus("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0441\u043F\u0438\u0441\u043E\u043A \u043F\u0430\u043F\u043E\u043A \u0438 \u0441\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u0435\u0433\u043E \u0432\u0440\u0443\u0447\u043D\u0443\u044E.", true);
+    }
+  }
+  function showTab(name) {
+    document.querySelectorAll(".tab").forEach((tab) => {
+      tab.classList.toggle("active", tab.dataset.tab === name);
+    });
+    document.querySelectorAll(".panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === `tab-${name}`);
+    });
+  }
+  function meta(format) {
+    const bits = [];
+    if (format.channel === "ooh") {
+      bits.push(`${format.sizeLabel} \u043C\u043C`, `\u043A\u0430\u0434\u0440 ${format.widthPx}\xD7${format.heightPx}`, `\u043F\u043E\u043B\u0435 ${format.safePx}px`);
+      if (format.dpi) bits.push(`${format.dpi} dpi`);
+    } else {
+      bits.push(`${format.widthPx}\xD7${format.heightPx}`, `\u043F\u043E\u043B\u0435 ${format.safePx}px`, format.fileKind);
+    }
+    if (format.durationSec) bits.push(`${format.durationSec} \u0441`);
+    if (format.maxKb) bits.push(format.maxKb % 1024 === 0 ? `\u0434\u043E ${format.maxKb / 1024} \u041C\u0411` : `\u0434\u043E ${format.maxKb} \u041A\u0411`);
+    return bits.join(" \xB7 ");
+  }
+  function readAi() {
+    const size = aiSize.value === "1K" || aiSize.value === "4K" ? aiSize.value : "2K";
+    const anchor = aiAnchor.value === "start" || aiAnchor.value === "end" ? aiAnchor.value : "center";
+    const apiMode = aiMode.value === "generateContent" ? "generateContent" : "interactions";
+    return {
+      enabled: aiEnabled.checked,
+      apiKey: aiKey.value.trim(),
+      model: aiModel.value.trim() || DEFAULT_AI.model,
+      size,
+      anchor,
+      keep: aiKeep.checked,
+      extra: aiExtra.value.trim(),
+      apiMode,
+      baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl
+    };
+  }
+  function applyAi(ai) {
+    applyingAi = true;
+    aiEnabled.checked = ai.enabled;
+    aiKey.value = ai.apiKey;
+    aiModel.value = ai.model;
+    aiSize.value = ai.size;
+    aiAnchor.value = ai.anchor;
+    aiKeep.checked = ai.keep;
+    aiExtra.value = ai.extra;
+    aiMode.value = ai.apiMode;
+    aiBase.value = ai.baseUrl;
+    applyingAi = false;
+  }
+  function setBusy(busy) {
+    generate.disabled = busy || blocksGenerate();
+    stop.disabled = !busy;
+  }
+  function logLine(text) {
+    logBox.textContent += (logBox.textContent ? "\n" : "") + text;
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+  async function replyImage(message) {
+    try {
+      const bytes = await outpaintImage(message.bytes, message.ratio, message.settings);
+      send({ type: "gen-result", id: message.id, bytes });
+    } catch (error) {
+      send({
+        type: "gen-result",
+        id: message.id,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+  function setStatus(text, bad = false) {
+    status.textContent = text;
+    status.classList.toggle("bad", bad);
+  }
+  function send(message) {
+    parent.postMessage({ pluginMessage: message }, "*");
+  }
+  function must(id) {
+    const node = document.getElementById(id);
+    if (!node) throw new Error(`\u041D\u0435\u0442 \u044D\u043B\u0435\u043C\u0435\u043D\u0442\u0430 ${id}`);
+    return node;
+  }
+  function escapeHtml(value) {
+    return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+})();
+
+</script>
   </body>
 </html>

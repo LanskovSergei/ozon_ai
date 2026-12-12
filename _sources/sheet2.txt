@@ -1,0 +1,13 @@
+# ТТ_Статика
+3: Формат | Размер | ТТ ссылка | Запечатоваемое поле ГрxВ (мм) | Информационное поле ГрxВ (мм) | Размер в пикселяx ГрxВ (px) | Дисклеймер | Разрешение | Формат | Результат | Дата
+4: CF | 1.2x1.8 | https://links.rasvero.ru/offers/cf-rv.pdf?2602201037492744 | 1200x1760 | 1070x1660 | - | не менее 5% от площади | 72dpi | tiff
+5: BB | 6x3 | https://onlineapi.russoutdoor.ru/api/Panel/DownloadPosterAndMaketRequirement/135/1/BB_6,05x3,05_6,05x3,05_5,8x2,8_%D0%92%D0%B8%D0%BD%D0%B8%D0%BB+%D0%9B%D1%8E%D0%B2_TT-135.pdf | 5700х2900 | 5600х2800 | - | 35 мм | 60 dpi | tiff
+6: BB | 6x3 | https://disk.yandex.ru/i/i6eGLa5FJflJlQ | 5800x3000 | - | - | -
+7: BB | 6x3 | https://disk.yandex.ru/d/xGCDBW3kvzt2BQ | 6000x3000 | 5800x2800 | - | - | - | tiff
+8: BB | 6x3 | https://drive.google.com/file/d/1cKkpIHzSxF3ybfi5liYz2xHl08qpyp-Z/view?usp=share_link | 6000x3000 | 5800x2800 | - | 29mm | 60dpi | tiff
+9: BB | 6x3 | https://onlineapi.russoutdoor.ru/api/Panel/DownloadPosterAndMaketRequirement/42/1/BB_6,2%D1%853,2_6,0%D1%853,0_5,8%D1%852,8_%D0%92%D0%B8%D0%BD%D0%B8%D0%BB+%D0%AD%D0%BA%D0%BE%D0%92%D0%B8%D0%BD%D0%B8%D0%BB_TT-42.pdf | 6000x3000 | 5800x2800 | - | 35mm | 40dpi | tiff
+10: BB | 6x3 | https://onlineapi.russoutdoor.ru/api/Panel/DownloadPosterAndMaketRequirement/2938/1/Техническиетребования3х6_призма_Уфа-ссольвентом.pdf";"UFBBPrizmaSamoklekaTT") | 6000х3000 | 5800х2800 | - | 35мм | 60dpi | tif
+11: BB | 6x3 | https://drive.google.com/file/d/1-B8Fqm_afqJoFhOJw0MJvxgRehDt6O1J/view?usp=share_link | 6100x3050 | 5800x2800 | - | 29mm | 60dpi | tiff
+12: BB | 6x3 | https://drive.google.com/file/d/13NT4iBKWMoYTKtXXFapjcUBWMlnqLhqP/view | 6100x3100 | 5800x2800 | - | 29mm | 60dpi | tiff
+13: BB | 6x3 | https://disk.360.yandex.ru/d/TxvBSx4fBMB35Q | 6150x3000 | 5800x2800 | - | 29mm | 60 dpi | tif
+14: BB | 6x3 | https://disk.yandex.ru/i/GrE4jGKNCg6K7A | -

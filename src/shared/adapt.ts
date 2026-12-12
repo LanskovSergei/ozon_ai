@@ -1,4 +1,4 @@
-import { roleFromName } from "./roles";
+import { isProtectedVisual, roleFromName } from "./roles";
 
 export interface Box {
   x: number;
@@ -10,6 +10,8 @@ export interface Box {
 export interface LayerFacts {
   name: string;
   type: string;
+  x?: number;
+  y?: number;
   w: number;
   h: number;
   hasImage: boolean;
@@ -161,17 +163,33 @@ export function isFullBleed(box: Box, masterW: number, masterH: number): boolean
 }
 
 /**
- * Подложка — фон и key visual. Текст, логотип и мелкая картинка в углу остаются живыми слоями.
+ * Подложка — фотофон, который можно дорисовать.
+ * Группа KV и картинка «140 1» остаются живым слоем: цифры «140» уже нарисованы.
  * `#bg` и `#fix` в имени задают роль вручную и побеждают эвристику.
  */
 export function isPlate(layer: LayerFacts): boolean {
   const name = layer.name || "";
   if (name.includes("#bg")) return true;
   if (name.includes("#fix")) return false;
+  if (isProtectedVisual(name)) return false;
   const role = roleFromName(name);
-  if (role === "bg" || role === "visual") return true;
+  if (role === "bg") return true;
+  if (role === "visual") return true;
   if (role === "logo" || role === "headline" || role === "subhead" || role === "cta" || role === "disclaimer") return false;
   if (layer.type === "TEXT") return false;
+  if (!layer.hasImage && isFullBleed(bleedBox(layer), layer.masterW, layer.masterH)) return true;
   if (layer.hasImage) return layer.w * layer.h >= layer.masterW * layer.masterH * 0.2;
   return layer.w * layer.h >= layer.masterW * layer.masterH * 0.6;
+}
+
+/** Полный кадр можно растянуть по осям. Оффер «140» и логотип масштабируются только равномерно. */
+export function shouldStretch(layer: LayerFacts): boolean {
+  if (isProtectedVisual(layer.name)) return false;
+  if (layer.type === "TEXT") return false;
+  if (roleFromName(layer.name) === "logo") return false;
+  return isFullBleed(bleedBox(layer), layer.masterW, layer.masterH);
+}
+
+function bleedBox(layer: LayerFacts): Box {
+  return { x: layer.x ?? 0, y: layer.y ?? 0, w: layer.w, h: layer.h };
 }

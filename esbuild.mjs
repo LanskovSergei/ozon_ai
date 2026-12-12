@@ -1,12 +1,21 @@
 import esbuild from "esbuild";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const watch = process.argv.includes("--watch");
 
 function copyUi() {
   mkdirSync("dist", { recursive: true });
-  copyFileSync("src/ui/ui.html", "dist/ui.html");
-  copyFileSync("src/ui/ui.css", "dist/ui.css");
+  let js = "";
+  try {
+    js = readFileSync("dist/ui.js", "utf8").replace(/<\/script/gi, "<\\/script");
+  } catch {
+    return;
+  }
+  const css = readFileSync("src/ui/ui.css", "utf8");
+  const html = readFileSync("src/ui/ui.html", "utf8")
+    .replace('<link rel="stylesheet" href="ui.css" />', () => `<style>\n${css}\n</style>`)
+    .replace('<script src="ui.js"></script>', () => `<script>\n${js}\n</script>`);
+  writeFileSync("dist/ui.html", html);
 }
 
 const copyPlugin = {

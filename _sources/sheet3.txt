@@ -1,0 +1,21 @@
+# ТТ_Цифра
+3: Формат | Размер | Хроно ролика, сек | ТТ ссылка | Размер в пикселяx ГрxВ (px) | Дисклеймер | Формат | Результат | Дата
+4: DBS | 0.81x1.44 | 5.0 | https://disk.yandex.ru/i/-Ajc13Yf0Zttyw | 2160x3840 | 25px | mp4 (кодек сжатия H.264)
+5: DCF | 1.2x1.8 | 5.0 | https://drive.google.com/file/d/1L8nJXBXw1qrcpzLtzkfBZ1T8rfV_VxDr/view | 416x572 | 10px | mp4 (кодек сжатия H.264)
+6: DCF | 1.2x1.8 | 5.0 | https://docs.yandex.ru/docs/view?url=ya-disk-public%3A%2F%2FPDSwy%2BtS1L520BiOg7nReVhMH%2BzdwWbY2BdeeELe8UD7J%2FUbaWHdYEOnOr8zQiN0q%2FJ6bpmRyOJonT3VoXnDag%3D%3D&name=%D0%A2%D0%A2_DCF.pdf&nosw=1 | 512x704 | 8px | mp4 (кодек сжатия H.264)
+7: DSS | 15x5 | 5.0 | https://onlineapi.russoutdoor.ru/api/Panel/DownloadPosterAndMaketRequirement/10/1/DSS_1248x416_(10+27)_TT-10.pdf | 1248x416 | 10px | mp4 (кодек сжатия H.264)
+8: DSS | 15x5 | 5.0 | https://disk.yandex.ru/i/mkI1qdsr6fqO4A | 900х300 | не менее 5% от площади | mp4 (кодек сжатия H.264)
+9: DCB | 3.7x2.7 | 5.0 | https://drive.google.com/file/d/1VhHVmv09rep1vAdA1ldokTtflFMsrbmA/view?usp=sharing | 440х320 | 7px | mp4 (кодек сжатия H.264)
+10: DCB | 3.7x2.7 | 5.0 | https://docs.yandex.ru/docs/view?url=ya-disk-public%3A%2F%2FjvrWZ7%2BItr0N8xbW7bgMzcAHmRwlvXApcBLVGForMxAiQakjHNpiYxX%2BPiFikeitq%2FJ6bpmRyOJonT3VoXnDag%3D%3D&name=%D0%A2%D0%A2_DOOH%20CB_RASVERO.pdf | 770x562 | 9px | mp4 (кодек сжатия H.264)
+11: DCB | 3.7x2.7 | 5.0 | https://drive.google.com/file/d/1qCNLbMWzaw5Jsz1FZhND0B-3TCfIEuBS/view?usp=sharing | 960x720 | 9px | mp4 (кодек сжатия H.264)
+12: DCB | 4x3 | 5.0 | https://drive.google.com/file/d/1mvZDCJUMVjB5NyZLfOccky7UBgPTc_Qn/view?usp=sharing | 768х544 | 8px | mp4 (кодек сжатия H.264)
+13: DBB | 6x3 | 5.0 | https://cloud.mail.ru/public/uBkE/SUvbFVHra | 1152x576 | не менее 5% от площади | mp4 (кодек сжатия H.264)
+14: DBB | 6x3 | 5.0 | https://onlineapi.russoutdoor.ru/api/Panel/DownloadPosterAndMaketRequirement/1/1/DBB+DSS_1440x720_(20+35)_TT-1.pdf | 1440x720 | 20px | mp4 (кодек сжатия H.264)
+15: DBB | 6x3 | 5.0 | https://drive.google.com/file/d/1c0R41T4AvRw7gDs98gIrgKeJ4Mpb1xFp/view?usp=sharing | 540x270 | 7px | mp4 (кодек сжатия H.264)
+16: DBB | 6x3 | 5.0 | https://drive.google.com/file/d/1-L4541Q5qCVFCHnpV4NR2iL37absXYni/view?usp=sharing | 592x304 | 9px | mp4 (кодек сжатия H.264)
+17: DBB | 6x3 | 5.0 | https://disk.yandex.ru/d/RKOq7bi012rvJw | 720х360 | 30px | mp4, avi
+18: DBB | 6x3 | 10.0 | https://drive.google.com/file/d/1qgtQSX4G6FUBSUaY2_3r3NxIl7eUAWRW/view?usp=sharing | 1000х500 (800х400) | 12 px | mp4 (кодек сжатия H.264)
+19: DBB | 6x3 | 10.0 | https://drive.google.com/file/d/1BdsHZoNw3WKSgQVO9qDscmldB7NJaou2/view?usp=sharing | 1440x720 | 20px | mp4 (кодек сжатия H.264)
+20: DBB | 6x3 | 10.0 | https://gyazo.com/4d8649bd35b8ccd8fd4109ae695685a6 | 576x288 | 30px | mp4 | можно пропустить
+21: DBB | 6x3 | 10.0 | https://disk.yandex.ru/i/aWmzN5PtzjVyOw | 720x360 | 30px | mp4, avi
+22: MF | 10.4x16.8х2; 1.6x16.8 | 30.0 | https://disk.360.yandex.ru/i/vo3uBFj6CTbBlg | - | - | mp4 (кодек сжатия H.264)
