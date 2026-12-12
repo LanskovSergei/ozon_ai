@@ -1091,44 +1091,75 @@
   "height": 1920,
   "maxSec": 10,
   "maxMb": 50,
+  "character": "the same young woman in every shot: about 25, shoulder-length chestnut hair, warm friendly face, chunky bright blue (#005AFF) knitted sweater",
+  "style": "stylized 3D animated feature film look, soft matte plastic and glass materials, natural soft daylight, bright positive mood, Ozon Bank palette: primary blue #005AFF with pink #FF0078 and lime #9BF050 accents, vertical 9:16",
+  "negative": "neon lighting, dark moody scene, text, letters, watermark, logos, credit card, extra fingers, deformed hands, distorted face, flicker, morphing",
+  "logoFromSec": 8.6,
   "shots": [
     {
       "index": 1,
-      "durationSec": 2,
+      "durationSec": 2.6,
+      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u0441\u0442\u0430\u0442\u0438\u0447\u043D\u0430\u044F \u043A\u0430\u043C\u0435\u0440\u0430, \u0433\u043E\u0441\u0442\u0438\u043D\u0430\u044F",
       "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
-      "voice": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.",
-      "subtitle": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.",
-      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0443\u044E\u0442\u043D\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430, \u043E\u0441\u043D\u043E\u0432\u043D\u043E\u0439 \u0441\u0438\u043D\u0438\u0439 #005AFF. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0435\u0442 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0435 \u043A\u0443\u043F\u044E\u0440\u044B \u0433\u043E\u0440\u043E\u0447\u043A\u043E\u0439. \u0411\u0435\u0437 \u043D\u0430\u0434\u043F\u0438\u0441\u0435\u0439, \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B, \u0431\u0435\u0437 \u044E\u0440\u0438\u0434\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u0442\u0435\u043A\u0441\u0442\u0430."
+      "prompt": "She sits on a soft rug by a low wooden coffee table in a cozy bright living room and carefully places the last paper banknote on top of a small neat pyramid of banknotes, gentle smile. Banknotes are plain, no readable numbers. Medium shot, static camera."
     },
     {
       "index": 2,
-      "durationSec": 2.5,
-      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443, \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E \u2014 \u0438 \u043D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u043E\u0431\u0440\u0430\u0437\u0443\u0435\u0442\u0441\u044F \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
-      "voice": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432.",
-      "subtitle": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432.",
-      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0441\u0438\u043D\u0438\u0439 #005AFF. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u043E\u0439 \u043F\u0430\u043B\u043E\u0447\u043A\u043E\u0439, \u043D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u043A\u0443\u043F\u044E\u0440\u0430\u043C\u0438 \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B. \u0411\u0435\u0437 \u043D\u0430\u0434\u043F\u0438\u0441\u0435\u0439 \u0438 \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B."
+      "durationSec": 1.2,
+      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u0440\u0443\u043A\u0438, \u0441\u0431\u043E\u043A\u0443",
+      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
+      "prompt": "Close-up of her hand pulling a slim wooden magic wand from behind her back and flicking it, small pink and lime sparkles. Side angle, shallow depth of field."
     },
     {
       "index": 3,
-      "durationSec": 4,
-      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
-      "voice": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430. \u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B.",
-      "subtitle": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430. \u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B.",
-      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0442\u0451\u043C\u043D\u043E-\u0441\u0438\u043D\u0438\u0439 #001EBE. \u0417\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B, \u043E \u043D\u0435\u0433\u043E \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u043D\u0430\u0447\u043A\u0438 \u0437\u0432\u043E\u043D\u043A\u043E\u0432 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0439. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0438 \u043A\u0443\u043F\u044E\u0440\u044B \u0432\u043D\u0443\u0442\u0440\u0438 \u043A\u0443\u043F\u043E\u043B\u0430. \u0411\u0435\u0437 \u043D\u0430\u0434\u043F\u0438\u0441\u0435\u0439 \u0438 \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B."
+      "durationSec": 1.8,
+      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u0440\u0430\u043A\u0443\u0440\u0441, \u043A\u0430\u043C\u0435\u0440\u0430 \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442\u0441\u044F",
+      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u043E\u0431\u0440\u0430\u0437\u0443\u0435\u0442\u0441\u044F \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
+      "prompt": "Low angle, camera slowly tilting up: a transparent glass protective dome with a soft blue #005AFF sheen grows over her and the banknote pyramid, blue light on her face, cozy room around."
     },
     {
       "index": 4,
-      "durationSec": 1.5,
-      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F + \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430",
-      "voice": "",
-      "subtitle": "Ozon \u0411\u0430\u043D\u043A",
-      "lockup": "Ozon \u0411\u0430\u043D\u043A",
-      "prompt": "\u0412\u0435\u0440\u0442\u0438\u043A\u0430\u043B\u044C\u043D\u044B\u0439 \u043A\u0430\u0434\u0440 9:16, \u0437\u0430\u043B\u0438\u0432\u043A\u0430 #005AFF. \u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0443\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F, \u0440\u044F\u0434\u043E\u043C \u0437\u043D\u0430\u043A Ozon \u0411\u0430\u043D\u043A\u0430. \u0411\u0435\u0437 \u044E\u0440\u0438\u0434\u0438\u0447\u0435\u0441\u043A\u043E\u0433\u043E \u0442\u0435\u043A\u0441\u0442\u0430 \u0438 \u0431\u0435\u0437 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u043E\u0439 \u043A\u0430\u0440\u0442\u044B."
+      "durationSec": 2.4,
+      "angle": "\u041E\u0431\u0449\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430, \u0444\u0438\u0440\u043C\u0435\u043D\u043D\u044B\u0439 \u0441\u0438\u043D\u0438\u0439 \u0433\u0440\u0430\u0434\u0438\u0435\u043D\u0442",
+      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
+      "prompt": "Wide shot from outside the glass dome against a soft blue-to-light-blue gradient: matte plastic lightning bolts, glossy pink phone-call icons and lime chat bubbles fly in and shatter against the dome into sparks, she stays calm inside. No text on the bubbles."
+    },
+    {
+      "index": 5,
+      "durationSec": 1.8,
+      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430, \u043D\u0430\u0435\u0437\u0434; \u043F\u044D\u043A\u0448\u043E\u0442",
+      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
+      "prompt": "Close-up of her face inside the dome, she smiles and winks at the camera, slow push-in, background softly fills with blue #005AFF. Leave the left half of the lower frame clear for the logo.",
+      "lockup": "Ozon \u0411\u0430\u043D\u043A"
     }
+  ],
+  "cues": [
+    { "startSec": 0.2, "endSec": 2.6, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
+    { "startSec": 2.9, "endSec": 5.6, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
+    { "startSec": 5.7, "endSec": 8.0, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
+    { "startSec": 8.1, "endSec": 9.7, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
   ]
 }
 `;
   var AI_FILM = JSON.parse(AI_FILM_JSON);
+  function totalDurationSec(shots = AI_FILM.shots) {
+    return Math.round(shots.reduce((sum, shot) => sum + shot.durationSec, 0) * 1e3) / 1e3;
+  }
+  function shotStartSec(shot, shots = AI_FILM.shots) {
+    let cursor = 0;
+    for (const item of shots) {
+      if (item.index === shot.index) return Math.round(cursor * 1e3) / 1e3;
+      cursor += item.durationSec;
+    }
+    return cursor;
+  }
+  function shotSubtitle(shot, film = AI_FILM) {
+    var _a;
+    const start = shotStartSec(shot, film.shots);
+    const mid = start + shot.durationSec / 2;
+    const cue = (_a = film.cues.find((item) => item.startSec <= mid && mid < item.endSec)) != null ? _a : film.cues.find((item) => item.startSec < start + shot.durationSec && item.endSec > start);
+    return cue ? cue.text : "";
+  }
   function durationToken(sec) {
     const rounded = Math.round(sec * 10) / 10;
     return `${rounded.toFixed(1)}s`;
@@ -1136,30 +1167,31 @@
   function shotFrameName(stem, shot) {
     return `${stem}_${String(shot.index).padStart(2, "0")}_${durationToken(shot.durationSec)}`;
   }
-  function clock(ms) {
-    const total = Math.max(0, Math.round(ms));
+  function clock(sec) {
+    const total = Math.max(0, Math.round(sec * 1e3));
     const minutes = Math.floor(total / 6e4);
     const seconds = Math.floor(total % 6e4 / 1e3);
     const tenth = Math.floor(total % 1e3 / 100);
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
   }
-  function shotListText(deliveryFile, shots = AI_FILM.shots) {
+  function shotListText(deliveryFile, film = AI_FILM) {
     const lines = [
       `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
-      "1080\xD71920, 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.",
-      ""
+      `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.`,
+      "",
+      "\u0428\u041E\u0422\u042B (\u0432\u0438\u0434\u0435\u043E\u043C\u043E\u0434\u0435\u043B\u044C, image-to-video: \u043A\u0430\u0434\u0440 \u0438\u0437 Figma \u043A\u0430\u043A \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439)"
     ];
-    let cursor = 0;
-    for (const shot of shots) {
-      const start = cursor;
-      cursor += Math.round(shot.durationSec * 1e3);
-      lines.push(`${clock(start)}\u2013${clock(cursor)} \xB7 ${durationToken(shot.durationSec).replace("s", " \u0441")}`);
-      lines.push(shot.voice.trim() || "\u2014");
+    for (const shot of film.shots) {
+      const start = shotStartSec(shot, film.shots);
+      lines.push(`${String(shot.index).padStart(2, "0")} \xB7 ${clock(start)}\u2013${clock(start + shot.durationSec)} \xB7 ${shot.angle}`);
       lines.push(shot.action);
       lines.push("");
     }
-    lines.push("\u042D\u043A\u0441\u043F\u043E\u0440\u0442 PNG 1\xD7 \u0432 \u043F\u0430\u043F\u043A\u0443: 01.png\u201304.png \u0438\u043B\u0438 \u0438\u043C\u044F \u0444\u0440\u0435\u0439\u043C\u0430.");
-    lines.push(`node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430> --audio <\u043E\u0437\u0432\u0443\u0447\u043A\u0430> --out 1080x1920/${deliveryFile}`);
+    lines.push("\u0413\u041E\u041B\u041E\u0421 \u0417\u0410 \u041A\u0410\u0414\u0420\u041E\u041C (\u0441\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439 \u0442\u0435\u043C\u043F, \u0431\u0435\u0437 \u0443\u0441\u043A\u043E\u0440\u0435\u043D\u0438\u044F)");
+    for (const cue of film.cues) lines.push(`${clock(cue.startSec)}\u2013${clock(cue.endSec)} ${cue.text}`);
+    lines.push("");
+    lines.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u0444\u0430\u0439\u043B\u043E\u043C \u043F\u0440\u0438 \u0441\u0431\u043E\u0440\u043A\u0435, \u0441 ${film.logoFromSec} \u0441. \u041C\u043E\u0434\u0435\u043B\u044C \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0435 \u0440\u0438\u0441\u0443\u0435\u0442.`);
+    lines.push(`node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
     return lines.join("\n").trim();
   }
 
@@ -1290,7 +1322,7 @@
     const sx = width / AI_FILM.width;
     const sy = height / AI_FILM.height;
     const scale = Math.min(sx, sy);
-    const light = shot.index === 1;
+    const light = shot.index === 1 || shot.index === 3;
     const frame = figma.createFrame();
     figma.currentPage.appendChild(frame);
     frame.resize(width, height);
@@ -1307,6 +1339,8 @@
     frame.setPluginData("deliveryFile", deliveryFile);
     frame.setPluginData("shot", String(shot.index));
     frame.setPluginData("durationSec", String(shot.durationSec));
+    frame.setPluginData("angle", shot.angle);
+    frame.setPluginData("prompt", shot.prompt);
     frame.setPluginData("spec", JSON.stringify({
       id: format.id,
       channel: format.channel,
@@ -1319,7 +1353,7 @@
     }));
     const ink = light ? rgb(BRAND_COLORS.blueDark) : WHITE;
     paintBeat(frame, shot, sx, sy);
-    placeText(frame, "shot-time", `${String(shot.index).padStart(2, "0")} \xB7 ${shot.durationSec.toFixed(1)} \u0441`, {
+    placeText(frame, "shot-time", `${String(shot.index).padStart(2, "0")} \xB7 ${shot.durationSec.toFixed(1)} \u0441 \xB7 ${shot.angle}`, {
       x: n(72, sx),
       y: n(64, sy),
       width: width - n(144, sx),
@@ -1338,7 +1372,7 @@
       min: 16,
       color: ink
     });
-    placeText(frame, "shot-prompt", `\u041F\u0440\u043E\u043C\u043F\u0442 \u043A\u0430\u0434\u0440\u0430: ${shot.prompt}`, {
+    placeText(frame, "shot-prompt", `\u041F\u0440\u043E\u043C\u043F\u0442 \u0434\u043B\u044F \u0432\u0438\u0434\u0435\u043E\u043C\u043E\u0434\u0435\u043B\u0438 (+ \u0433\u0435\u0440\u043E\u0438\u043D\u044F \u0438 \u0441\u0442\u0438\u043B\u044C \u0438\u0437 \u0441\u0446\u0435\u043D\u0430\u0440\u0438\u044F): ${shot.prompt}`, {
       x: n(72, sx),
       y: n(1320, sy),
       width: width - n(144, sx),
@@ -1355,7 +1389,9 @@
     frame.appendChild(bar);
     bar.x = n(48, sx);
     bar.y = height - n(310, sy);
-    placeText(frame, "subtitle", shot.subtitle, {
+    const subtitle = shotSubtitle(shot);
+    bar.visible = subtitle.length > 0;
+    placeText(frame, "subtitle", subtitle || " ", {
       x: n(80, sx),
       y: height - n(286, sy),
       width: width - n(160, sx),
@@ -1394,8 +1430,9 @@
     const oy = n(420, sy);
     if (shot.index === 1) paintHome(frame, ox, oy, sx, sy);
     else if (shot.index === 2) paintWand(frame, ox, oy, sx, sy);
-    else if (shot.index === 3) paintShield(frame, ox, oy, sx, sy);
-    else paintLockup(frame, (_a = shot.lockup) != null ? _a : shot.subtitle, sx, sy);
+    else if (shot.index === 3) paintDome(frame, ox, oy, sx, sy);
+    else if (shot.index === 4) paintShield(frame, ox, oy, sx, sy);
+    else paintLockup(frame, (_a = shot.lockup) != null ? _a : "Ozon \u0411\u0430\u043D\u043A", sx, sy);
   }
   function paintHome(frame, ox, oy, sx, sy) {
     rect(frame, "\u043F\u043E\u043B", ox, oy + n(520, sy), n(800, sx), n(36, sy), rgb(BRAND_COLORS.blueSoft), n(8, sx));
@@ -1403,11 +1440,16 @@
     cash(frame, ox + n(420, sx), oy + n(340, sy), sx, sy);
   }
   function paintWand(frame, ox, oy, sx, sy) {
-    ring(frame, "\u043A\u0443\u043F\u043E\u043B", ox + n(40, sx), oy + n(20, sy), n(720, sx), n(520, sy), rgb(BRAND_COLORS.blueLight), n(16, sx));
-    figure(frame, ox + n(180, sx), oy + n(80, sy), sx, sy);
-    cash(frame, ox + n(460, sx), oy + n(360, sy), sx, sy);
-    const wand = rect(frame, "\u043F\u0430\u043B\u043E\u0447\u043A\u0430", ox + n(250, sx), oy + n(180, sy), n(22, sx), n(240, sy), rgb(BRAND_COLORS.magenta), n(10, sx));
-    wand.rotation = -42;
+    rect(frame, "\u0440\u0443\u043A\u0430", ox + n(120, sx), oy + n(260, sy), n(360, sx), n(170, sy), rgb(BRAND_COLORS.blueLight), n(80, sx));
+    const wand = rect(frame, "\u043F\u0430\u043B\u043E\u0447\u043A\u0430", ox + n(420, sx), oy + n(40, sy), n(30, sx), n(380, sy), rgb(BRAND_COLORS.magenta), n(12, sx));
+    wand.rotation = -38;
+    ellipse(frame, "\u0438\u0441\u043A\u0440\u0430", ox + n(620, sx), oy + n(20, sy), n(48, sx), n(48, sy), rgb(BRAND_COLORS.greenLight));
+    ellipse(frame, "\u0438\u0441\u043A\u0440\u0430", ox + n(700, sx), oy + n(110, sy), n(30, sx), n(30, sy), rgb(BRAND_COLORS.magentaLight));
+  }
+  function paintDome(frame, ox, oy, sx, sy) {
+    ring(frame, "\u043A\u0443\u043F\u043E\u043B", ox + n(40, sx), oy + n(20, sy), n(720, sx), n(560, sy), rgb(BRAND_COLORS.blue), n(16, sx));
+    figure(frame, ox + n(180, sx), oy + n(120, sy), sx, sy);
+    cash(frame, ox + n(460, sx), oy + n(400, sy), sx, sy);
   }
   function paintShield(frame, ox, oy, sx, sy) {
     ring(frame, "\u043A\u0443\u043F\u043E\u043B", ox + n(80, sx), oy + n(40, sy), n(640, sx), n(500, sy), rgb(BRAND_COLORS.blueLight), n(18, sx));
@@ -1432,16 +1474,16 @@
     frame.appendChild(smile);
     smile.x = n(480, sx);
     smile.y = n(620, sy);
-    placeText(frame, "lockup", lockup, {
-      x: n(80, sx),
+    placeText(frame, "lockup", `${lockup} \u2014 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0444\u0430\u0439\u043B\u043E\u043C`, {
+      x: n(96, sx),
       y: n(860, sy),
-      width: frame.width - n(160, sx),
+      width: frame.width - n(192, sx),
       maxHeight: n(220, sy),
-      size: n(96, Math.min(sx, sy)),
-      min: 28,
+      size: n(72, Math.min(sx, sy)),
+      min: 24,
       color: WHITE,
       bold: true,
-      align: "CENTER"
+      align: "LEFT"
     });
   }
   function figure(frame, x, y, sx, sy) {
@@ -1520,8 +1562,8 @@
     return text;
   }
   function background(index) {
-    if (index === 1) return BRAND_COLORS.blueCalm;
-    if (index === 3) return BRAND_COLORS.blueDark;
+    if (index === 1 || index === 3) return BRAND_COLORS.blueCalm;
+    if (index === 4) return BRAND_COLORS.blueLight;
     return BRAND_COLORS.blue;
   }
   function rgb(hex) {
@@ -1783,7 +1825,7 @@
       if (spec.channel === "ai") {
         if (!notedAi) {
           notedAi = true;
-          warnings.push("AI-\u0440\u043E\u043B\u0438\u043A \u2014 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 1080\xD71920, \u0447\u0435\u0442\u044B\u0440\u0435 \u0448\u043E\u0442\u0430, \u0434\u043E 10 \u0441, \u0431\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043C\u0430\u043A\u0435\u0442 \xAB140 \u0434\u043D\u0435\u0439\xBB. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs \u0438\u0437 PNG, \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u043E\u0432 \u0438 \u043E\u0437\u0432\u0443\u0447\u043A\u0438.");
+          warnings.push("AI-\u0440\u043E\u043B\u0438\u043A \u2014 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 1080\xD71920, \u043F\u044F\u0442\u044C \u0448\u043E\u0442\u043E\u0432 \u0441 \u0440\u0430\u0437\u043D\u044B\u043C\u0438 \u0440\u0430\u043A\u0443\u0440\u0441\u0430\u043C\u0438, 9,8 \u0441, \u0431\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430. \u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0435 \u0434\u043B\u044F \u0432\u0438\u0434\u0435\u043E\u043C\u043E\u0434\u0435\u043B\u0438, \u043D\u0435 \u0444\u0438\u043D\u0430\u043B\u044C\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs \u0438\u0437 \u0432\u0438\u0434\u0435\u043E-\u0448\u043E\u0442\u043E\u0432, \u0437\u0430\u043F\u0438\u0441\u0438 \u0434\u0438\u043A\u0442\u043E\u0440\u0430 \u0438 \u0444\u0430\u0439\u043B\u0430 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430.");
         }
         if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
           warnings.push(`${label}: \u0432 \u0422\u0417 \u043A\u0430\u0434\u0440 1080\xD71920. \u0420\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 \u0441\u043E\u0431\u0440\u0430\u043D\u0430 \u0432 \u0440\u0430\u0437\u043C\u0435\u0440\u0435 \u0444\u043E\u0440\u043C\u0430\u0442\u0430, \u0441\u043A\u0440\u0438\u043F\u0442 \u043F\u0440\u0438 \u0441\u0431\u043E\u0440\u043A\u0435 \u043F\u0440\u0438\u0432\u043E\u0434\u0438\u0442 PNG \u043A 1080\xD71920.`);

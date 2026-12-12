@@ -85,7 +85,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     if (spec.channel === "ai") {
       if (!notedAi) {
         notedAi = true;
-        warnings.push("AI-ролик — раскадровка 1080×1920, четыре шота, до 10 с, без дисклеймера. Сценарий про страховку от мошенничества в приложении, не макет «140 дней». MP4 собирает scripts/assemble-ai-film.mjs из PNG, субтитров и озвучки.");
+        warnings.push("AI-ролик — раскадровка 1080×1920, пять шотов с разными ракурсами, 9,8 с, без дисклеймера. Кадры — стартовые для видеомодели, не финальная картинка. MP4 собирает scripts/assemble-ai-film.mjs из видео-шотов, записи диктора и файла логотипа.");
       }
       if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
         warnings.push(`${label}: в ТЗ кадр 1080×1920. Раскадровка собрана в размере формата, скрипт при сборке приводит PNG к 1080×1920.`);

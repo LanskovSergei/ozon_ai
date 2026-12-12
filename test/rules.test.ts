@@ -4,7 +4,7 @@ import { offerMissing, outsideSafe, readingOrderIssues } from "../src/shared/che
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
 import { aspectOf, disclaimerBandPx, fitCluster, layoutBoxes, needsReflow, shiftLogoBlock, type Aspect } from "../src/shared/layout";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, isFallbackMasterName, isLayoutDiagram } from "../src/shared/masters";
-import { AI_FILM, shotFrameName, toSrt, totalDurationSec, voiceoverText } from "../src/shared/aiFilm";
+import { AI_FILM, fullPrompt, shotFrameName, shotSubtitle, toSrt, totalDurationSec, voiceoverText, wordsPerSecond } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
 import { roleFromName, roleOf } from "../src/shared/roles";
 import { mmToPx } from "../src/shared/units";
@@ -297,22 +297,20 @@ test("broken channel is rejected", () => {
 });
 
 test("ai storyboard follows the fraud-insurance script and stays within 10s", () => {
-  eq(AI_FILM.shots.length, 4);
+  eq(AI_FILM.shots.length, 5);
   eq(AI_FILM.width, 1080);
   eq(AI_FILM.height, 1920);
   const total = totalDurationSec();
   if (total > AI_FILM.maxSec) throw new Error(String(total));
-  eq(total, 10);
-  eq(AI_FILM.shots.map((shot) => shot.voice), [
+  eq(total, 9.8);
+  eq(AI_FILM.cues.map((cue) => cue.text), [
     "Приятно откладывать деньги на планы и мечты.",
     "А ещё приятно знать, что деньги под защитой от мошенников.",
-    "В этом поможет страховка, которую можно оформить в приложении Ozon Банка. А палочка — это так, для красоты.",
-    "",
+    "В этом поможет страховка в приложении Ozon Банка.",
+    "А палочка — это так, для красоты.",
   ]);
   eq(AI_FILM.shots[0].action, "Девушка сидит в уютном доме и строит горочку из бумажных купюр.");
-  eq(AI_FILM.shots[1].action, "Достаёт волшебную палочку, взмахивает ею — и над ней и деньгами образуется защитный купол.");
-  eq(AI_FILM.shots[2].action, "О купол разбиваются молнии, звонки и сообщения.");
-  eq(AI_FILM.shots[3].action, "Улыбается + появляется логотип Ozon Банка");
+  eq(AI_FILM.shots[3].action, "О купол разбиваются молнии, звонки и сообщения.");
   const spoken = voiceoverText();
   if (spoken.includes("140") || spoken.includes("ОЦЕНИВАЙТЕ")) throw new Error(spoken);
   const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
@@ -320,16 +318,39 @@ test("ai storyboard follows the fraud-insurance script and stays within 10s", ()
   const [file] = filesFor(ai, "ролик", "");
   eq(file.filename, "1080x1920_ролик_mp4.mp4");
   const stem = file.filename.replace(/\.[^.]+$/, "");
-  eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_ролик_mp4_01_2.0s");
-  eq(shotFrameName(stem, AI_FILM.shots[1]), "1080x1920_ролик_mp4_02_2.5s");
-  eq(shotFrameName(stem, AI_FILM.shots[2]), "1080x1920_ролик_mp4_03_4.0s");
-  eq(shotFrameName(stem, AI_FILM.shots[3]), "1080x1920_ролик_mp4_04_1.5s");
+  eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_ролик_mp4_01_2.6s");
+  eq(shotFrameName(stem, AI_FILM.shots[4]), "1080x1920_ролик_mp4_05_1.8s");
   const srt = toSrt();
-  if (!srt.includes("00:00:00,000 --> 00:00:02,000")) throw new Error(srt);
-  if (!srt.includes("00:00:02,000 --> 00:00:04,500")) throw new Error(srt);
-  if (!srt.includes("00:00:04,500 --> 00:00:08,500")) throw new Error(srt);
-  if (srt.includes("00:00:08,500 -->")) throw new Error("logo shot has no voice line");
-  if (!srt.includes(AI_FILM.shots[2].voice)) throw new Error("voice missing");
+  if (!srt.includes("00:00:00,200 --> 00:00:02,600")) throw new Error(srt);
+  if (!srt.includes("00:00:08,100 --> 00:00:09,700")) throw new Error(srt);
+});
+
+test("ai cues are readable at a natural pace and fit the film", () => {
+  let last = 0;
+  for (const cue of AI_FILM.cues) {
+    if (cue.startSec < last) throw new Error(`overlap at ${cue.text}`);
+    if (cue.endSec > totalDurationSec()) throw new Error(`past the end: ${cue.text}`);
+    // Больше ~4 слов в секунду по-русски звучит скороговоркой.
+    if (wordsPerSecond(cue) > 4) throw new Error(`too fast: ${cue.text} ${wordsPerSecond(cue)}`);
+    last = cue.endSec;
+  }
+  if (AI_FILM.logoFromSec > totalDurationSec() - 1) throw new Error("logo shows for less than a second");
+});
+
+test("ai shots alternate angles, keep one heroine and never ask the model for a logo", () => {
+  const angles = new Set(AI_FILM.shots.map((shot) => shot.angle));
+  eq(angles.size, AI_FILM.shots.length);
+  for (const shot of AI_FILM.shots) {
+    if (shot.durationSec > 3) throw new Error(`shot ${shot.index} holds too long`);
+    const prompt = fullPrompt(shot);
+    if (!prompt.includes(AI_FILM.character)) throw new Error("character anchor missing");
+    if (!prompt.includes("#005AFF")) throw new Error("brand blue missing");
+    if (/logo/i.test(shot.prompt) && !/for the logo/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a logo`);
+    if (/dark|neon/i.test(shot.prompt)) throw new Error(`shot ${shot.index} is dark`);
+  }
+  if (!/neon/.test(AI_FILM.negative) || !/logos/.test(AI_FILM.negative)) throw new Error(AI_FILM.negative);
+  eq(shotSubtitle(AI_FILM.shots[0]), "Приятно откладывать деньги на планы и мечты.");
+  eq(shotSubtitle(AI_FILM.shots[4]), "А палочка — это так, для красоты.");
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);
