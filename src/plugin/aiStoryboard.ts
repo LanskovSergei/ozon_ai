@@ -3,6 +3,7 @@ import {
   AI_FILM,
   shotFrameName,
   shotListText,
+  shotSubtitle,
   type AiShot,
 } from "../shared/aiFilm";
 import { filesFor, layerNameFor } from "../shared/naming";
@@ -26,7 +27,7 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
   const sx = width / AI_FILM.width;
   const sy = height / AI_FILM.height;
   const scale = Math.min(sx, sy);
-  const light = shot.index === 1;
+  const light = shot.index === 1 || shot.index === 3;
   const frame = figma.createFrame();
   figma.currentPage.appendChild(frame);
   frame.resize(width, height);
@@ -43,6 +44,8 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
   frame.setPluginData("deliveryFile", deliveryFile);
   frame.setPluginData("shot", String(shot.index));
   frame.setPluginData("durationSec", String(shot.durationSec));
+  frame.setPluginData("angle", shot.angle);
+  frame.setPluginData("prompt", shot.prompt);
   frame.setPluginData("spec", JSON.stringify({
     id: format.id,
     channel: format.channel,
@@ -56,7 +59,7 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
 
   const ink = light ? rgb(BRAND_COLORS.blueDark) : WHITE;
   paintBeat(frame, shot, sx, sy);
-  placeText(frame, "shot-time", `${String(shot.index).padStart(2, "0")} · ${shot.durationSec.toFixed(1)} с`, {
+  placeText(frame, "shot-time", `${String(shot.index).padStart(2, "0")} · ${shot.durationSec.toFixed(1)} с · ${shot.angle}`, {
     x: n(72, sx),
     y: n(64, sy),
     width: width - n(144, sx),
@@ -75,7 +78,7 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
     min: 16,
     color: ink,
   });
-  placeText(frame, "shot-prompt", `Промпт кадра: ${shot.prompt}`, {
+  placeText(frame, "shot-prompt", `Промпт для видеомодели (+ героиня и стиль из сценария): ${shot.prompt}`, {
     x: n(72, sx),
     y: n(1320, sy),
     width: width - n(144, sx),
@@ -93,7 +96,9 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
   frame.appendChild(bar);
   bar.x = n(48, sx);
   bar.y = height - n(310, sy);
-  placeText(frame, "subtitle", shot.subtitle, {
+  const subtitle = shotSubtitle(shot);
+  bar.visible = subtitle.length > 0;
+  placeText(frame, "subtitle", subtitle || " ", {
     x: n(80, sx),
     y: height - n(286, sy),
     width: width - n(160, sx),
@@ -133,8 +138,9 @@ function paintBeat(frame: FrameNode, shot: AiShot, sx: number, sy: number): void
   const oy = n(420, sy);
   if (shot.index === 1) paintHome(frame, ox, oy, sx, sy);
   else if (shot.index === 2) paintWand(frame, ox, oy, sx, sy);
-  else if (shot.index === 3) paintShield(frame, ox, oy, sx, sy);
-  else paintLockup(frame, shot.lockup ?? shot.subtitle, sx, sy);
+  else if (shot.index === 3) paintDome(frame, ox, oy, sx, sy);
+  else if (shot.index === 4) paintShield(frame, ox, oy, sx, sy);
+  else paintLockup(frame, shot.lockup ?? "Ozon Банк", sx, sy);
 }
 
 function paintHome(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
@@ -144,11 +150,19 @@ function paintHome(frame: FrameNode, ox: number, oy: number, sx: number, sy: num
 }
 
 function paintWand(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
-  ring(frame, "купол", ox + n(40, sx), oy + n(20, sy), n(720, sx), n(520, sy), rgb(BRAND_COLORS.blueLight), n(16, sx));
-  figure(frame, ox + n(180, sx), oy + n(80, sy), sx, sy);
-  cash(frame, ox + n(460, sx), oy + n(360, sy), sx, sy);
-  const wand = rect(frame, "палочка", ox + n(250, sx), oy + n(180, sy), n(22, sx), n(240, sy), rgb(BRAND_COLORS.magenta), n(10, sx));
-  wand.rotation = -42;
+  // Крупный план: рука и палочка, без фигуры.
+  rect(frame, "рука", ox + n(120, sx), oy + n(260, sy), n(360, sx), n(170, sy), rgb(BRAND_COLORS.blueLight), n(80, sx));
+  const wand = rect(frame, "палочка", ox + n(420, sx), oy + n(40, sy), n(30, sx), n(380, sy), rgb(BRAND_COLORS.magenta), n(12, sx));
+  wand.rotation = -38;
+  ellipse(frame, "искра", ox + n(620, sx), oy + n(20, sy), n(48, sx), n(48, sy), rgb(BRAND_COLORS.greenLight));
+  ellipse(frame, "искра", ox + n(700, sx), oy + n(110, sy), n(30, sx), n(30, sy), rgb(BRAND_COLORS.magentaLight));
+}
+
+function paintDome(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
+  // Нижний ракурс: купол растёт над героиней и купюрами.
+  ring(frame, "купол", ox + n(40, sx), oy + n(20, sy), n(720, sx), n(560, sy), rgb(BRAND_COLORS.blue), n(16, sx));
+  figure(frame, ox + n(180, sx), oy + n(120, sy), sx, sy);
+  cash(frame, ox + n(460, sx), oy + n(400, sy), sx, sy);
 }
 
 function paintShield(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
@@ -175,16 +189,17 @@ function paintLockup(frame: FrameNode, lockup: string, sx: number, sy: number): 
   frame.appendChild(smile);
   smile.x = n(480, sx);
   smile.y = n(620, sy);
-  placeText(frame, "lockup", lockup, {
-    x: n(80, sx),
+  // Место логотипа: белый, по левому краю (брендбук). В ролике это файл логотипа, не генерация.
+  placeText(frame, "lockup", `${lockup} — логотип файлом`, {
+    x: n(96, sx),
     y: n(860, sy),
-    width: frame.width - n(160, sx),
+    width: frame.width - n(192, sx),
     maxHeight: n(220, sy),
-    size: n(96, Math.min(sx, sy)),
-    min: 28,
+    size: n(72, Math.min(sx, sy)),
+    min: 24,
     color: WHITE,
     bold: true,
-    align: "CENTER",
+    align: "LEFT",
   });
 }
 
@@ -311,9 +326,10 @@ function placeText(
   return text;
 }
 
+/** Брендбук: без тёмных и неоновых кадров. Светлый дом, фирменный синий снаружи купола и в пэкшоте. */
 function background(index: number): string {
-  if (index === 1) return BRAND_COLORS.blueCalm;
-  if (index === 3) return BRAND_COLORS.blueDark;
+  if (index === 1 || index === 3) return BRAND_COLORS.blueCalm;
+  if (index === 4) return BRAND_COLORS.blueLight;
   return BRAND_COLORS.blue;
 }
 
