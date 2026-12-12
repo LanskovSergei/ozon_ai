@@ -1,0 +1,190 @@
+import { disclaimerMatches } from "../shared/brand";
+import { offerMissing, outsideSafe, overlapRatio, proofIssues, readingOrderIssues } from "../shared/checks";
+import type { QaIssue } from "../shared/messages";
+import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
+import type { Channel, DisclaimerMode } from "../shared/types";
+import { PAGE_NAME } from "./generate";
+
+interface StoredSpec {
+  id: string;
+  channel: Channel;
+  title: string;
+  widthPx: number;
+  heightPx: number;
+  safePx: number;
+  disclaimer: DisclaimerMode;
+  sizeLabel: string;
+}
+
+const SAFE_SLOTS = new Set(["logo", "headline", "subhead", "cta", "disclaimer"]);
+
+export async function auditPack(): Promise<{ issues: QaIssue[]; frames: number }> {
+  const page = figma.root.children.find((node) => node.type === "PAGE" && node.name === PAGE_NAME);
+  if (!page) {
+    return {
+      issues: [{ level: "error", formatId: "", frameName: "", nodeId: "", text: "Нет страницы «Ресайзы». Сначала соберите пакет." }],
+      frames: 0,
+    };
+  }
+  await page.loadAsync();
+  const frames = page.findAll((node) => node.type === "FRAME" && node.getPluginData("pack") === "frame") as FrameNode[];
+  const issues: QaIssue[] = [];
+  const seen = new Set<string>();
+  for (const frame of frames) {
+    const spec = readSpec(frame);
+    if (!spec) continue;
+    seen.add(spec.id);
+    issues.push(...auditFrame(frame, spec));
+  }
+  let requested: string[] = [];
+  try {
+    requested = JSON.parse(page.getPluginData("formatIds") || "[]") as string[];
+  } catch {
+    requested = [];
+  }
+  for (const id of requested) {
+    if (!seen.has(id)) {
+      issues.push({ level: "error", formatId: id, frameName: id, nodeId: "", text: "Формат не собран — пакет неполный" });
+    }
+  }
+  issues.sort((a, b) => (a.level === b.level ? 0 : a.level === "error" ? -1 : 1));
+  return { issues, frames: frames.length };
+}
+
+export async function setGuidesVisible(visible: boolean): Promise<void> {
+  const page = figma.root.children.find((node) => node.type === "PAGE" && node.name === PAGE_NAME);
+  if (!page) return;
+  await page.loadAsync();
+  for (const guide of page.findAll((node) => node.name === "_safe")) guide.visible = visible;
+}
+
+function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
+  const issues: QaIssue[] = [];
+  const fail = (text: string, node: SceneNode = frame) => issues.push(issue("error", spec, node, text));
+  const warn = (text: string, node: SceneNode = frame) => issues.push(issue("warn", spec, node, text));
+
+  if (Math.abs(frame.width - spec.widthPx) > 0.5 || Math.abs(frame.height - spec.heightPx) > 0.5) {
+    fail(`Размер кадра ${Math.round(frame.width)}×${Math.round(frame.height)} не равен ${spec.widthPx}×${spec.heightPx}`);
+  }
+  const expectedName = frame.getPluginData("layerName");
+  if (expectedName && frame.name !== expectedName) fail("Имя слоя разошлось с правилом названия файлов");
+
+  for (const child of frame.children) {
+    const slot = child.getPluginData("slot");
+    if (!SAFE_SLOTS.has(slot)) continue;
+    const box = { x: child.x, y: child.y, w: child.width, h: child.height };
+    const label = ROLE_LABEL[slot as Role] ?? slot;
+    if (outsideSafe(box, { w: frame.width, h: frame.height }, spec.safePx)) {
+      fail(`«${label}» выходит за охранное поле`, child);
+    }
+    const slotH = Number(child.getPluginData("slotH"));
+    if (slotH > 0 && child.height > slotH + 1) fail(`«${label}» не помещается в свой блок`, child);
+  }
+
+  const legalNodes = frame.findAll((node) => node.visible && roleFromName(node.name) === "disclaimer");
+  if (spec.disclaimer === "omit" && legalNodes.length > 0) {
+    fail("В этом кадре дисклеймер должен отсутствовать", legalNodes[0]);
+  }
+  if (spec.disclaimer === "required" && legalNodes.length === 0) fail("Нет обязательного дисклеймера");
+
+  const legalText = findLegalText(frame);
+  if (spec.disclaimer === "required" && legalText && !disclaimerMatches(legalText.characters)) {
+    fail("Дисклеймер не совпадает с текстом брифа", legalText);
+  }
+  if (legalText) {
+    const slotH = Number(inherited(legalText, "slotH"));
+    if (slotH > 0 && legalText.height > slotH + 1) fail("Дисклеймер не помещается в отведённый блок", legalText);
+  }
+
+  const sizes = {
+    headline: fontSizeOf(frame, "headline"),
+    subhead: fontSizeOf(frame, "subhead"),
+    disclaimer: legalText && legalText.fontSize !== figma.mixed ? legalText.fontSize : undefined,
+  };
+  for (const message of readingOrderIssues(sizes)) warn(message);
+
+  if (frame.getPluginData("draft") === "narrow") {
+    warn("Узкий формат — черновик: текст может наехать на логотип, его нужно доверстать.");
+  }
+
+  const logo = childBySlot(frame, "logo");
+  const headline = childBySlot(frame, "headline");
+  if (logo && headline) {
+    const ratio = overlapRatio(
+      { x: logo.x, y: logo.y, w: logo.width, h: logo.height },
+      { x: headline.x, y: headline.y, w: headline.width, h: headline.height },
+    );
+    if (ratio > 0.15) warn("Текст наезжает на логотип", headline);
+  }
+
+  const proof = new Set<string>();
+  const offerParts: string[] = [];
+  for (const node of frame.findAll((child) => child.type === "TEXT")) {
+    const text = node as TextNode;
+    if (inherited(text, "slot") === "disclaimer") continue;
+    offerParts.push(text.characters);
+    for (const message of proofIssues(text.characters)) proof.add(message);
+  }
+  for (const message of proof) fail(message);
+  if (frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
+    warn("В заголовке и подзаголовке нет маркера оффера: «льгот» или «140»");
+  }
+  return issues;
+}
+
+function findLegalText(frame: FrameNode): TextNode | null {
+  const slot = childBySlot(frame, "disclaimer");
+  if (!slot) return null;
+  return longestText(textsIn(slot));
+}
+
+function fontSizeOf(frame: FrameNode, slot: string): number | undefined {
+  const node = childBySlot(frame, slot);
+  if (!node) return undefined;
+  const sizes = textsIn(node)
+    .map((text) => text.fontSize)
+    .filter((size): size is number => size !== figma.mixed);
+  if (sizes.length === 0) return undefined;
+  return Math.max(...sizes);
+}
+
+function textsIn(node: SceneNode): TextNode[] {
+  if (node.type === "TEXT") return [node];
+  if ("findAll" in node) return node.findAll((child) => child.type === "TEXT") as TextNode[];
+  return [];
+}
+
+function longestText(nodes: TextNode[]): TextNode | null {
+  if (nodes.length === 0) return null;
+  return nodes.reduce((best, text) => (text.characters.length >= best.characters.length ? text : best));
+}
+
+function childBySlot(frame: FrameNode, slot: string): SceneNode | undefined {
+  return frame.children.find((child) => child.getPluginData("slot") === slot);
+}
+
+function inherited(node: SceneNode, key: string): string {
+  let current: BaseNode | null = node;
+  while (current && current.type !== "PAGE" && current.type !== "DOCUMENT") {
+    if ("getPluginData" in current) {
+      const value = current.getPluginData(key);
+      if (value) return value;
+    }
+    current = current.parent;
+  }
+  return "";
+}
+
+function readSpec(frame: FrameNode): StoredSpec | null {
+  try {
+    const spec = JSON.parse(frame.getPluginData("spec")) as StoredSpec;
+    if (!spec || typeof spec.id !== "string" || typeof spec.widthPx !== "number") return null;
+    return spec;
+  } catch {
+    return null;
+  }
+}
+
+function issue(level: "error" | "warn", spec: StoredSpec, node: SceneNode, text: string): QaIssue {
+  return { level, formatId: spec.id, frameName: spec.title || node.name, nodeId: node.id, text };
+}

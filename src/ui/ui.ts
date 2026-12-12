@@ -1,0 +1,395 @@
+import { DEFAULT_AI, type AiSettings, type GeminiApiMode, type ImageSize, type OutpaintAnchor } from "../shared/ai";
+import { DISCLAIMER, OFFER_TITLE } from "../shared/brand";
+import { parseFormats, STARTER_FORMATS } from "../shared/formats";
+import { buildManifest, deliveryTree } from "../shared/naming";
+import { ROLE_LABEL } from "../shared/roles";
+import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
+import type { MasterInfo, PluginToUi, QaIssue, UiToPlugin } from "../shared/messages";
+import { outpaintImage } from "./gemini";
+
+const GROUPS: { channel: Channel; title: string; meta: string }[] = [
+  { channel: "ooh", title: "OOH · статика", meta: "TIFF и JPG-превью" },
+  { channel: "dooh", title: "DOOH · цифра", meta: "MP4" },
+  { channel: "digital", title: "Digital", meta: "папка подрядчика" },
+  { channel: "ai", title: "AI-ролик", meta: "без дисклеймера" },
+];
+
+let formats: FormatSpec[] = STARTER_FORMATS.map((format) => ({ ...format }));
+let selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
+let overrides: Record<string, DisclaimerMode> = {};
+let masters: MasterInfo[] = [];
+let issues: QaIssue[] = [];
+let applyingAi = false;
+
+const selection = must<HTMLDivElement>("selection");
+const slots = must<HTMLDivElement>("slots");
+const formatList = must<HTMLDivElement>("format-list");
+const qaList = must<HTMLDivElement>("qa-list");
+const tree = must<HTMLPreElement>("tree");
+const status = must<HTMLDivElement>("status");
+const generate = must<HTMLButtonElement>("generate");
+const campaign = must<HTMLInputElement>("campaign");
+const contractor = must<HTMLInputElement>("contractor");
+const search = must<HTMLInputElement>("search");
+const custom = must<HTMLTextAreaElement>("custom");
+const guides = must<HTMLInputElement>("guides");
+const aiEnabled = must<HTMLInputElement>("ai-enabled");
+const aiKey = must<HTMLInputElement>("ai-key");
+const aiModel = must<HTMLInputElement>("ai-model");
+const aiSize = must<HTMLSelectElement>("ai-size");
+const aiAnchor = must<HTMLSelectElement>("ai-anchor");
+const aiKeep = must<HTMLInputElement>("ai-keep");
+const aiExtra = must<HTMLTextAreaElement>("ai-extra");
+const aiMode = must<HTMLSelectElement>("ai-mode");
+const aiBase = must<HTMLInputElement>("ai-base");
+const logBox = must<HTMLPreElement>("log");
+const stop = must<HTMLButtonElement>("stop");
+
+must<HTMLElement>("legal").textContent = `${OFFER_TITLE}\n\n${DISCLAIMER}`;
+
+document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+  tab.addEventListener("click", () => showTab(tab.dataset.tab ?? "master"));
+});
+campaign.addEventListener("input", renderTree);
+contractor.addEventListener("input", renderTree);
+search.addEventListener("input", applySearch);
+generate.addEventListener("click", onGenerate);
+stop.addEventListener("click", () => send({ type: "cancel" }));
+for (const node of [aiEnabled, aiKey, aiModel, aiSize, aiAnchor, aiKeep, aiExtra, aiMode, aiBase]) {
+  node.addEventListener("change", () => {
+    if (!applyingAi) send({ type: "save-ai", ai: readAi() });
+  });
+}
+must<HTMLButtonElement>("template").addEventListener("click", () => send({ type: "template" }));
+must<HTMLButtonElement>("copy").addEventListener("click", copyManifest);
+must<HTMLButtonElement>("apply-formats").addEventListener("click", applyCustom);
+must<HTMLButtonElement>("reset-formats").addEventListener("click", () => send({ type: "reset-formats" }));
+guides.addEventListener("change", () => send({ type: "guides", visible: guides.checked }));
+
+applyAi(DEFAULT_AI);
+renderFormats();
+renderSlots();
+renderTree();
+renderQa();
+
+window.onmessage = (event: MessageEvent) => {
+  const message = event.data.pluginMessage as PluginToUi | undefined;
+  if (!message) return;
+  if (message.type === "init") {
+    if (message.ai) applyAi(message.ai);
+    formats = (message.formats ?? STARTER_FORMATS).map((format) => ({ ...format }));
+    selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
+    overrides = {};
+    renderFormats();
+    renderTree();
+    return;
+  }
+  if (message.type === "selection") {
+    masters = message.masters;
+    renderSlots();
+    return;
+  }
+  if (message.type === "progress") {
+    setStatus(`Сборка ${message.done} из ${message.total}`);
+    return;
+  }
+  if (message.type === "log") {
+    logLine(message.text);
+    return;
+  }
+  if (message.type === "generated") {
+    for (const warning of message.warnings) logLine(warning);
+    const painted = message.painted > 0 ? ` Фонов дорисовано: ${message.painted}.` : "";
+    const extra = message.warnings.length ? ` Замечания: ${message.warnings.length}.` : "";
+    setStatus(`Собрано кадров: ${message.count}.${painted}${extra}`);
+    return;
+  }
+  if (message.type === "done") {
+    setBusy(false);
+    return;
+  }
+  if (message.type === "gen") {
+    void replyImage(message);
+    return;
+  }
+  if (message.type === "qa") {
+    issues = message.issues;
+    renderQa();
+    showTab(issues.length > 0 ? "qa" : "ship");
+    return;
+  }
+  if (message.type === "error") setStatus(message.message, true);
+};
+
+function onGenerate(): void {
+  if (masters.length === 0) {
+    setStatus("Сначала выделите фрейм мастера", true);
+    return;
+  }
+  const chosen = chosenFormats();
+  if (chosen.length === 0) {
+    setStatus("Выберите форматы", true);
+    showTab("formats");
+    return;
+  }
+  if (chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
+    setStatus("Для digital нужно имя подрядчика", true);
+    showTab("master");
+    return;
+  }
+  logBox.textContent = "";
+  const ai = readAi();
+  setStatus("Собираю кадры…");
+  setBusy(true);
+  send({
+    type: "generate",
+    masterIds: masters.map((item) => item.id),
+    campaign: campaign.value,
+    contractor: contractor.value,
+    formats: chosen,
+    overrides,
+    ai,
+  });
+}
+
+function chosenFormats(): FormatSpec[] {
+  return formats.filter((format) => selected.has(format.id)).map((format) => ({
+    ...format,
+    disclaimer: overrides[format.id] ?? format.disclaimer,
+  }));
+}
+
+function renderSlots(): void {
+  generate.disabled = masters.length === 0;
+  if (masters.length === 0) {
+    selection.innerHTML = "Выделите один или два фрейма мастера";
+    slots.innerHTML = "";
+    return;
+  }
+  selection.innerHTML = masters
+    .map((item) => `<strong>${escapeHtml(item.name)}</strong> — ${item.width}×${item.height}`)
+    .join("<br>");
+  const roles = masters[0].slots.map((slot) => slot.role);
+  slots.innerHTML = roles.map((role) => {
+    const found = masters.some((item) => item.slots.some((slot) => slot.role === role && slot.found));
+    return `<span class="chip${found ? " on" : ""}">${escapeHtml(ROLE_LABEL[role])}</span>`;
+  }).join("");
+}
+
+function renderFormats(): void {
+  const query = search.value.trim().toLowerCase();
+  formatList.innerHTML = GROUPS.map((group) => {
+    const items = formats.filter((format) => format.channel === group.channel);
+    if (items.length === 0) return "";
+    const rows = items.map((format) => {
+      const haystack = `${format.title} ${format.sizeLabel} ${format.hint ?? ""}`.toLowerCase();
+      const hidden = query !== "" && !haystack.includes(query);
+      const mode = overrides[format.id] ?? format.disclaimer;
+      return `<div class="fmt${hidden ? " hidden" : ""}">
+        <label>
+          <input type="checkbox" data-id="${escapeHtml(format.id)}" ${selected.has(format.id) ? "checked" : ""} />
+          <span><b>${escapeHtml(format.title)}</b><small>${escapeHtml(meta(format))}${format.hint ? ` · ${escapeHtml(format.hint)}` : ""}</small></span>
+        </label>
+        <button class="linkish" type="button" data-legal="${escapeHtml(format.id)}">${mode === "omit" ? "без legal" : "legal"}</button>
+      </div>`;
+    }).join("");
+    return `<div class="group" data-channel="${group.channel}">
+      <div class="group-head"><strong>${group.title}</strong><button type="button" data-all="${group.channel}">все</button></div>
+      <div class="hint">${group.meta}</div>
+      ${rows}
+    </div>`;
+  }).join("");
+
+  formatList.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((input) => {
+    input.addEventListener("change", () => {
+      const id = input.dataset.id ?? "";
+      if (input.checked) selected.add(id);
+      else selected.delete(id);
+      renderTree();
+    });
+  });
+  formatList.querySelectorAll<HTMLButtonElement>("[data-all]").forEach((button) => {
+    button.addEventListener("click", () => toggleGroup(button.dataset.all as Channel));
+  });
+  formatList.querySelectorAll<HTMLButtonElement>("[data-legal]").forEach((button) => {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      toggleLegal(button.dataset.legal ?? "");
+    });
+  });
+}
+
+function toggleGroup(channel: Channel): void {
+  const items = formats.filter((format) => format.channel === channel);
+  const allOn = items.every((format) => selected.has(format.id));
+  for (const format of items) {
+    if (allOn) selected.delete(format.id);
+    else selected.add(format.id);
+  }
+  renderFormats();
+  renderTree();
+}
+
+function toggleLegal(id: string): void {
+  const format = formats.find((item) => item.id === id);
+  if (!format) return;
+  const current = overrides[id] ?? format.disclaimer;
+  const next: DisclaimerMode = current === "omit" ? "required" : "omit";
+  if (next === format.disclaimer) delete overrides[id];
+  else overrides[id] = next;
+  renderFormats();
+  renderTree();
+}
+
+function applySearch(): void {
+  const query = search.value.trim().toLowerCase();
+  formatList.querySelectorAll<HTMLLabelElement>(".fmt").forEach((row) => {
+    const text = row.textContent?.toLowerCase() ?? "";
+    row.classList.toggle("hidden", query !== "" && !text.includes(query));
+  });
+}
+
+function renderTree(): void {
+  const chosen = chosenFormats();
+  if (chosen.length === 0) {
+    tree.textContent = "Форматы не выбраны";
+    return;
+  }
+  const manifest = buildManifest(chosen, campaign.value, contractor.value);
+  tree.textContent = deliveryTree(manifest.files);
+}
+
+function renderQa(): void {
+  if (issues.length === 0) {
+    qaList.innerHTML = `<div class="hint">После сборки здесь появятся ошибки охранных полей, иерархии, дисклеймера и полноты пакета.</div>`;
+    return;
+  }
+  qaList.innerHTML = issues.map((item, index) => {
+    const tag = item.level === "error" ? "Ошибка" : "Замечание";
+    return `<button class="issue ${item.level}" type="button" data-index="${index}">
+      <span>${tag} · ${escapeHtml(item.frameName)}</span>
+      <span>${escapeHtml(item.text)}</span>
+    </button>`;
+  }).join("");
+  qaList.querySelectorAll<HTMLButtonElement>(".issue").forEach((button) => {
+    button.addEventListener("click", () => {
+      const item = issues[Number(button.dataset.index)];
+      if (item?.nodeId) send({ type: "focus", nodeId: item.nodeId });
+    });
+  });
+}
+
+function applyCustom(): void {
+  try {
+    const next = parseFormats(custom.value);
+    send({ type: "save-formats", formats: next });
+    setStatus(`Список заменён: ${next.length}`);
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : String(error), true);
+  }
+}
+
+async function copyManifest(): Promise<void> {
+  const manifest = buildManifest(chosenFormats(), campaign.value, contractor.value);
+  const text = JSON.stringify(manifest, null, 2);
+  try {
+    await navigator.clipboard.writeText(text);
+    setStatus("Манифест скопирован");
+  } catch {
+    setStatus("Не удалось скопировать. Выделите список папок и скопируйте его вручную.", true);
+  }
+}
+
+function showTab(name: string): void {
+  document.querySelectorAll<HTMLButtonElement>(".tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.tab === name);
+  });
+  document.querySelectorAll<HTMLElement>(".panel").forEach((panel) => {
+    panel.classList.toggle("active", panel.id === `tab-${name}`);
+  });
+}
+
+function meta(format: FormatSpec): string {
+  if (format.channel === "ooh") {
+    return `${format.sizeLabel} мм · кадр ${format.widthPx}×${format.heightPx} · поле ${format.safePx}px`;
+  }
+  return `${format.widthPx}×${format.heightPx} · поле ${format.safePx}px · ${format.fileKind}`;
+}
+
+function readAi(): AiSettings {
+  const size: ImageSize = aiSize.value === "1K" || aiSize.value === "4K" ? aiSize.value : "2K";
+  const anchor: OutpaintAnchor = aiAnchor.value === "start" || aiAnchor.value === "end" ? aiAnchor.value : "center";
+  const apiMode: GeminiApiMode = aiMode.value === "generateContent" ? "generateContent" : "interactions";
+  return {
+    enabled: aiEnabled.checked,
+    apiKey: aiKey.value.trim(),
+    model: aiModel.value.trim() || DEFAULT_AI.model,
+    size,
+    anchor,
+    keep: aiKeep.checked,
+    extra: aiExtra.value.trim(),
+    apiMode,
+    baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl,
+  };
+}
+
+function applyAi(ai: AiSettings): void {
+  applyingAi = true;
+  aiEnabled.checked = ai.enabled;
+  aiKey.value = ai.apiKey;
+  aiModel.value = ai.model;
+  aiSize.value = ai.size;
+  aiAnchor.value = ai.anchor;
+  aiKeep.checked = ai.keep;
+  aiExtra.value = ai.extra;
+  aiMode.value = ai.apiMode;
+  aiBase.value = ai.baseUrl;
+  applyingAi = false;
+}
+
+function setBusy(busy: boolean): void {
+  generate.disabled = busy || masters.length === 0;
+  stop.disabled = !busy;
+}
+
+function logLine(text: string): void {
+  logBox.textContent += (logBox.textContent ? "\n" : "") + text;
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+async function replyImage(message: Extract<PluginToUi, { type: "gen" }>): Promise<void> {
+  try {
+    const bytes = await outpaintImage(message.bytes, message.ratio, message.settings);
+    send({ type: "gen-result", id: message.id, bytes });
+  } catch (error) {
+    send({
+      type: "gen-result",
+      id: message.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+function setStatus(text: string, bad = false): void {
+  status.textContent = text;
+  status.classList.toggle("bad", bad);
+}
+
+function send(message: UiToPlugin): void {
+  parent.postMessage({ pluginMessage: message }, "*");
+}
+
+function must<T extends HTMLElement>(id: string): T {
+  const node = document.getElementById(id);
+  if (!node) throw new Error(`Нет элемента ${id}`);
+  return node as T;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}

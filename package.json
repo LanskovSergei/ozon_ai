@@ -1,0 +1,17 @@
+{
+  "name": "ozon-production-resize",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Figma-плагин пакета ресайзов Ozon Банка по брифу продакшена 2026",
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.ui.json",
+    "test": "node esbuild.mjs && node dist/rules.test.js"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.117.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "Продакшен ресайзов",
+  "id": "ozon-production-resize",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "dist/ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["https://generativelanguage.googleapis.com"],
+    "reasoning": "Запросы к Gemini API (Nano Banana) для дорисовки фона, когда пропорции формата далеки от мастера."
+  }
+}
