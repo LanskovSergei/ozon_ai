@@ -1,3 +1,6 @@
 node_modules/
 1080x1920/
 *.mp4
+film/shots/
+film/demo-layers/
+__pycache__/

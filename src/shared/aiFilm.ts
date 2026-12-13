@@ -133,9 +133,9 @@ export const AI_FILM_JSON = `
     {
       "index": 5,
       "durationSec": 1.5,
-      "angle": "Чистое синее поле",
-      "action": "Чистое синее поле. Слева, в свободном месте, появляется логотип Ozon Банка.",
-      "prompt": "Clean end card, an almost empty blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area.",
+      "angle": "Крупный план лица на синем, улыбка",
+      "action": "Улыбается. Слева, в свободном месте, появляется логотип Ozon Банка.",
+      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
       "lockup": "Ozon Банк"
     }
   ],

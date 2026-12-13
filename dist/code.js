@@ -1714,9 +1714,9 @@
     {
       "index": 5,
       "durationSec": 1.5,
-      "angle": "\u0427\u0438\u0441\u0442\u043E\u0435 \u0441\u0438\u043D\u0435\u0435 \u043F\u043E\u043B\u0435",
-      "action": "\u0427\u0438\u0441\u0442\u043E\u0435 \u0441\u0438\u043D\u0435\u0435 \u043F\u043E\u043B\u0435. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
-      "prompt": "Clean end card, an almost empty blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area.",
+      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430 \u043D\u0430 \u0441\u0438\u043D\u0435\u043C, \u0443\u043B\u044B\u0431\u043A\u0430",
+      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
+      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
       "lockup": "Ozon \u0411\u0430\u043D\u043A"
     }
   ],

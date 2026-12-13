@@ -1,0 +1,93 @@
+{
+  "shot": 2,
+  "note": "Крупнее, три четверти. Палочка взмахивает от руки, на кончике искры.",
+  "background": "blueCalm",
+  "camera": {
+    "zoom": [
+      [
+        0,
+        1.04
+      ],
+      [
+        1.0,
+        1.12
+      ]
+    ],
+    "x": [
+      [
+        0,
+        20
+      ],
+      [
+        1.0,
+        -20
+      ]
+    ]
+  },
+  "layers": [
+    {
+      "file": "bg.png",
+      "depth": 0.3
+    },
+    {
+      "file": "heroine.png",
+      "depth": 1.0
+    },
+    {
+      "file": "wand.png",
+      "depth": 1.1,
+      "pivot": [
+        620,
+        1150
+      ],
+      "rot": [
+        [
+          0,
+          -40
+        ],
+        [
+          0.12,
+          -40
+        ],
+        [
+          0.55,
+          25,
+          "back"
+        ],
+        [
+          1.0,
+          18
+        ]
+      ]
+    }
+  ],
+  "fx": [
+    {
+      "type": "sparks",
+      "start": 0.3,
+      "end": 0.95,
+      "follow": {
+        "layer": "wand.png",
+        "point": [
+          620,
+          760
+        ]
+      },
+      "color": "lime"
+    },
+    {
+      "type": "sparks",
+      "start": 0.4,
+      "end": 0.95,
+      "follow": {
+        "layer": "wand.png",
+        "point": [
+          620,
+          760
+        ]
+      },
+      "color": "pink",
+      "seed": 7
+    }
+  ]
+}
