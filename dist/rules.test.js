@@ -1423,8 +1423,26 @@ var AI_SUBTITLE_BAR = "#005AFF";
 var AI_SUBTITLE_BAR_H = 120;
 var AI_WORDMARK = "Ozon \u0411\u0430\u043D\u043A";
 var AI_STILL_RATIO = "9:16";
+var PARALLAX = {
+  focalLength: 1400,
+  baseZoom: 1.14,
+  ampX: 44,
+  ampY: 14,
+  dollyZ: 68,
+  yawDeg: -1.55,
+  pitchDeg: 0.55,
+  loopSec: 8,
+  farZ: 2400,
+  midZ: 1500,
+  heroZ: 960,
+  nearZ: 620
+};
+var PARALLAX_EDGE = 1.08;
+var PARALLAX_LOCK = "Preserve the exact original framing, perspective, lighting, brushwork, and exact pixel coordinates\u2014do not crop, zoom, pan, add borders, or shift any element.";
+var PARALLAX_ALPHA = "Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern).";
+var PARALLAX_BATCH = 3;
 var AI_STILL_NEED_KEY = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini: \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 Nano Banana.";
-var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u043A\u0430\u0434\u0440\u043E\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
+var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
 var AI_FILM_JSON = `
 {
   "width": 1080,
@@ -1432,7 +1450,7 @@ var AI_FILM_JSON = `
   "maxSec": 10,
   "maxMb": 50,
   "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
-  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF with sparing pink #FF0078 and lime #9BF050",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
   "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
   "logoFromSec": 8.7,
   "shots": [
@@ -1494,10 +1512,140 @@ function shotStartSec(shot, shots = AI_FILM.shots) {
   return cursor;
 }
 function fullPrompt(shot, film = AI_FILM) {
-  return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
+  return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} ${PARALLAX_LOCK} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
 }
-function filmStillCacheKey(index, prompt, model, size, apiMode) {
+function layerPrompt(layer, film = AI_FILM) {
+  const head = layer.kind === "plate" ? `Layer ${layer.id}, opaque background plate.` : `Layer ${layer.id}, one transparent depth plane. ${PARALLAX_ALPHA}`;
+  const hero = layer.hero ? ` Character: ${film.character}.` : "";
+  return `${head} ${layer.prompt} ${PARALLAX_LOCK} Aspect ratio 9:16.${hero} Style: ${film.style}. Avoid: ${film.negative}.`;
+}
+function stillRole(shotIndex, layerId) {
+  return `still-${shotIndex}-${layerId}`;
+}
+function depthLayers(shot) {
+  return DEPTH[shot.index] ?? [];
+}
+var DEPTH = {
+  1: [
+    {
+      id: "L1",
+      name: "\u0444\u043E\u043D",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes."
+    },
+    {
+      id: "L2",
+      name: "\u043A\u0443\u043F\u044E\u0440\u044B",
+      kind: "rgba",
+      z: PARALLAX.midZ,
+      prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room."
+    },
+    {
+      id: "L3",
+      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room."
+    }
+  ],
+  2: [
+    {
+      id: "L1",
+      name: "\u0444\u043E\u043D",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark."
+    },
+    {
+      id: "L2",
+      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room."
+    },
+    {
+      id: "L3",
+      name: "\u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+      kind: "rgba",
+      z: PARALLAX.nearZ,
+      bobY: 5,
+      bobYFreq: 2,
+      prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room."
+    }
+  ],
+  3: [
+    {
+      id: "L1",
+      name: "\u0444\u043E\u043D",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass."
+    },
+    {
+      id: "L2",
+      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room."
+    },
+    {
+      id: "L3",
+      name: "\u043A\u0443\u043F\u043E\u043B",
+      kind: "rgba",
+      z: PARALLAX.nearZ,
+      prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room."
+    }
+  ],
+  4: [
+    {
+      id: "L1",
+      name: "\u0444\u043E\u043D",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols."
+    },
+    {
+      id: "L2",
+      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+      kind: "rgba",
+      z: PARALLAX.midZ,
+      hero: true,
+      prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room."
+    },
+    {
+      id: "L3",
+      name: "\u043A\u0443\u043F\u043E\u043B",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room."
+    },
+    {
+      id: "L4",
+      name: "\u0437\u043D\u0430\u043A\u0438",
+      kind: "rgba",
+      z: PARALLAX.nearZ,
+      bobY: 8,
+      bobYFreq: 2,
+      prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room."
+    }
+  ],
+  5: [
+    {
+      id: "L1",
+      name: "\u043F\u043E\u043B\u0435",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Clean end card, an almost empty #005AFF blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area. Fill the whole frame with that same blue."
+    }
+  ]
+};
+function filmStillCacheKey(index, layerId, prompt, model, size, apiMode) {
   return `${index}
+${layerId}
 ${model}
 ${size}
 ${apiMode}
@@ -1567,29 +1715,33 @@ function subtitleOpacityKeys(startSec, endSec) {
 function filmAnimClips(film = AI_FILM) {
   if (film.shots.length < 1) return [];
   const t = shotStarts(film);
-  const end = (index) => roundSec(t[index] + film.shots[index].durationSec);
   const clips = [];
   film.shots.forEach((shot, index) => {
-    const move = kenBurns(index);
     const begin = t[index] ?? 0;
-    const stop = end(index);
-    clips.push({
-      role: `still-${shot.index}`,
-      tracks: [
-        ...scaleTracks([
-          { t: begin, value: move.scale0, ease: "HOLD" },
-          { t: stop, value: move.scale1, ease: "EASE_IN_AND_OUT" }
-        ]),
-        track("TRANSLATION_X", [
-          { t: begin, value: move.x0, ease: "HOLD" },
-          { t: stop, value: move.x1, ease: "EASE_IN_AND_OUT" }
-        ]),
-        track("TRANSLATION_Y", [
-          { t: begin, value: move.y0, ease: "HOLD" },
-          { t: stop, value: move.y1, ease: "EASE_IN_AND_OUT" }
-        ])
-      ]
-    });
+    for (const layer of depthLayers(shot)) {
+      const locals = sampleLocals(shot.durationSec);
+      const pose = (local) => parallaxPose(layer.z, local, layer.bobY ?? 0, layer.bobYFreq ?? 2);
+      clips.push({
+        role: stillRole(shot.index, layer.id),
+        tracks: [
+          ...scaleTracks(locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundScale(pose(local).scale / PARALLAX.baseZoom),
+            ease: step === 0 ? "HOLD" : "LINEAR"
+          }))),
+          track("TRANSLATION_X", locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundPx(pose(local).x),
+            ease: step === 0 ? "HOLD" : "LINEAR"
+          }))),
+          track("TRANSLATION_Y", locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundPx(pose(local).y),
+            ease: step === 0 ? "HOLD" : "LINEAR"
+          })))
+        ]
+      });
+    }
   });
   const card = t[Math.min(4, t.length - 1)] ?? 0;
   const from = film.logoFromSec;
@@ -1612,15 +1764,63 @@ function filmAnimClips(film = AI_FILM) {
   });
   return clips;
 }
-function kenBurns(index) {
-  const moves = [
-    { scale0: 1, scale1: 1.035, x0: 12, y0: 16, x1: -14, y1: -10 },
-    { scale0: 1.03, scale1: 1, x0: -16, y0: 8, x1: 12, y1: -6 },
-    { scale0: 1, scale1: 1.04, x0: 8, y0: 18, x1: -8, y1: -14 },
-    { scale0: 1.03, scale1: 1.005, x0: -14, y0: -10, x1: 16, y1: 8 },
-    { scale0: 1, scale1: 1.02, x0: -6, y0: 8, x1: 0, y1: 0 }
-  ];
-  return moves[index] ?? moves[moves.length - 1];
+function parallaxPose(z, t, bobY = 0, bobYFreq = 2) {
+  const width = AI_FILM.width;
+  const height = AI_FILM.height;
+  const theta = 2 * Math.PI * (t / PARALLAX.loopSec);
+  const cam = {
+    x: PARALLAX.ampX * Math.sin(theta),
+    y: PARALLAX.ampY * Math.sin(2 * theta),
+    z: PARALLAX.dollyZ * (1 - Math.cos(theta)),
+    yaw: PARALLAX.yawDeg * Math.sin(theta) * Math.PI / 180,
+    pitch: PARALLAX.pitchDeg * Math.sin(2 * theta) * Math.PI / 180
+  };
+  const bob = bobY * Math.sin(bobYFreq * theta);
+  const center = projectPlane(width / 2, height / 2, z, cam, 0, bob, width, height);
+  const right = projectPlane(width / 2 + 100, height / 2, z, cam, 0, bob, width, height);
+  const down = projectPlane(width / 2, height / 2 + 100, z, cam, 0, bob, width, height);
+  return {
+    x: center[0] - width / 2,
+    y: center[1] - height / 2,
+    scale: ((right[0] - center[0]) / 100 + (down[1] - center[1]) / 100) / 2
+  };
+}
+function parallaxFrame(frameW, frameH) {
+  const cover = PARALLAX.baseZoom * PARALLAX_EDGE;
+  const w = Math.round(frameW * cover);
+  const h = Math.round(frameH * cover);
+  return {
+    w,
+    h,
+    x: Math.round((frameW - w) / 2),
+    y: Math.round((frameH - h) / 2)
+  };
+}
+function projectPlane(u, v, z, cam, ox, oy, width, height) {
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const s = z / PARALLAX.focalLength;
+  const turned = rotateCamera((u + ox - cx) * s - cam.x, (v + oy - cy) * s - cam.y, z - cam.z, cam.yaw, cam.pitch);
+  const focal = PARALLAX.focalLength * PARALLAX.baseZoom;
+  const depth = Math.max(turned[2], 10);
+  return [cx + focal * (turned[0] / depth), cy + focal * (turned[1] / depth)];
+}
+function rotateCamera(x, y, z, yaw, pitch) {
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const yx = cy * x + sy * z;
+  const yy = y;
+  const yz = -sy * x + cy * z;
+  return [yx, cp * yy - sp * yz, sp * yy + cp * yz];
+}
+function sampleLocals(duration) {
+  const times = [];
+  for (let t = 0; t < duration; t += 0.4) times.push(roundSec(t));
+  const end = roundSec(duration);
+  if (times[times.length - 1] !== end) times.push(end);
+  return times;
 }
 function shotStarts(film) {
   const starts = [];
@@ -1653,6 +1853,12 @@ function tidy(points, limit = 10) {
 }
 function roundSec(sec) {
   return Math.round(sec * 1e3) / 1e3;
+}
+function roundPx(value) {
+  return Math.round(value * 10) / 10;
+}
+function roundScale(value) {
+  return Math.round(value * 1e3) / 1e3;
 }
 function logoClearBox(frameW, frameH, widthOverHeight) {
   const aspect = widthOverHeight > 0 ? widthOverHeight : 4;
@@ -2288,10 +2494,51 @@ test("ai shots alternate angles, keep one heroine and never ask the model for a 
   eq(tall.x, edgeMarginPx(tall.h, true));
   if (tall.y + tall.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("tall logo overlaps the subtitle");
 });
-test("ai film ken burns the stills and crossfades instead of drawing a character", () => {
+test("ai film parallax splits depth layers and keeps subtitles above a flat ken burns", () => {
+  eq(PARALLAX.ampX, 44);
+  eq(PARALLAX.ampY, 14);
+  eq(PARALLAX.dollyZ, 68);
+  eq(PARALLAX.yawDeg, -1.55);
+  eq(PARALLAX.pitchDeg, 0.55);
+  eq(PARALLAX.baseZoom, 1.14);
+  eq(PARALLAX.focalLength, 1400);
+  eq(PARALLAX.loopSec, 8);
+  eq(PARALLAX_BATCH, 3);
+  const far = parallaxPose(PARALLAX.farZ, 2.6);
+  const near = parallaxPose(PARALLAX.nearZ, 2.6);
+  if (Math.abs(far.x - -65.7) > 1 || Math.abs(far.y - 20.3) > 1) throw new Error(`far pose ${far.x} ${far.y}`);
+  if (Math.abs(far.scale - 1.189) > 0.01) throw new Error(`far scale ${far.scale}`);
+  if (Math.abs(near.x) <= Math.abs(far.x)) throw new Error("near plane does not travel more than the far plate");
+  if (near.scale <= far.scale) throw new Error("dolly does not enlarge the near plane more");
+  const plate = parallaxFrame(1080, 1920);
+  if (plate.w <= 1080 || plate.h <= 1920) throw new Error("layer plate does not cover the frame");
+  if (plate.x > 0 || plate.y > 0) throw new Error("layer plate is not centered");
   const clips = filmAnimClips();
   const byRole = new Map(clips.map((clip) => [clip.role, clip]));
-  for (const role of ["still-1", "still-2", "still-3", "still-4", "still-5", "logo", "cue-1", "cue-4"]) {
+  for (const shot of AI_FILM.shots) {
+    const layers = depthLayers(shot);
+    if (shot.index === 5) {
+      if (layers.length !== 1 || layers[0].kind !== "plate") throw new Error("end card was split");
+    } else if (layers.length < 3 || layers.length > 6) {
+      throw new Error(`shot ${shot.index} has ${layers.length} layers`);
+    }
+    for (let index = 1; index < layers.length; index += 1) {
+      if (layers[index].z >= layers[index - 1].z) throw new Error(`shot ${shot.index} depth order`);
+    }
+    const prompt = layers.map((layer) => layerPrompt(layer)).join("\n");
+    if (!prompt.includes(PARALLAX_LOCK)) throw new Error(`shot ${shot.index} lost the pixel lock`);
+    if (/green screen|#00FF00/i.test(prompt)) throw new Error(`shot ${shot.index} asks for a green screen`);
+    for (const layer of layers) {
+      const line = layerPrompt(layer);
+      if (layer.kind === "rgba" && !line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} is not a true RGBA plane`);
+      if (layer.kind === "plate" && line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} background asks to be transparent`);
+      if (layer.hero && !line.includes(AI_FILM.character)) throw new Error(`${layer.id} lost the heroine`);
+      const role = stillRole(shot.index, layer.id);
+      if (!byRole.has(role)) throw new Error(`missing ${role}`);
+      if (byRole.has(`still-${shot.index}`)) throw new Error("flat still track is back");
+    }
+  }
+  for (const role of ["logo", "cue-1", "cue-4"]) {
     if (!byRole.has(role)) throw new Error(`missing ${role}`);
   }
   for (const role of ["cash-0", "wand", "spark", "dome", "bolt", "phone", "bubble", "wink", "face", "cam-1"]) {
@@ -2302,26 +2549,35 @@ test("ai film ken burns the stills and crossfades instead of drawing a character
   for (const name of needed) {
     if (!props.has(name)) throw new Error(`no ${name}`);
   }
-  if (props.has("ROTATION")) throw new Error("ken burns does not spin the still");
+  if (props.has("ROTATION")) throw new Error("parallax stand-in does not spin the layer");
   const eases = clips.flatMap((clip) => clip.tracks.flatMap((item) => item.keys.map((key) => key.ease)));
-  if (!eases.some((ease) => ease !== "HOLD")) throw new Error("timeline is only holds");
-  if (eases.some((ease) => ease !== "HOLD" && ease !== "EASE_IN_AND_OUT")) throw new Error("motion is not ease-in-out");
-  for (let index = 1; index <= 5; index += 1) {
-    const clip = byRole.get(`still-${index}`);
+  if (!eases.includes("LINEAR")) throw new Error("camera samples are not linear");
+  if (eases.some((ease) => ease !== "HOLD" && ease !== "LINEAR" && ease !== "EASE_IN_AND_OUT")) throw new Error(`unexpected ease`);
+  const farDrift = byRole.get("still-4-L1")?.tracks.find((item) => item.property === "TRANSLATION_X");
+  const nearDrift = byRole.get("still-4-L4")?.tracks.find((item) => item.property === "TRANSLATION_X");
+  if (!farDrift || !nearDrift) throw new Error("shot 4 layers are missing");
+  const farTravel = Math.max(...farDrift.keys.map((key) => Math.abs(key.value)));
+  const nearTravel = Math.max(...nearDrift.keys.map((key) => Math.abs(key.value)));
+  if (nearTravel <= farTravel) throw new Error(`near ${nearTravel} is not ahead of far ${farTravel}`);
+  for (const role of ["still-1-L1", "still-2-L3", "still-3-L3", "still-4-L4", "still-5-L1"]) {
+    const clip = byRole.get(role);
     const scale = clip?.tracks.find((item) => item.property === "SCALE_X");
     const drift = clip?.tracks.find((item) => item.property === "TRANSLATION_X");
-    if (!scale || !drift || scale.keys.length < 2 || drift.keys.length < 2) throw new Error(`still ${index} is frozen`);
+    if (!scale || !drift || scale.keys.length < 2 || drift.keys.length < 2) throw new Error(`${role} is frozen`);
+    if (scale.keys[0].value !== 1) throw new Error(`${role} does not start at the medium zoom`);
+    if (drift.keys[0].value !== 0) throw new Error(`${role} does not start centered`);
     if (scale.keys[0].value === scale.keys[scale.keys.length - 1].value && drift.keys[0].value === drift.keys[drift.keys.length - 1].value) {
-      throw new Error(`still ${index} does not move`);
+      throw new Error(`${role} does not move`);
     }
     for (const key of scale.keys) {
-      if (key.value < 1 || key.value > 1.04) throw new Error(`scale is not gentle: ${key.value}`);
+      if (key.value < 1) throw new Error(`scale dropped under the base zoom: ${key.value}`);
     }
   }
-  const opening = byRole.get("still-1")?.tracks.find((item) => item.property === "SCALE_X");
-  if (!opening || !(opening.keys[opening.keys.length - 1].value > opening.keys[0].value)) throw new Error("opening does not ease in");
+  const opening = byRole.get("still-1-L1")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!opening || !(opening.keys[opening.keys.length - 1].value > opening.keys[0].value)) throw new Error("opening does not dolly in");
   const logo = byRole.get("logo")?.tracks.find((item) => item.property === "OPACITY");
   if (!logo || logo.keys[0].value !== 0 || logo.keys[logo.keys.length - 1].value !== 1) throw new Error("logo does not arrive");
+  if (byRole.get("logo")?.tracks.some((item) => item.property !== "OPACITY")) throw new Error("logo rides the parallax");
   if (logo.keys[logo.keys.length - 1].t < AI_FILM.logoFromSec - 0.3) throw new Error("logo is early");
   for (const clip of clips) {
     for (const item of clip.tracks) {
@@ -2343,14 +2599,16 @@ test("ai film ken burns the stills and crossfades instead of drawing a character
   if (!/fall away/i.test(AI_FILM.shots[3].prompt)) throw new Error(AI_FILM.shots[3].prompt);
   if (!/for the logo/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
   if (/wink/i.test(AI_FILM.shots.map((shot) => shot.prompt).join(" "))) throw new Error("prompt still asks for a wink");
+  if (!/#001EBE/.test(AI_FILM.style) || !/#9BF050/.test(AI_FILM.style) || !/#FF0078/.test(AI_FILM.style)) throw new Error(AI_FILM.style);
 });
 var AD_LABEL2 = "\u0420\u0435\u043A\u043B\u0430\u043C\u0430. \u0420\u0435\u043A\u043B\u0430\u043C\u043E\u0434\u0430\u0442\u0435\u043B\u044C: \u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0430\u043D\u043A\xBB, \u0418\u041D\u041D 9703077050";
 test("film still cache separates shots and does not store a secret", () => {
   eq(AI_STILL_RATIO, "9:16");
   const prompt = fullPrompt(AI_FILM.shots[0]);
-  const key = filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions");
-  eq(key, filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions"));
-  if (key === filmStillCacheKey(2, prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("shots share a cache slot");
+  const key = filmStillCacheKey(1, "L1", prompt, "gemini-nano-banana-2.1", "2K", "interactions");
+  eq(key, filmStillCacheKey(1, "L1", prompt, "gemini-nano-banana-2.1", "2K", "interactions"));
+  if (key === filmStillCacheKey(1, "L2", prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("layers share a cache slot");
+  if (key === filmStillCacheKey(2, "L1", prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("shots share a cache slot");
   if (!key.includes(prompt) || !key.includes("gemini-nano-banana-2.1")) throw new Error("cache key dropped the shot");
   if (key.includes("apiKey")) throw new Error("cache key carries a secret field");
 });

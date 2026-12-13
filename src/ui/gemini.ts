@@ -146,11 +146,32 @@ function findImage(node: unknown): FoundImage | null {
   return found;
 }
 
-/** Текстовый кадр 9:16. Тот же ключ, модель и хост, что у дорисовки. Interactions, при отказе — generateContent. */
-export async function generateStill(prompt: string, ratio: string, settings: AiSettings): Promise<Uint8Array> {
-  const generated = await callModel(settings, prompt, ratio);
+/** Текстовый кадр 9:16. reference — плоский оригинал, с которого модель снимает один план. */
+export async function generateStill(
+  prompt: string,
+  ratio: string,
+  settings: AiSettings,
+  reference?: Uint8Array,
+): Promise<Uint8Array> {
+  const encoded = reference ? bytesToBase64(reference) : undefined;
+  const generated = await callModel(settings, prompt, ratio, encoded);
   if (generated.mime === "image/png" || generated.mime === "image/jpeg") return decodeBase64(generated.data);
   return rasterize(generated);
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = "";
+  const chunk = 0x2000;
+  for (let index = 0; index < bytes.length; index += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+  }
+  return btoa(binary);
+}
+
+function imageMime(data: string): string {
+  if (data.startsWith("/9j/")) return "image/jpeg";
+  if (data.startsWith("iVBORw0KGgo")) return "image/png";
+  return "image/png";
 }
 
 async function rasterize(image: FoundImage): Promise<Uint8Array> {
@@ -206,7 +227,7 @@ async function postModel(
   if (apiMode === "generateContent") {
     url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
     const parts: unknown[] = [{ text: prompt }];
-    if (imageBase64) parts.push({ inlineData: { mimeType: "image/jpeg", data: imageBase64 } });
+    if (imageBase64) parts.push({ inlineData: { mimeType: imageMime(imageBase64), data: imageBase64 } });
     body = {
       contents: [{ parts }],
       generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } },
@@ -215,7 +236,7 @@ async function postModel(
     url = `${base}/v1beta/interactions`;
     headers["Api-Revision"] = "2026-05-20";
     const input: unknown[] = [{ type: "text", text: prompt }];
-    if (imageBase64) input.push({ type: "image", mime_type: "image/jpeg", data: imageBase64 });
+    if (imageBase64) input.push({ type: "image", mime_type: imageMime(imageBase64), data: imageBase64 });
     body = {
       model: settings.model,
       input,

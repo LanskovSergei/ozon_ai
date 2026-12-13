@@ -59,4 +59,4 @@ export type PluginToUi =
   | { type: "done" }
   | { type: "error"; message: string }
   | { type: "gen"; id: number; bytes: Uint8Array; ratio: string; settings: AiSettings }
-  | { type: "gen-still"; id: number; prompt: string; ratio: string; settings: AiSettings };
+  | { type: "gen-still"; id: number; prompt: string; ratio: string; settings: AiSettings; reference?: Uint8Array };

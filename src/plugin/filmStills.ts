@@ -1,70 +1,151 @@
 import type { AiSettings } from "../shared/ai";
-import { AI_FILM, AI_STILL_RATIO, filmStillCacheKey, fullPrompt } from "../shared/aiFilm";
+import {
+  AI_FILM,
+  AI_STILL_RATIO,
+  PARALLAX_BATCH,
+  depthLayers,
+  filmStillCacheKey,
+  fullPrompt,
+  layerPrompt,
+} from "../shared/aiFilm";
+import type { PlacedLayer } from "./aiStoryboard";
 import { requestStill } from "./bridge";
 
 const cache = new Map<string, Uint8Array>();
 
 export interface FilmStillRun {
-  hashes: Map<number, string>;
+  hashes: Map<number, PlacedLayer[]>;
   needKey: boolean;
   ready: number;
   stopped: boolean;
 }
 
-/** Пять стиллов на сессию. Повторный клик с тем же шотом берёт уже полученный кадр. */
+interface Take {
+  bytes: Uint8Array | null;
+  quota: boolean;
+}
+
+/**
+ * Слои 2.5D на сессию. Сначала общий кадр, затем планы пачками не больше трёх.
+ * Повторный клик с тем же промптом берёт уже полученный PNG и в Gemini не ходит.
+ */
 export async function loadFilmStills(
   settings: AiSettings,
   log: (text: string) => void,
   cancelled: () => boolean,
 ): Promise<FilmStillRun> {
-  const hashes = new Map<number, string>();
+  const hashes = new Map<number, PlacedLayer[]>();
   const total = AI_FILM.shots.length;
   if (!settings.apiKey.trim()) return { hashes, needKey: true, ready: 0, stopped: false };
-  log(`AI-ролик: Nano Banana собирает ${total} кадров 9:16. Это может занять время.`);
+  const jobs = AI_FILM.shots.reduce((sum, shot) => {
+    const layers = depthLayers(shot);
+    return sum + layers.length + (layers.some((layer) => layer.kind === "rgba") ? 1 : 0);
+  }, 0);
+  log(`AI-ролик: Nano Banana собирает ${jobs} изображений 9:16, не больше ${PARALLAX_BATCH} за раз. Это может занять время.`);
   let needKey = false;
+  let quota = false;
   for (const shot of AI_FILM.shots) {
     if (cancelled()) return { hashes, needKey, ready: hashes.size, stopped: true };
-    const prompt = fullPrompt(shot);
-    const key = filmStillCacheKey(shot.index, prompt, settings.model, settings.size, settings.apiMode);
-    const cached = cache.get(key);
-    if (cached) {
-      log(`AI-ролик, шот ${shot.index} из ${total}: кадр уже есть, повторно не запрашиваю.`);
-      const hash = placeHash(cached, log, shot.index, total);
-      if (hash) hashes.set(shot.index, hash);
-      else {
-        cache.delete(key);
+    const layers = depthLayers(shot);
+    const split = layers.some((layer) => layer.kind === "rgba");
+    let reference: Uint8Array | null = null;
+    if (split) {
+      const got = await take(shot.index, "ref", fullPrompt(shot), null, settings, log, shot.index, total);
+      if (got.quota) {
+        quota = true;
         needKey = true;
+        log("Квота Gemini: остальные слои не запрашиваю. Что уже есть — остаётся в кэше.");
+        break;
       }
-      continue;
+      reference = got.bytes;
+      if (!reference) {
+        needKey = true;
+        continue;
+      }
     }
-    log(`AI-ролик, шот ${shot.index} из ${total}: Nano Banana рисует кадр…`);
-    try {
-      const bytes = copyBytes(await requestStill({ prompt, ratio: AI_STILL_RATIO, settings }));
-      cache.set(key, bytes);
-      const hash = placeHash(bytes, log, shot.index, total);
-      if (hash) {
-        hashes.set(shot.index, hash);
-        log(`AI-ролик, шот ${shot.index} из ${total}: кадр готов.`);
-      } else {
-        cache.delete(key);
-        needKey = true;
+    const placed: PlacedLayer[] = [];
+    const queue = [...layers];
+    while (queue.length > 0 && !quota) {
+      if (cancelled()) return { hashes, needKey, ready: hashes.size, stopped: true };
+      const batch = queue.splice(0, PARALLAX_BATCH);
+      const results = await Promise.all(batch.map(async (layer) => {
+        const got = await take(shot.index, layer.id, layerPrompt(layer), reference, settings, log, shot.index, total);
+        return { layer, got };
+      }));
+      for (const { layer, got } of results) {
+        if (got.quota) quota = true;
+        if (!got.bytes) {
+          needKey = true;
+          continue;
+        }
+        const hash = placeHash(got.bytes, log, shot.index, total, layer.id);
+        if (hash) placed.push({ id: layer.id, hash });
+        else {
+          cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), settings.model, settings.size, settings.apiMode));
+          needKey = true;
+        }
       }
-    } catch (error) {
-      needKey = true;
-      const text = scrub(error instanceof Error ? error.message : String(error), settings.apiKey);
-      log(`AI-ролик, шот ${shot.index} из ${total}: кадр не собрался (${text}).`);
+    }
+    if (placed.length === 0 && reference && !quota) {
+      const hash = placeHash(reference, log, shot.index, total, "L1");
+      if (hash) {
+        placed.push({ id: layers[0]?.id ?? "L1", hash });
+        log(`AI-ролик, шот ${shot.index} из ${total}: планы не собрались, в кадре целый стилл одним дальним слоем.`);
+      } else needKey = true;
+    }
+    if (placed.length > 0) {
+      hashes.set(shot.index, placed);
+      log(`AI-ролик, шот ${shot.index} из ${total}: готово слоёв ${placed.length}.`);
+    } else needKey = true;
+    if (quota) {
+      log("Квота Gemini: остальные слои не запрашиваю. Что уже есть — остаётся в кэше.");
+      break;
     }
     if (cancelled()) return { hashes, needKey, ready: hashes.size, stopped: true };
   }
   return { hashes, needKey, ready: hashes.size, stopped: false };
 }
 
-function placeHash(bytes: Uint8Array, log: (text: string) => void, index: number, total: number): string | null {
+async function take(
+  index: number,
+  layerId: string,
+  prompt: string,
+  reference: Uint8Array | null,
+  settings: AiSettings,
+  log: (text: string) => void,
+  shotIndex: number,
+  total: number,
+): Promise<Take> {
+  const key = filmStillCacheKey(index, layerId, prompt, settings.model, settings.size, settings.apiMode);
+  const cached = cache.get(key);
+  const name = layerId === "ref" ? "общий кадр" : layerId;
+  if (cached) {
+    log(`AI-ролик, шот ${shotIndex} из ${total}, ${name}: уже есть, повторно не запрашиваю.`);
+    return { bytes: cached, quota: false };
+  }
+  log(`AI-ролик, шот ${shotIndex} из ${total}, ${name}: Nano Banana рисует…`);
+  try {
+    const bytes = copyBytes(await requestStill({
+      prompt,
+      ratio: AI_STILL_RATIO,
+      settings,
+      reference: reference ?? undefined,
+    }));
+    cache.set(key, bytes);
+    return { bytes, quota: false };
+  } catch (error) {
+    const text = scrub(error instanceof Error ? error.message : String(error), settings.apiKey);
+    log(`AI-ролик, шот ${shotIndex} из ${total}, ${layerId === "ref" ? "общий кадр" : layerId}: не собрался (${text}).`);
+    return { bytes: null, quota: /HTTP 429\b|HTTP 503\b|RESOURCE_EXHAUSTED/.test(text) };
+  }
+}
+
+function placeHash(bytes: Uint8Array, log: (text: string) => void, index: number, total: number, layerId: string): string | null {
   try {
     return figma.createImage(bytes).hash;
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);
-    log(`AI-ролик, шот ${index} из ${total}: кадр не собрался (${text}).`);
+    log(`AI-ролик, шот ${index} из ${total}, ${layerId}: кадр не собрался (${text}).`);
     return null;
   }
 }

@@ -5,9 +5,12 @@ import {
   AI_STILL_NEED_KEY,
   AI_SUBTITLE_BAR,
   AI_SUBTITLE_BAR_H,
+  depthLayers,
+  parallaxFrame,
   playableShotName,
   shotListText,
   shotSubtitle,
+  stillRole,
   totalDurationSec,
   type AiShot,
 } from "../shared/aiFilm";
@@ -18,19 +21,22 @@ import { fitText, uiFont } from "./fonts";
 const WHITE: RGB = { r: 1, g: 1, b: 1 };
 /** Тёплый фон, если стилла нет. Картинку ролика плагин не рисует вектором. */
 const ROOM = "#F6F1E8";
-/** Запас вокруг кадра, чтобы Ken Burns не показал край. */
-const BLEED = 1.16;
+
+export interface PlacedLayer {
+  id: string;
+  hash: string;
+}
 
 export function buildAiStoryboard(
   format: FormatSpec,
   campaign: string,
   contractor: string,
-  stills: ReadonlyMap<number, string> = new Map(),
+  stills: ReadonlyMap<number, readonly PlacedLayer[]> = new Map(),
 ): FrameNode[] {
   const files = filesFor(format, campaign, contractor);
   const delivery = files[0];
   const stem = layerNameFor(files);
-  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? ""));
+  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? []));
   return [wrapMotionStage(shots), drawShotList(stem, delivery.filename)];
 }
 
@@ -59,11 +65,11 @@ function wrapMotionStage(shots: FrameNode[]): FrameNode {
   return stage;
 }
 
-function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, hash: string): FrameNode {
+function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, layers: readonly PlacedLayer[]): FrameNode {
   const width = AI_FILM.width;
   const height = AI_FILM.height;
   const subtitle = shotSubtitle(shot);
-  const hasStill = hash.length > 0;
+  const hasStill = layers.length > 0;
   const frame = figma.createFrame();
   figma.currentPage.appendChild(frame);
   frame.resize(width, height);
@@ -94,7 +100,7 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
     sizeLabel: format.sizeLabel,
     ageMark: false,
   }));
-  if (hasStill) placeStill(frame, hash, shot);
+  if (hasStill) placeLayers(frame, layers, shot);
   else paintNeedKey(frame);
   return frame;
 }
@@ -107,17 +113,22 @@ export function paintShotSubtitle(frame: FrameNode): void {
   makeSubtitleBar(frame, text);
 }
 
-function placeStill(frame: FrameNode, hash: string, shot: AiShot): void {
-  const width = Math.round(AI_FILM.width * BLEED);
-  const height = Math.round(AI_FILM.height * BLEED);
-  const node = figma.createRectangle();
-  node.name = "кадр";
-  node.resize(width, height);
-  node.fills = [{ type: "IMAGE", imageHash: hash, scaleMode: "FILL" }];
-  frame.appendChild(node);
-  node.x = Math.round((AI_FILM.width - width) / 2);
-  node.y = Math.round((AI_FILM.height - height) / 2);
-  node.setPluginData("anim", `still-${shot.index}`);
+/** Планы от дальнего к ближнему. Субтитры и логотип лежат выше: их добавляют после. */
+function placeLayers(frame: FrameNode, placed: readonly PlacedLayer[], shot: AiShot): void {
+  const box = parallaxFrame(AI_FILM.width, AI_FILM.height);
+  const byId = new Map(placed.map((item) => [item.id, item.hash]));
+  for (const layer of depthLayers(shot)) {
+    const hash = byId.get(layer.id);
+    if (!hash) continue;
+    const node = figma.createRectangle();
+    node.name = `слой ${layer.id} · ${layer.name}`;
+    node.resize(box.w, box.h);
+    node.fills = [{ type: "IMAGE", imageHash: hash, scaleMode: "FILL" }];
+    frame.appendChild(node);
+    node.x = box.x;
+    node.y = box.y;
+    node.setPluginData("anim", stillRole(shot.index, layer.id));
+  }
 }
 
 function paintNeedKey(frame: FrameNode): void {

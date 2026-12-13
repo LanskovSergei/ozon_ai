@@ -479,7 +479,7 @@ async function replyImage(message: Extract<PluginToUi, { type: "gen" }>): Promis
 
 async function replyStill(message: Extract<PluginToUi, { type: "gen-still" }>): Promise<void> {
   try {
-    const bytes = await generateStill(message.prompt, message.ratio, message.settings);
+    const bytes = await generateStill(message.prompt, message.ratio, message.settings, message.reference);
     send({ type: "gen-result", id: message.id, bytes });
   } catch (error) {
     send({

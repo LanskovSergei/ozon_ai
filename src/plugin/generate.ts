@@ -170,7 +170,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       completed.push(spec.id);
       count += shots.length;
       figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
-      const stillNote = stillRun.ready > 0 ? `, стиллы Nano Banana: ${stillRun.ready} из ${AI_FILM.shots.length}` : "";
+      const stillNote = stillRun.ready > 0 ? `, слои Nano Banana: ${stillRun.ready} из ${AI_FILM.shots.length} шотов` : "";
       postLog(`${label}: ролик на странице «Ресайзы», ${shots.length} шотов в кадре «${AI_MOTION_FRAME}»${stillNote}.`);
       if (stillRun.stopped) {
         warnings.push("Остановлено до конца списка.");

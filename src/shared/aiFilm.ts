@@ -1,17 +1,20 @@
 /**
  * Сценарий AI-ролика из ТЗ (лист «AI Ролик»): страховка от мошенничества в приложении, не оффер «140 дней».
  * Строка AI_FILM_JSON — единственный источник сценария. Плагин собирает ролик на странице «Ресайзы»
- * одним кадром «AI-ролик · Motion»: пять стиллов 9:16 от Nano Banana на общем таймлайне Figma Motion.
- * Картинки не рисуются вектором. Склейка — короткий наплыв. Внутри шота — медленный Ken Burns.
+ * одним кадром «AI-ролик · Motion»: пять шотов 9:16 от Nano Banana на общем таймлайне Figma Motion.
+ * Картинки не рисуются вектором. Склейка — короткий наплыв.
+ * Внутри шота — 2.5D как в banana3-25d-parallax: общий кадр режется на непрозрачный фон
+ * и прозрачные планы, камера medium двигает ближний план сильнее дальнего.
  * Субтитры — одна белая строка на плашке #005AFF снизу: это текст, не часть картинки.
- * Логотип на последнем кадре — отдельный слой, модель его не рисует.
+ * Логотип на последнем кадре — отдельный слой поверх планов, модель его не рисует.
  * Смотреть: выделить этот кадр и нажать Play на таймлайне Motion. В API нет play(). Видеослой плагин не пишет.
  * scripts/assemble-ai-film.mjs читает тот же сценарий, если нужен файл MP4 на диске.
  *
  * Как устроено:
  * - shots — что видно в кадре. Пять шотов, у каждого свой план и ракурс.
- *   prompt — описание кадра для Nano Banana, по-английски. fullPrompt добавляет character, style и negative.
- *   На картинке промпта нет: он лежит в шоплисте рядом.
+ *   prompt — описание целого кадра для Nano Banana, по-английски. fullPrompt добавляет character, style и negative.
+ *   depthLayers — планы этого кадра. layerPrompt просит у модели непрозрачный фон или честный RGBA,
+ *   как в prompting-and-depth-guide этого репозитория. На картинке промпта нет: он лежит в шоплисте рядом.
  * - cues — голос за кадром и субтитры. Голос идёт поверх монтажа и не обязан начинаться на склейке.
  *   Полный текст ТЗ уложен в 10 с, темп реплик не быстрее 4 слов в секунду.
  * - Героиня одна: молодая женщина в объёмном свитере #005AFF. Её рисует модель, не плагин.
@@ -53,12 +56,50 @@ export const AI_WORDMARK = "Ozon Банк";
 /** Вертикальный кадр, который просим у Nano Banana на каждый шот. */
 export const AI_STILL_RATIO = "9:16";
 
+/**
+ * Камера medium из scene_config.json репозитория maobao-ai/banana3-25d-parallax.
+ * Это пресет по умолчанию: amp 44/14, dolly 68, yaw −1.55°, pitch 0.55°,
+ * фокус 1400, base_zoom 1.14, цикл 8 с. Больший Z — дальше и медленнее.
+ * Z взяты из их шаблона: фон 2400, середина 1500, герой 960, ближний план 620.
+ */
+export const PARALLAX = {
+  focalLength: 1400,
+  baseZoom: 1.14,
+  ampX: 44,
+  ampY: 14,
+  dollyZ: 68,
+  yawDeg: -1.55,
+  pitchDeg: 0.55,
+  loopSec: 8,
+  farZ: 2400,
+  midZ: 1500,
+  heroZ: 960,
+  nearZ: 620,
+} as const;
+
+/**
+ * Запас сверх base_zoom. На Z=620 к 1.5 с сдвиг medium уже шире кропа 1.14,
+ * и край кадра показал бы тёплый фон. 8% держат план внутри рамки.
+ */
+export const PARALLAX_EDGE = 1.08;
+
+/** Обязательная фраза pixel-lock из prompting-and-depth-guide. */
+export const PARALLAX_LOCK =
+  "Preserve the exact original framing, perspective, lighting, brushwork, and exact pixel coordinates—do not crop, zoom, pan, add borders, or shift any element.";
+
+/** Обязательная фраза честного RGBA из SKILL.md. Зелёного экрана в промпте нет. */
+export const PARALLAX_ALPHA =
+  "Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern).";
+
+/** Сколько слоёв Nano Banana просит за раз. В репозитории потолок — 3, чтобы не словить 429. */
+export const PARALLAX_BATCH = 3;
+
 /** Строка на кадре и в статусе, если ключа нет или стилл не пришёл. Векторного персонажа вместо него нет. */
 export const AI_STILL_NEED_KEY =
   "Коммерческие кадры ролика нужны от Gemini: укажите ключ Nano Banana.";
 
 export const AI_PLAYBACK =
-  `Кадры ролика — стиллы Nano Banana. AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE} Сборка кадров может занять время. Субтитры совпадают с репликами. Видеослой в файл не вставлен.`;
+  `Кадры ролика — слои глубины Nano Banana, параллакс 2.5D. AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE} Сборка слоёв может занять время. Субтитры совпадают с репликами. Видеослой в файл не вставлен.`;
 
 export interface AiShot {
   index: number;
@@ -98,7 +139,7 @@ export const AI_FILM_JSON = `
   "maxSec": 10,
   "maxMb": 50,
   "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
-  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF with sparing pink #FF0078 and lime #9BF050",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
   "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
   "logoFromSec": 8.7,
   "shots": [
@@ -163,14 +204,173 @@ export function shotStartSec(shot: AiShot, shots: readonly AiShot[] = AI_FILM.sh
   return cursor;
 }
 
-/** Полный промпт кадра для Nano Banana: рекламный стилл, героиня, стиль и негатив. */
+/** Полный промпт целого кадра: по нему Nano Banana рисует плоский оригинал, который потом режется на планы. */
 export function fullPrompt(shot: AiShot, film: AiFilm = AI_FILM): string {
-  return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
+  return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} ${PARALLAX_LOCK} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
 }
 
-/** Ключ кэша стилла на сессию плагина. Ключ Gemini сюда не входит. */
-export function filmStillCacheKey(index: number, prompt: string, model: string, size: string, apiMode: string): string {
-  return `${index}\n${model}\n${size}\n${apiMode}\n${prompt}`;
+export interface DepthLayer {
+  id: string;
+  /** Короткое имя слоя в панели Figma. */
+  name: string;
+  /** plate — непрозрачный фон с дорисовкой дыр. rgba — один план с честной прозрачностью. */
+  kind: "plate" | "rgba";
+  /** Дальше от камеры — больше. Ближний план едет сильнее. */
+  z: number;
+  /** На этом плане есть героиня: в промпт добавляется её описание. */
+  hero?: boolean;
+  /** Живой микросдвиг ближнего предмета, как motion.bob_y в их scene_config. На героине его нет. */
+  bobY?: number;
+  bobYFreq?: number;
+  /** Что оставить на этом плане и чем затянуть дыры. Без зелёного экрана. */
+  prompt: string;
+}
+
+/** Промпт одного плана. Для rgba — их фраза про честный альфа-канал, для всех — pixel-lock. */
+export function layerPrompt(layer: DepthLayer, film: AiFilm = AI_FILM): string {
+  const head = layer.kind === "plate"
+    ? `Layer ${layer.id}, opaque background plate.`
+    : `Layer ${layer.id}, one transparent depth plane. ${PARALLAX_ALPHA}`;
+  const hero = layer.hero ? ` Character: ${film.character}.` : "";
+  return `${head} ${layer.prompt} ${PARALLAX_LOCK} Aspect ratio 9:16.${hero} Style: ${film.style}. Avoid: ${film.negative}.`;
+}
+
+/** Роль дорожки Motion: шот и план, не плоский кадр целиком. */
+export function stillRole(shotIndex: number, layerId: string): string {
+  return `still-${shotIndex}-${layerId}`;
+}
+
+/**
+ * Планы шота. Число слоёв берётся из того, что реально стоит на разной глубине:
+ * пустое синее поле не режется, богатый кадр с символами — четыре плана.
+ * Порядок — от дальнего к ближнему, им же плагин кладёт слои.
+ */
+export function depthLayers(shot: AiShot): readonly DepthLayer[] {
+  return DEPTH[shot.index] ?? [];
+}
+
+const DEPTH: Record<number, readonly DepthLayer[]> = {
+  1: [
+    {
+      id: "L1",
+      name: "фон",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes.",
+    },
+    {
+      id: "L2",
+      name: "купюры",
+      kind: "rgba",
+      z: PARALLAX.midZ,
+      prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room.",
+    },
+    {
+      id: "L3",
+      name: "героиня",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room.",
+    },
+  ],
+  2: [
+    {
+      id: "L1",
+      name: "фон",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark.",
+    },
+    {
+      id: "L2",
+      name: "героиня",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room.",
+    },
+    {
+      id: "L3",
+      name: "палочка",
+      kind: "rgba",
+      z: PARALLAX.nearZ,
+      bobY: 5,
+      bobYFreq: 2,
+      prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room.",
+    },
+  ],
+  3: [
+    {
+      id: "L1",
+      name: "фон",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass.",
+    },
+    {
+      id: "L2",
+      name: "героиня",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room.",
+    },
+    {
+      id: "L3",
+      name: "купол",
+      kind: "rgba",
+      z: PARALLAX.nearZ,
+      prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room.",
+    },
+  ],
+  4: [
+    {
+      id: "L1",
+      name: "фон",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols.",
+    },
+    {
+      id: "L2",
+      name: "героиня",
+      kind: "rgba",
+      z: PARALLAX.midZ,
+      hero: true,
+      prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room.",
+    },
+    {
+      id: "L3",
+      name: "купол",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room.",
+    },
+    {
+      id: "L4",
+      name: "знаки",
+      kind: "rgba",
+      z: PARALLAX.nearZ,
+      bobY: 8,
+      bobYFreq: 2,
+      prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room.",
+    },
+  ],
+  5: [
+    {
+      id: "L1",
+      name: "поле",
+      kind: "plate",
+      z: PARALLAX.farZ,
+      prompt: "Clean end card, an almost empty #005AFF blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area. Fill the whole frame with that same blue.",
+    },
+  ],
+};
+
+/** Ключ кэша стилла на сессию плагина. Ключ Gemini сюда не входит. layerId разделяет планы одного шота. */
+export function filmStillCacheKey(index: number, layerId: string, prompt: string, model: string, size: string, apiMode: string): string {
+  return `${index}\n${layerId}\n${model}\n${size}\n${apiMode}\n${prompt}`;
 }
 
 /** Реплика, которая звучит в середине шота. Её текст попадает в имя слоя. */
@@ -211,7 +411,7 @@ export function afterTimeoutMs(durationSec: number): number {
   return Math.max(1, Math.round(sec * 1000));
 }
 
-export type AnimEase = "HOLD" | "EASE_IN" | "EASE_OUT" | "EASE_IN_AND_OUT" | "EASE_OUT_BACK";
+export type AnimEase = "HOLD" | "LINEAR" | "EASE_IN" | "EASE_OUT" | "EASE_IN_AND_OUT" | "EASE_OUT_BACK";
 
 export interface OpacityKeyframe {
   t: number;
@@ -290,36 +490,41 @@ export function subtitleOpacityKeys(startSec: number, endSec: number): AnimKey[]
 }
 
 /**
- * Дорожки ролика из стиллов. Роли совпадают с plugin data `anim` на слоях кадра.
- * Картинка шота — медленный Ken Burns: лёгкий масштаб и сдвиг, ease-in-out, не выше 1.04.
+ * Дорожки ролика. Роли совпадают с plugin data `anim` на слоях кадра.
+ * Каждый план едет своей проекцией камеры medium: сдвиг и масштаб из их homography,
+ * шаг 0.4 с по первым секундам цикла 8 с. Ближний Z смещается сильнее дальнего.
  * Склейка шотов — наплыв opacity, её пишет shotOpacityKeys. Субтитры и логотип — отдельные слои.
  */
 export function filmAnimClips(film: AiFilm = AI_FILM): AnimClip[] {
   if (film.shots.length < 1) return [];
   const t = shotStarts(film);
-  const end = (index: number) => roundSec(t[index] + film.shots[index].durationSec);
   const clips: AnimClip[] = [];
   film.shots.forEach((shot, index) => {
-    const move = kenBurns(index);
     const begin = t[index] ?? 0;
-    const stop = end(index);
-    clips.push({
-      role: `still-${shot.index}`,
-      tracks: [
-        ...scaleTracks([
-          { t: begin, value: move.scale0, ease: "HOLD" },
-          { t: stop, value: move.scale1, ease: "EASE_IN_AND_OUT" },
-        ]),
-        track("TRANSLATION_X", [
-          { t: begin, value: move.x0, ease: "HOLD" },
-          { t: stop, value: move.x1, ease: "EASE_IN_AND_OUT" },
-        ]),
-        track("TRANSLATION_Y", [
-          { t: begin, value: move.y0, ease: "HOLD" },
-          { t: stop, value: move.y1, ease: "EASE_IN_AND_OUT" },
-        ]),
-      ],
-    });
+    for (const layer of depthLayers(shot)) {
+      const locals = sampleLocals(shot.durationSec);
+      const pose = (local: number) => parallaxPose(layer.z, local, layer.bobY ?? 0, layer.bobYFreq ?? 2);
+      clips.push({
+        role: stillRole(shot.index, layer.id),
+        tracks: [
+          ...scaleTracks(locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundScale(pose(local).scale / PARALLAX.baseZoom),
+            ease: step === 0 ? "HOLD" : "LINEAR",
+          }))),
+          track("TRANSLATION_X", locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundPx(pose(local).x),
+            ease: step === 0 ? "HOLD" : "LINEAR",
+          }))),
+          track("TRANSLATION_Y", locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundPx(pose(local).y),
+            ease: step === 0 ? "HOLD" : "LINEAR",
+          }))),
+        ],
+      });
+    }
   });
   const card = t[Math.min(4, t.length - 1)] ?? 0;
   const from = film.logoFromSec;
@@ -343,16 +548,98 @@ export function filmAnimClips(film: AiFilm = AI_FILM): AnimClip[] {
   return clips;
 }
 
-/** Лёгкий наезд и сдвиг. Масштаб не ниже 1 и не выше 1.04, чтобы обрезка кадра не показала края. */
-function kenBurns(index: number): { scale0: number; scale1: number; x0: number; y0: number; x1: number; y1: number } {
-  const moves = [
-    { scale0: 1, scale1: 1.035, x0: 12, y0: 16, x1: -14, y1: -10 },
-    { scale0: 1.03, scale1: 1, x0: -16, y0: 8, x1: 12, y1: -6 },
-    { scale0: 1, scale1: 1.04, x0: 8, y0: 18, x1: -8, y1: -14 },
-    { scale0: 1.03, scale1: 1.005, x0: -14, y0: -10, x1: 16, y1: 8 },
-    { scale0: 1, scale1: 1.02, x0: -6, y0: 8, x1: 0, y1: 0 },
-  ];
-  return moves[index] ?? moves[moves.length - 1];
+export interface ParallaxPose {
+  /** Сдвиг центра кадра, px. Ось Y вниз, как в их рендере. */
+  x: number;
+  y: number;
+  /** Проекция плоскости. В покое равна baseZoom. В ключе Figma делится на baseZoom. */
+  scale: number;
+}
+
+/**
+ * Центр плоскости Z в кадре их рендера.
+ * t — секунды от начала цикла 8 с: cam = (amp sin θ, amp sin 2θ, dolly (1−cos θ)),
+ * yaw и pitch — те же синусы. Это homography из render_25d_parallax.py, без частиц и виньетки.
+ */
+export function parallaxPose(z: number, t: number, bobY = 0, bobYFreq = 2): ParallaxPose {
+  const width = AI_FILM.width;
+  const height = AI_FILM.height;
+  const theta = 2 * Math.PI * (t / PARALLAX.loopSec);
+  const cam = {
+    x: PARALLAX.ampX * Math.sin(theta),
+    y: PARALLAX.ampY * Math.sin(2 * theta),
+    z: PARALLAX.dollyZ * (1 - Math.cos(theta)),
+    yaw: (PARALLAX.yawDeg * Math.sin(theta)) * Math.PI / 180,
+    pitch: (PARALLAX.pitchDeg * Math.sin(2 * theta)) * Math.PI / 180,
+  };
+  const bob = bobY * Math.sin(bobYFreq * theta);
+  const center = projectPlane(width / 2, height / 2, z, cam, 0, bob, width, height);
+  const right = projectPlane(width / 2 + 100, height / 2, z, cam, 0, bob, width, height);
+  const down = projectPlane(width / 2, height / 2 + 100, z, cam, 0, bob, width, height);
+  return {
+    x: center[0] - width / 2,
+    y: center[1] - height / 2,
+    scale: ((right[0] - center[0]) / 100 + (down[1] - center[1]) / 100) / 2,
+  };
+}
+
+/** Прямоугольник плана: base_zoom и запас края, чтобы сдвиг не открыл фон кадра. */
+export function parallaxFrame(frameW: number, frameH: number): { w: number; h: number; x: number; y: number } {
+  const cover = PARALLAX.baseZoom * PARALLAX_EDGE;
+  const w = Math.round(frameW * cover);
+  const h = Math.round(frameH * cover);
+  return {
+    w,
+    h,
+    x: Math.round((frameW - w) / 2),
+    y: Math.round((frameH - h) / 2),
+  };
+}
+
+interface PlaneCamera {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  pitch: number;
+}
+
+function projectPlane(
+  u: number,
+  v: number,
+  z: number,
+  cam: PlaneCamera,
+  ox: number,
+  oy: number,
+  width: number,
+  height: number,
+): [number, number] {
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const s = z / PARALLAX.focalLength;
+  const turned = rotateCamera((u + ox - cx) * s - cam.x, (v + oy - cy) * s - cam.y, z - cam.z, cam.yaw, cam.pitch);
+  const focal = PARALLAX.focalLength * PARALLAX.baseZoom;
+  const depth = Math.max(turned[2], 10);
+  return [cx + focal * (turned[0] / depth), cy + focal * (turned[1] / depth)];
+}
+
+function rotateCamera(x: number, y: number, z: number, yaw: number, pitch: number): [number, number, number] {
+  const cy = Math.cos(yaw);
+  const sy = Math.sin(yaw);
+  const cp = Math.cos(pitch);
+  const sp = Math.sin(pitch);
+  const yx = cy * x + sy * z;
+  const yy = y;
+  const yz = -sy * x + cy * z;
+  return [yx, cp * yy - sp * yz, sp * yy + cp * yz];
+}
+
+function sampleLocals(duration: number): number[] {
+  const times: number[] = [];
+  for (let t = 0; t < duration; t += 0.4) times.push(roundSec(t));
+  const end = roundSec(duration);
+  if (times[times.length - 1] !== end) times.push(end);
+  return times;
 }
 
 function shotStarts(film: AiFilm): number[] {
@@ -392,6 +679,14 @@ function tidy(points: readonly AnimKey[], limit = 10): AnimKey[] {
 
 function roundSec(sec: number): number {
   return Math.round(sec * 1000) / 1000;
+}
+
+function roundPx(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+function roundScale(value: number): number {
+  return Math.round(value * 1000) / 1000;
 }
 
 export interface LogoClearBox {
@@ -489,7 +784,7 @@ export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM): stri
   lines.push(`Логотип на последнем кадре с ${film.logoFromSec} с: картинка знака из файла, охранное поле равно высоте знака, слева снизу. Если картинки нет — слово «Ozon Банк», без нового знака. На синем кадре слово белое, на тёплом — синее.`);
   lines.push("");
   lines.push(`Смотреть в Figma: страница «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE}`);
-  lines.push("Кадры — стиллы Nano Banana, 9:16: медленный Ken Burns и наплыв между шотами. Субтитры — белая строка на плашке, в картинку не вшиты. Видеослой в файл не вставлен.");
+  lines.push("Кадры — слои Nano Banana 9:16: непрозрачный фон и прозрачные планы, камера medium (сдвиг 44/14, наезд 68, поворот −1,55°, масштаб 1,14, цикл 8 с). Ближний план едет сильнее дальнего. Субтитры — белая строка на плашке, в картинку не вшиты. Логотип — отдельный слой. Видеослой в файл не вставлен.");
   lines.push(AI_STILL_NEED_KEY);
   lines.push(`Файл MP4 на диске, если он нужен отдельно: node scripts/assemble-ai-film.mjs --shots <папка 01.mp4–05.mp4> --audio <голос.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
   return lines.join("\n").trim();

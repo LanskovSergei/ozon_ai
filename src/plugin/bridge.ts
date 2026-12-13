@@ -20,13 +20,14 @@ export function requestStill(payload: {
   prompt: string;
   ratio: string;
   settings: AiSettings;
+  reference?: Uint8Array;
 }): Promise<Uint8Array> {
   return enqueue("gen-still", payload, "таймаут кадра");
 }
 
 function enqueue(
   type: "gen" | "gen-still",
-  payload: { bytes?: Uint8Array; prompt?: string; ratio: string; settings: AiSettings },
+  payload: { bytes?: Uint8Array; prompt?: string; ratio: string; settings: AiSettings; reference?: Uint8Array },
   timeoutMessage: string,
 ): Promise<Uint8Array> {
   const id = sequence + 1;

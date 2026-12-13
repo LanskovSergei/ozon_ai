@@ -856,10 +856,24 @@
     walk(node);
     return found;
   }
-  async function generateStill(prompt, ratio, settings) {
-    const generated = await callModel(settings, prompt, ratio);
+  async function generateStill(prompt, ratio, settings, reference) {
+    const encoded = reference ? bytesToBase64(reference) : void 0;
+    const generated = await callModel(settings, prompt, ratio, encoded);
     if (generated.mime === "image/png" || generated.mime === "image/jpeg") return decodeBase64(generated.data);
     return rasterize(generated);
+  }
+  function bytesToBase64(bytes) {
+    let binary = "";
+    const chunk = 8192;
+    for (let index = 0; index < bytes.length; index += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
+    }
+    return btoa(binary);
+  }
+  function imageMime(data) {
+    if (data.startsWith("/9j/")) return "image/jpeg";
+    if (data.startsWith("iVBORw0KGgo")) return "image/png";
+    return "image/png";
   }
   async function rasterize(image) {
     const loaded = await loadImage(`data:${image.mime};base64,${image.data}`);
@@ -905,7 +919,7 @@
     if (apiMode === "generateContent") {
       url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
       const parts = [{ text: prompt }];
-      if (imageBase64) parts.push({ inlineData: { mimeType: "image/jpeg", data: imageBase64 } });
+      if (imageBase64) parts.push({ inlineData: { mimeType: imageMime(imageBase64), data: imageBase64 } });
       body = {
         contents: [{ parts }],
         generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } }
@@ -914,7 +928,7 @@
       url = `${base}/v1beta/interactions`;
       headers["Api-Revision"] = "2026-05-20";
       const input = [{ type: "text", text: prompt }];
-      if (imageBase64) input.push({ type: "image", mime_type: "image/jpeg", data: imageBase64 });
+      if (imageBase64) input.push({ type: "image", mime_type: imageMime(imageBase64), data: imageBase64 });
       body = {
         model: settings.model,
         input,
@@ -1411,7 +1425,7 @@ ${disclaimerText("digital")}
   }
   async function replyStill(message) {
     try {
-      const bytes = await generateStill(message.prompt, message.ratio, message.settings);
+      const bytes = await generateStill(message.prompt, message.ratio, message.settings, message.reference);
       send({ type: "gen-result", id: message.id, bytes });
     } catch (error) {
       send({

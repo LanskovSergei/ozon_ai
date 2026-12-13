@@ -4,7 +4,7 @@ import { countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, of
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
 import { ageFontFloor, aspectOf, compositionOf, legalFontFloor, legalTextHeight, disclaimerBarBox, edgeMarginPx, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, DOCUMENT_MASTER_SOURCE, isFallbackMasterName, isLayoutDiagram, masterPageNote, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason } from "../src/shared/masters";
-import { AI_FILM, AI_PLAYBACK, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, afterTimeoutMs, filmAnimClips, filmStillCacheKey, fullPrompt, logoClearBox, playableShotName, shotFrameName, shotOpacityKeys, shotSubtitle, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
+import { AI_FILM, AI_PLAYBACK, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, PARALLAX, PARALLAX_ALPHA, PARALLAX_BATCH, PARALLAX_LOCK, afterTimeoutMs, depthLayers, filmAnimClips, filmStillCacheKey, fullPrompt, layerPrompt, logoClearBox, parallaxFrame, parallaxPose, playableShotName, shotFrameName, shotOpacityKeys, shotSubtitle, stillRole, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
 import { roleFromName, roleOf } from "../src/shared/roles";
 import { mmToPx } from "../src/shared/units";
@@ -519,10 +519,51 @@ test("ai shots alternate angles, keep one heroine and never ask the model for a 
   if (tall.y + tall.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("tall logo overlaps the subtitle");
 });
 
-test("ai film ken burns the stills and crossfades instead of drawing a character", () => {
+test("ai film parallax splits depth layers and keeps subtitles above a flat ken burns", () => {
+  eq(PARALLAX.ampX, 44);
+  eq(PARALLAX.ampY, 14);
+  eq(PARALLAX.dollyZ, 68);
+  eq(PARALLAX.yawDeg, -1.55);
+  eq(PARALLAX.pitchDeg, 0.55);
+  eq(PARALLAX.baseZoom, 1.14);
+  eq(PARALLAX.focalLength, 1400);
+  eq(PARALLAX.loopSec, 8);
+  eq(PARALLAX_BATCH, 3);
+  const far = parallaxPose(PARALLAX.farZ, 2.6);
+  const near = parallaxPose(PARALLAX.nearZ, 2.6);
+  if (Math.abs(far.x - (-65.7)) > 1 || Math.abs(far.y - 20.3) > 1) throw new Error(`far pose ${far.x} ${far.y}`);
+  if (Math.abs(far.scale - 1.189) > 0.01) throw new Error(`far scale ${far.scale}`);
+  if (Math.abs(near.x) <= Math.abs(far.x)) throw new Error("near plane does not travel more than the far plate");
+  if (near.scale <= far.scale) throw new Error("dolly does not enlarge the near plane more");
+  const plate = parallaxFrame(1080, 1920);
+  if (plate.w <= 1080 || plate.h <= 1920) throw new Error("layer plate does not cover the frame");
+  if (plate.x > 0 || plate.y > 0) throw new Error("layer plate is not centered");
   const clips = filmAnimClips();
   const byRole = new Map(clips.map((clip) => [clip.role, clip]));
-  for (const role of ["still-1", "still-2", "still-3", "still-4", "still-5", "logo", "cue-1", "cue-4"]) {
+  for (const shot of AI_FILM.shots) {
+    const layers = depthLayers(shot);
+    if (shot.index === 5) {
+      if (layers.length !== 1 || layers[0].kind !== "plate") throw new Error("end card was split");
+    } else if (layers.length < 3 || layers.length > 6) {
+      throw new Error(`shot ${shot.index} has ${layers.length} layers`);
+    }
+    for (let index = 1; index < layers.length; index += 1) {
+      if (layers[index].z >= layers[index - 1].z) throw new Error(`shot ${shot.index} depth order`);
+    }
+    const prompt = layers.map((layer) => layerPrompt(layer)).join("\n");
+    if (!prompt.includes(PARALLAX_LOCK)) throw new Error(`shot ${shot.index} lost the pixel lock`);
+    if (/green screen|#00FF00/i.test(prompt)) throw new Error(`shot ${shot.index} asks for a green screen`);
+    for (const layer of layers) {
+      const line = layerPrompt(layer);
+      if (layer.kind === "rgba" && !line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} is not a true RGBA plane`);
+      if (layer.kind === "plate" && line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} background asks to be transparent`);
+      if (layer.hero && !line.includes(AI_FILM.character)) throw new Error(`${layer.id} lost the heroine`);
+      const role = stillRole(shot.index, layer.id);
+      if (!byRole.has(role)) throw new Error(`missing ${role}`);
+      if (byRole.has(`still-${shot.index}`)) throw new Error("flat still track is back");
+    }
+  }
+  for (const role of ["logo", "cue-1", "cue-4"]) {
     if (!byRole.has(role)) throw new Error(`missing ${role}`);
   }
   for (const role of ["cash-0", "wand", "spark", "dome", "bolt", "phone", "bubble", "wink", "face", "cam-1"]) {
@@ -533,26 +574,35 @@ test("ai film ken burns the stills and crossfades instead of drawing a character
   for (const name of needed) {
     if (!props.has(name)) throw new Error(`no ${name}`);
   }
-  if (props.has("ROTATION")) throw new Error("ken burns does not spin the still");
+  if (props.has("ROTATION")) throw new Error("parallax stand-in does not spin the layer");
   const eases = clips.flatMap((clip) => clip.tracks.flatMap((item) => item.keys.map((key) => key.ease)));
-  if (!eases.some((ease) => ease !== "HOLD")) throw new Error("timeline is only holds");
-  if (eases.some((ease) => ease !== "HOLD" && ease !== "EASE_IN_AND_OUT")) throw new Error("motion is not ease-in-out");
-  for (let index = 1; index <= 5; index += 1) {
-    const clip = byRole.get(`still-${index}`);
+  if (!eases.includes("LINEAR")) throw new Error("camera samples are not linear");
+  if (eases.some((ease) => ease !== "HOLD" && ease !== "LINEAR" && ease !== "EASE_IN_AND_OUT")) throw new Error(`unexpected ease`);
+  const farDrift = byRole.get("still-4-L1")?.tracks.find((item) => item.property === "TRANSLATION_X");
+  const nearDrift = byRole.get("still-4-L4")?.tracks.find((item) => item.property === "TRANSLATION_X");
+  if (!farDrift || !nearDrift) throw new Error("shot 4 layers are missing");
+  const farTravel = Math.max(...farDrift.keys.map((key) => Math.abs(key.value)));
+  const nearTravel = Math.max(...nearDrift.keys.map((key) => Math.abs(key.value)));
+  if (nearTravel <= farTravel) throw new Error(`near ${nearTravel} is not ahead of far ${farTravel}`);
+  for (const role of ["still-1-L1", "still-2-L3", "still-3-L3", "still-4-L4", "still-5-L1"]) {
+    const clip = byRole.get(role);
     const scale = clip?.tracks.find((item) => item.property === "SCALE_X");
     const drift = clip?.tracks.find((item) => item.property === "TRANSLATION_X");
-    if (!scale || !drift || scale.keys.length < 2 || drift.keys.length < 2) throw new Error(`still ${index} is frozen`);
+    if (!scale || !drift || scale.keys.length < 2 || drift.keys.length < 2) throw new Error(`${role} is frozen`);
+    if (scale.keys[0].value !== 1) throw new Error(`${role} does not start at the medium zoom`);
+    if (drift.keys[0].value !== 0) throw new Error(`${role} does not start centered`);
     if (scale.keys[0].value === scale.keys[scale.keys.length - 1].value && drift.keys[0].value === drift.keys[drift.keys.length - 1].value) {
-      throw new Error(`still ${index} does not move`);
+      throw new Error(`${role} does not move`);
     }
     for (const key of scale.keys) {
-      if (key.value < 1 || key.value > 1.04) throw new Error(`scale is not gentle: ${key.value}`);
+      if (key.value < 1) throw new Error(`scale dropped under the base zoom: ${key.value}`);
     }
   }
-  const opening = byRole.get("still-1")?.tracks.find((item) => item.property === "SCALE_X");
-  if (!opening || !(opening.keys[opening.keys.length - 1].value > opening.keys[0].value)) throw new Error("opening does not ease in");
+  const opening = byRole.get("still-1-L1")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!opening || !(opening.keys[opening.keys.length - 1].value > opening.keys[0].value)) throw new Error("opening does not dolly in");
   const logo = byRole.get("logo")?.tracks.find((item) => item.property === "OPACITY");
   if (!logo || logo.keys[0].value !== 0 || logo.keys[logo.keys.length - 1].value !== 1) throw new Error("logo does not arrive");
+  if (byRole.get("logo")?.tracks.some((item) => item.property !== "OPACITY")) throw new Error("logo rides the parallax");
   if (logo.keys[logo.keys.length - 1].t < AI_FILM.logoFromSec - 0.3) throw new Error("logo is early");
   for (const clip of clips) {
     for (const item of clip.tracks) {
@@ -574,6 +624,7 @@ test("ai film ken burns the stills and crossfades instead of drawing a character
   if (!/fall away/i.test(AI_FILM.shots[3].prompt)) throw new Error(AI_FILM.shots[3].prompt);
   if (!/for the logo/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
   if (/wink/i.test(AI_FILM.shots.map((shot) => shot.prompt).join(" "))) throw new Error("prompt still asks for a wink");
+  if (!/#001EBE/.test(AI_FILM.style) || !/#9BF050/.test(AI_FILM.style) || !/#FF0078/.test(AI_FILM.style)) throw new Error(AI_FILM.style);
 });
 
 const AD_LABEL = "Реклама. Рекламодатель: ООО «ОЗОН Банк», ИНН 9703077050";
@@ -581,9 +632,10 @@ const AD_LABEL = "Реклама. Рекламодатель: ООО «ОЗОН 
 test("film still cache separates shots and does not store a secret", () => {
   eq(AI_STILL_RATIO, "9:16");
   const prompt = fullPrompt(AI_FILM.shots[0]);
-  const key = filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions");
-  eq(key, filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions"));
-  if (key === filmStillCacheKey(2, prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("shots share a cache slot");
+  const key = filmStillCacheKey(1, "L1", prompt, "gemini-nano-banana-2.1", "2K", "interactions");
+  eq(key, filmStillCacheKey(1, "L1", prompt, "gemini-nano-banana-2.1", "2K", "interactions"));
+  if (key === filmStillCacheKey(1, "L2", prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("layers share a cache slot");
+  if (key === filmStillCacheKey(2, "L1", prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("shots share a cache slot");
   if (!key.includes(prompt) || !key.includes("gemini-nano-banana-2.1")) throw new Error("cache key dropped the shot");
   if (key.includes("apiKey")) throw new Error("cache key carries a secret field");
 });

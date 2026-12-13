@@ -1670,8 +1670,26 @@
   var AI_SUBTITLE_BAR_H = 120;
   var AI_WORDMARK = "Ozon \u0411\u0430\u043D\u043A";
   var AI_STILL_RATIO = "9:16";
+  var PARALLAX = {
+    focalLength: 1400,
+    baseZoom: 1.14,
+    ampX: 44,
+    ampY: 14,
+    dollyZ: 68,
+    yawDeg: -1.55,
+    pitchDeg: 0.55,
+    loopSec: 8,
+    farZ: 2400,
+    midZ: 1500,
+    heroZ: 960,
+    nearZ: 620
+  };
+  var PARALLAX_EDGE = 1.08;
+  var PARALLAX_LOCK = "Preserve the exact original framing, perspective, lighting, brushwork, and exact pixel coordinates\u2014do not crop, zoom, pan, add borders, or shift any element.";
+  var PARALLAX_ALPHA = "Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern).";
+  var PARALLAX_BATCH = 3;
   var AI_STILL_NEED_KEY = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini: \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 Nano Banana.";
-  var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u043A\u0430\u0434\u0440\u043E\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
+  var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
   var AI_FILM_JSON = `
 {
   "width": 1080,
@@ -1679,7 +1697,7 @@
   "maxSec": 10,
   "maxMb": 50,
   "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
-  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF with sparing pink #FF0078 and lime #9BF050",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
   "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
   "logoFromSec": 8.7,
   "shots": [
@@ -1741,10 +1759,141 @@
     return cursor;
   }
   function fullPrompt(shot, film = AI_FILM) {
-    return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
+    return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} ${PARALLAX_LOCK} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
   }
-  function filmStillCacheKey(index, prompt, model, size, apiMode) {
+  function layerPrompt(layer, film = AI_FILM) {
+    const head = layer.kind === "plate" ? `Layer ${layer.id}, opaque background plate.` : `Layer ${layer.id}, one transparent depth plane. ${PARALLAX_ALPHA}`;
+    const hero = layer.hero ? ` Character: ${film.character}.` : "";
+    return `${head} ${layer.prompt} ${PARALLAX_LOCK} Aspect ratio 9:16.${hero} Style: ${film.style}. Avoid: ${film.negative}.`;
+  }
+  function stillRole(shotIndex, layerId) {
+    return `still-${shotIndex}-${layerId}`;
+  }
+  function depthLayers(shot) {
+    var _a;
+    return (_a = DEPTH[shot.index]) != null ? _a : [];
+  }
+  var DEPTH = {
+    1: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes."
+      },
+      {
+        id: "L2",
+        name: "\u043A\u0443\u043F\u044E\u0440\u044B",
+        kind: "rgba",
+        z: PARALLAX.midZ,
+        prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room."
+      },
+      {
+        id: "L3",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room."
+      }
+    ],
+    2: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark."
+      },
+      {
+        id: "L2",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room."
+      },
+      {
+        id: "L3",
+        name: "\u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+        kind: "rgba",
+        z: PARALLAX.nearZ,
+        bobY: 5,
+        bobYFreq: 2,
+        prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room."
+      }
+    ],
+    3: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass."
+      },
+      {
+        id: "L2",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room."
+      },
+      {
+        id: "L3",
+        name: "\u043A\u0443\u043F\u043E\u043B",
+        kind: "rgba",
+        z: PARALLAX.nearZ,
+        prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room."
+      }
+    ],
+    4: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols."
+      },
+      {
+        id: "L2",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.midZ,
+        hero: true,
+        prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room."
+      },
+      {
+        id: "L3",
+        name: "\u043A\u0443\u043F\u043E\u043B",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room."
+      },
+      {
+        id: "L4",
+        name: "\u0437\u043D\u0430\u043A\u0438",
+        kind: "rgba",
+        z: PARALLAX.nearZ,
+        bobY: 8,
+        bobYFreq: 2,
+        prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room."
+      }
+    ],
+    5: [
+      {
+        id: "L1",
+        name: "\u043F\u043E\u043B\u0435",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Clean end card, an almost empty #005AFF blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area. Fill the whole frame with that same blue."
+      }
+    ]
+  };
+  function filmStillCacheKey(index, layerId, prompt, model, size, apiMode) {
     return `${index}
+${layerId}
 ${model}
 ${size}
 ${apiMode}
@@ -1817,30 +1966,37 @@ ${prompt}`;
     var _a;
     if (film.shots.length < 1) return [];
     const t = shotStarts(film);
-    const end = (index) => roundSec(t[index] + film.shots[index].durationSec);
     const clips = [];
     film.shots.forEach((shot, index) => {
       var _a2;
-      const move = kenBurns(index);
       const begin = (_a2 = t[index]) != null ? _a2 : 0;
-      const stop = end(index);
-      clips.push({
-        role: `still-${shot.index}`,
-        tracks: [
-          ...scaleTracks([
-            { t: begin, value: move.scale0, ease: "HOLD" },
-            { t: stop, value: move.scale1, ease: "EASE_IN_AND_OUT" }
-          ]),
-          track("TRANSLATION_X", [
-            { t: begin, value: move.x0, ease: "HOLD" },
-            { t: stop, value: move.x1, ease: "EASE_IN_AND_OUT" }
-          ]),
-          track("TRANSLATION_Y", [
-            { t: begin, value: move.y0, ease: "HOLD" },
-            { t: stop, value: move.y1, ease: "EASE_IN_AND_OUT" }
-          ])
-        ]
-      });
+      for (const layer of depthLayers(shot)) {
+        const locals = sampleLocals(shot.durationSec);
+        const pose = (local) => {
+          var _a3, _b;
+          return parallaxPose(layer.z, local, (_a3 = layer.bobY) != null ? _a3 : 0, (_b = layer.bobYFreq) != null ? _b : 2);
+        };
+        clips.push({
+          role: stillRole(shot.index, layer.id),
+          tracks: [
+            ...scaleTracks(locals.map((local, step) => ({
+              t: roundSec(begin + local),
+              value: roundScale(pose(local).scale / PARALLAX.baseZoom),
+              ease: step === 0 ? "HOLD" : "LINEAR"
+            }))),
+            track("TRANSLATION_X", locals.map((local, step) => ({
+              t: roundSec(begin + local),
+              value: roundPx(pose(local).x),
+              ease: step === 0 ? "HOLD" : "LINEAR"
+            }))),
+            track("TRANSLATION_Y", locals.map((local, step) => ({
+              t: roundSec(begin + local),
+              value: roundPx(pose(local).y),
+              ease: step === 0 ? "HOLD" : "LINEAR"
+            })))
+          ]
+        });
+      }
     });
     const card = (_a = t[Math.min(4, t.length - 1)]) != null ? _a : 0;
     const from = film.logoFromSec;
@@ -1863,16 +2019,63 @@ ${prompt}`;
     });
     return clips;
   }
-  function kenBurns(index) {
-    var _a;
-    const moves = [
-      { scale0: 1, scale1: 1.035, x0: 12, y0: 16, x1: -14, y1: -10 },
-      { scale0: 1.03, scale1: 1, x0: -16, y0: 8, x1: 12, y1: -6 },
-      { scale0: 1, scale1: 1.04, x0: 8, y0: 18, x1: -8, y1: -14 },
-      { scale0: 1.03, scale1: 1.005, x0: -14, y0: -10, x1: 16, y1: 8 },
-      { scale0: 1, scale1: 1.02, x0: -6, y0: 8, x1: 0, y1: 0 }
-    ];
-    return (_a = moves[index]) != null ? _a : moves[moves.length - 1];
+  function parallaxPose(z, t, bobY = 0, bobYFreq = 2) {
+    const width = AI_FILM.width;
+    const height = AI_FILM.height;
+    const theta = 2 * Math.PI * (t / PARALLAX.loopSec);
+    const cam = {
+      x: PARALLAX.ampX * Math.sin(theta),
+      y: PARALLAX.ampY * Math.sin(2 * theta),
+      z: PARALLAX.dollyZ * (1 - Math.cos(theta)),
+      yaw: PARALLAX.yawDeg * Math.sin(theta) * Math.PI / 180,
+      pitch: PARALLAX.pitchDeg * Math.sin(2 * theta) * Math.PI / 180
+    };
+    const bob = bobY * Math.sin(bobYFreq * theta);
+    const center = projectPlane(width / 2, height / 2, z, cam, 0, bob, width, height);
+    const right = projectPlane(width / 2 + 100, height / 2, z, cam, 0, bob, width, height);
+    const down = projectPlane(width / 2, height / 2 + 100, z, cam, 0, bob, width, height);
+    return {
+      x: center[0] - width / 2,
+      y: center[1] - height / 2,
+      scale: ((right[0] - center[0]) / 100 + (down[1] - center[1]) / 100) / 2
+    };
+  }
+  function parallaxFrame(frameW, frameH) {
+    const cover = PARALLAX.baseZoom * PARALLAX_EDGE;
+    const w = Math.round(frameW * cover);
+    const h = Math.round(frameH * cover);
+    return {
+      w,
+      h,
+      x: Math.round((frameW - w) / 2),
+      y: Math.round((frameH - h) / 2)
+    };
+  }
+  function projectPlane(u, v, z, cam, ox, oy, width, height) {
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const s = z / PARALLAX.focalLength;
+    const turned = rotateCamera((u + ox - cx) * s - cam.x, (v + oy - cy) * s - cam.y, z - cam.z, cam.yaw, cam.pitch);
+    const focal = PARALLAX.focalLength * PARALLAX.baseZoom;
+    const depth = Math.max(turned[2], 10);
+    return [cx + focal * (turned[0] / depth), cy + focal * (turned[1] / depth)];
+  }
+  function rotateCamera(x, y, z, yaw, pitch) {
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+    const yx = cy * x + sy * z;
+    const yy = y;
+    const yz = -sy * x + cy * z;
+    return [yx, cp * yy - sp * yz, sp * yy + cp * yz];
+  }
+  function sampleLocals(duration) {
+    const times = [];
+    for (let t = 0; t < duration; t += 0.4) times.push(roundSec(t));
+    const end = roundSec(duration);
+    if (times[times.length - 1] !== end) times.push(end);
+    return times;
   }
   function shotStarts(film) {
     const starts = [];
@@ -1905,6 +2108,12 @@ ${prompt}`;
   }
   function roundSec(sec) {
     return Math.round(sec * 1e3) / 1e3;
+  }
+  function roundPx(value) {
+    return Math.round(value * 10) / 10;
+  }
+  function roundScale(value) {
+    return Math.round(value * 1e3) / 1e3;
   }
   function logoClearBox(frameW, frameH, widthOverHeight) {
     const aspect = widthOverHeight > 0 ? widthOverHeight : 4;
@@ -1961,7 +2170,7 @@ ${prompt}`;
     lines.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441 ${film.logoFromSec} \u0441: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0437\u043D\u0430\u043A\u0430 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430, \u0441\u043B\u0435\u0432\u0430 \u0441\u043D\u0438\u0437\u0443. \u0415\u0441\u043B\u0438 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430. \u041D\u0430 \u0441\u0438\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \u0431\u0435\u043B\u043E\u0435, \u043D\u0430 \u0442\u0451\u043F\u043B\u043E\u043C \u2014 \u0441\u0438\u043D\u0435\u0435.`);
     lines.push("");
     lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE}`);
-    lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana, 9:16: \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u044B\u0439 Ken Burns \u0438 \u043D\u0430\u043F\u043B\u044B\u0432 \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+    lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
     lines.push(AI_STILL_NEED_KEY);
     lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
     return lines.join("\n").trim();
@@ -2233,14 +2442,13 @@ ${prompt}`;
   // src/plugin/aiStoryboard.ts
   var WHITE = { r: 1, g: 1, b: 1 };
   var ROOM = "#F6F1E8";
-  var BLEED = 1.16;
   function buildAiStoryboard(format, campaign, contractor, stills = /* @__PURE__ */ new Map()) {
     const files = filesFor(format, campaign, contractor);
     const delivery = files[0];
     const stem = layerNameFor(files);
     const shots = AI_FILM.shots.map((shot) => {
       var _a;
-      return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : "");
+      return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : []);
     });
     return [wrapMotionStage(shots), drawShotList(stem, delivery.filename)];
   }
@@ -2268,11 +2476,11 @@ ${prompt}`;
     });
     return stage;
   }
-  function drawShot(format, shot, stem, deliveryFile, hash) {
+  function drawShot(format, shot, stem, deliveryFile, layers) {
     const width = AI_FILM.width;
     const height = AI_FILM.height;
     const subtitle = shotSubtitle(shot);
-    const hasStill = hash.length > 0;
+    const hasStill = layers.length > 0;
     const frame = figma.createFrame();
     figma.currentPage.appendChild(frame);
     frame.resize(width, height);
@@ -2303,7 +2511,7 @@ ${prompt}`;
       sizeLabel: format.sizeLabel,
       ageMark: false
     }));
-    if (hasStill) placeStill(frame, hash, shot);
+    if (hasStill) placeLayers(frame, layers, shot);
     else paintNeedKey(frame);
     return frame;
   }
@@ -2313,17 +2521,21 @@ ${prompt}`;
     if (!text) return;
     makeSubtitleBar(frame, text);
   }
-  function placeStill(frame, hash, shot) {
-    const width = Math.round(AI_FILM.width * BLEED);
-    const height = Math.round(AI_FILM.height * BLEED);
-    const node = figma.createRectangle();
-    node.name = "\u043A\u0430\u0434\u0440";
-    node.resize(width, height);
-    node.fills = [{ type: "IMAGE", imageHash: hash, scaleMode: "FILL" }];
-    frame.appendChild(node);
-    node.x = Math.round((AI_FILM.width - width) / 2);
-    node.y = Math.round((AI_FILM.height - height) / 2);
-    node.setPluginData("anim", `still-${shot.index}`);
+  function placeLayers(frame, placed, shot) {
+    const box = parallaxFrame(AI_FILM.width, AI_FILM.height);
+    const byId = new Map(placed.map((item) => [item.id, item.hash]));
+    for (const layer of depthLayers(shot)) {
+      const hash = byId.get(layer.id);
+      if (!hash) continue;
+      const node = figma.createRectangle();
+      node.name = `\u0441\u043B\u043E\u0439 ${layer.id} \xB7 ${layer.name}`;
+      node.resize(box.w, box.h);
+      node.fills = [{ type: "IMAGE", imageHash: hash, scaleMode: "FILL" }];
+      frame.appendChild(node);
+      node.x = box.x;
+      node.y = box.y;
+      node.setPluginData("anim", stillRole(shot.index, layer.id));
+    }
   }
   function paintNeedKey(frame) {
     const text = figma.createText();
@@ -2430,53 +2642,108 @@ ${prompt}`;
   // src/plugin/filmStills.ts
   var cache = /* @__PURE__ */ new Map();
   async function loadFilmStills(settings, log, cancelled2) {
+    var _a, _b;
     const hashes = /* @__PURE__ */ new Map();
     const total = AI_FILM.shots.length;
     if (!settings.apiKey.trim()) return { hashes, needKey: true, ready: 0, stopped: false };
-    log(`AI-\u0440\u043E\u043B\u0438\u043A: Nano Banana \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 ${total} \u043A\u0430\u0434\u0440\u043E\u0432 9:16. \u042D\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F.`);
+    const jobs = AI_FILM.shots.reduce((sum, shot) => {
+      const layers = depthLayers(shot);
+      return sum + layers.length + (layers.some((layer) => layer.kind === "rgba") ? 1 : 0);
+    }, 0);
+    log(`AI-\u0440\u043E\u043B\u0438\u043A: Nano Banana \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 ${jobs} \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0439 9:16, \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${PARALLAX_BATCH} \u0437\u0430 \u0440\u0430\u0437. \u042D\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F.`);
     let needKey = false;
+    let quota = false;
     for (const shot of AI_FILM.shots) {
       if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
-      const prompt = fullPrompt(shot);
-      const key = filmStillCacheKey(shot.index, prompt, settings.model, settings.size, settings.apiMode);
-      const cached = cache.get(key);
-      if (cached) {
-        log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C, \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E.`);
-        const hash = placeHash(cached, log, shot.index, total);
-        if (hash) hashes.set(shot.index, hash);
-        else {
-          cache.delete(key);
+      const layers = depthLayers(shot);
+      const split = layers.some((layer) => layer.kind === "rgba");
+      let reference = null;
+      if (split) {
+        const got = await take(shot.index, "ref", fullPrompt(shot), null, settings, log, shot.index, total);
+        if (got.quota) {
+          quota = true;
           needKey = true;
+          log("\u041A\u0432\u043E\u0442\u0430 Gemini: \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0441\u043B\u043E\u0438 \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E. \u0427\u0442\u043E \u0443\u0436\u0435 \u0435\u0441\u0442\u044C \u2014 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0432 \u043A\u044D\u0448\u0435.");
+          break;
         }
-        continue;
+        reference = got.bytes;
+        if (!reference) {
+          needKey = true;
+          continue;
+        }
       }
-      log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442 \u043A\u0430\u0434\u0440\u2026`);
-      try {
-        const bytes = copyBytes(await requestStill({ prompt, ratio: AI_STILL_RATIO, settings }));
-        cache.set(key, bytes);
-        const hash = placeHash(bytes, log, shot.index, total);
-        if (hash) {
-          hashes.set(shot.index, hash);
-          log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u0433\u043E\u0442\u043E\u0432.`);
-        } else {
-          cache.delete(key);
-          needKey = true;
+      const placed = [];
+      const queue = [...layers];
+      while (queue.length > 0 && !quota) {
+        if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
+        const batch = queue.splice(0, PARALLAX_BATCH);
+        const results = await Promise.all(batch.map(async (layer) => {
+          const got = await take(shot.index, layer.id, layerPrompt(layer), reference, settings, log, shot.index, total);
+          return { layer, got };
+        }));
+        for (const { layer, got } of results) {
+          if (got.quota) quota = true;
+          if (!got.bytes) {
+            needKey = true;
+            continue;
+          }
+          const hash = placeHash(got.bytes, log, shot.index, total, layer.id);
+          if (hash) placed.push({ id: layer.id, hash });
+          else {
+            cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), settings.model, settings.size, settings.apiMode));
+            needKey = true;
+          }
         }
-      } catch (error) {
-        needKey = true;
-        const text = scrub(error instanceof Error ? error.message : String(error), settings.apiKey);
-        log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0441\u044F (${text}).`);
+      }
+      if (placed.length === 0 && reference && !quota) {
+        const hash = placeHash(reference, log, shot.index, total, "L1");
+        if (hash) {
+          placed.push({ id: (_b = (_a = layers[0]) == null ? void 0 : _a.id) != null ? _b : "L1", hash });
+          log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043F\u043B\u0430\u043D\u044B \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0438\u0441\u044C, \u0432 \u043A\u0430\u0434\u0440\u0435 \u0446\u0435\u043B\u044B\u0439 \u0441\u0442\u0438\u043B\u043B \u043E\u0434\u043D\u0438\u043C \u0434\u0430\u043B\u044C\u043D\u0438\u043C \u0441\u043B\u043E\u0435\u043C.`);
+        } else needKey = true;
+      }
+      if (placed.length > 0) {
+        hashes.set(shot.index, placed);
+        log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u0433\u043E\u0442\u043E\u0432\u043E \u0441\u043B\u043E\u0451\u0432 ${placed.length}.`);
+      } else needKey = true;
+      if (quota) {
+        log("\u041A\u0432\u043E\u0442\u0430 Gemini: \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0441\u043B\u043E\u0438 \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E. \u0427\u0442\u043E \u0443\u0436\u0435 \u0435\u0441\u0442\u044C \u2014 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0432 \u043A\u044D\u0448\u0435.");
+        break;
       }
       if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
     }
     return { hashes, needKey, ready: hashes.size, stopped: false };
   }
-  function placeHash(bytes, log, index, total) {
+  async function take(index, layerId, prompt, reference, settings, log, shotIndex, total) {
+    const key = filmStillCacheKey(index, layerId, prompt, settings.model, settings.size, settings.apiMode);
+    const cached = cache.get(key);
+    const name = layerId === "ref" ? "\u043E\u0431\u0449\u0438\u0439 \u043A\u0430\u0434\u0440" : layerId;
+    if (cached) {
+      log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shotIndex} \u0438\u0437 ${total}, ${name}: \u0443\u0436\u0435 \u0435\u0441\u0442\u044C, \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E.`);
+      return { bytes: cached, quota: false };
+    }
+    log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shotIndex} \u0438\u0437 ${total}, ${name}: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442\u2026`);
+    try {
+      const bytes = copyBytes(await requestStill({
+        prompt,
+        ratio: AI_STILL_RATIO,
+        settings,
+        reference: reference != null ? reference : void 0
+      }));
+      cache.set(key, bytes);
+      return { bytes, quota: false };
+    } catch (error) {
+      const text = scrub(error instanceof Error ? error.message : String(error), settings.apiKey);
+      log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shotIndex} \u0438\u0437 ${total}, ${layerId === "ref" ? "\u043E\u0431\u0449\u0438\u0439 \u043A\u0430\u0434\u0440" : layerId}: \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0441\u044F (${text}).`);
+      return { bytes: null, quota: /HTTP 429\b|HTTP 503\b|RESOURCE_EXHAUSTED/.test(text) };
+    }
+  }
+  function placeHash(bytes, log, index, total, layerId) {
     try {
       return figma.createImage(bytes).hash;
     } catch (error) {
       const text = error instanceof Error ? error.message : String(error);
-      log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0441\u044F (${text}).`);
+      log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${index} \u0438\u0437 ${total}, ${layerId}: \u043A\u0430\u0434\u0440 \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0441\u044F (${text}).`);
       return null;
     }
   }
@@ -3085,7 +3352,7 @@ ${prompt}`;
         completed.push(spec.id);
         count += shots.length;
         figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
-        const stillNote = stillRun.ready > 0 ? `, \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana: ${stillRun.ready} \u0438\u0437 ${AI_FILM.shots.length}` : "";
+        const stillNote = stillRun.ready > 0 ? `, \u0441\u043B\u043E\u0438 Nano Banana: ${stillRun.ready} \u0438\u0437 ${AI_FILM.shots.length} \u0448\u043E\u0442\u043E\u0432` : "";
         postLog(`${label}: \u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, ${shots.length} \u0448\u043E\u0442\u043E\u0432 \u0432 \u043A\u0430\u0434\u0440\u0435 \xAB${AI_MOTION_FRAME}\xBB${stillNote}.`);
         if (stillRun.stopped) {
           warnings.push("\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430.");
