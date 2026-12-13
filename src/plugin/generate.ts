@@ -1,7 +1,7 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch, type LayerFacts } from "../shared/adapt";
 import { AGE_MARK, BRAND_COLORS, disclaimerText, legalBoldRanges } from "../shared/brand";
 import { countedRemarks, isLimitationNotice, OVERLAP_SLOTS, settleBlocks, type LaidBlock } from "../shared/checks";
-import { ageFontFloor, compositionOf, DIGIT_HEIGHT_SHARE, disclaimerBarBox, legalFontFloor, legalTextHeight, X_HEIGHT_SHARE, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, visualZone, type LegalZone } from "../shared/layout";
+import { ageFontFloor, compositionOf, extendToEdges, trimUnderText, DIGIT_HEIGHT_SHARE, disclaimerBarBox, legalFontFloor, legalTextHeight, X_HEIGHT_SHARE, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, visualZone, type LegalZone } from "../shared/layout";
 import { boxOf, collapseDoubleSpaces, isLogoMark, moveBoxTo, prepareCopy, visualSize } from "./frameTools";
 import type { GenerateRequest } from "../shared/messages";
 import { NO_CONTRACTOR_MASTERS } from "../shared/masters";
@@ -13,7 +13,7 @@ import { buildAiStoryboard } from "./aiStoryboard";
 import { loadFilmStills } from "./filmStills";
 import { applyFilmMotion, applyHoldTimeline, linkFilmPrototype, markFilmStart, placeClosingLogo, releaseFilmStage } from "./filmPlayback";
 import { requestImage } from "./bridge";
-import { fitKeepingStyle, fitText, loadBrandFonts, loadTreeFonts, scaleLayer, shrinkText, textSize, uiFont } from "./fonts";
+import { fitKeepingStyle, fitText, hugText, loadBrandFonts, loadTreeFonts, scaleLayer, shrinkText, textSize, uiFont } from "./fonts";
 import { textShareOf } from "./measure";
 import { resolveMasters, type MasterNode } from "./masters";
 import { isMasterNode } from "./slots";
@@ -589,18 +589,26 @@ function composeFrame(
     if (marks.length > 0) {
       age.x = cursorRight - age.width;
       age.y = lineY - age.height / 2;
+    } else if (plan.composition === "split") {
+      // Без сердца 18+ стоит в правом нижнем углу, а не над картинкой: иначе он отрезает верх колонки KV.
+      age.x = W - plan.marginRight - age.width;
+      age.y = H - plan.marginBottom - age.height;
     } else {
       age.x = plan.age.x;
       age.y = plan.composition === "row" ? plan.age.y : Math.max(plan.age.y, lineY - age.height / 2);
     }
   }
-  const topRightBottom = Math.max(age ? age.y + age.height : plan.logo.y + plan.logo.h, ...marks.map((item) => item.node.y + item.node.height));
+  const ageOnTop = age != null && !(plan.composition === "split" && marks.length === 0);
+  const topRightBottom = Math.max(ageOnTop && age ? age.y + age.height : plan.logo.y + plan.logo.h, ...marks.map((item) => item.node.y + item.node.height));
+  const legalZone = plan.legal && age && !ageOnTop && plan.legal.w > plan.text.w * 1.5
+    ? { ...plan.legal, w: Math.max(4, plan.legal.w - age.width - plan.gap) }
+    : plan.legal;
 
   const text = placeTexts(pending, plan.text, limits, plan.composition === "row", settled, format, warnings);
 
   let legal: FrameNode | null = null;
-  if (plan.legal) {
-    legal = createDisclaimer(plan.legal, format, withLegalFloor(limits.disclaimer, format), text.size, photo);
+  if (legalZone) {
+    legal = createDisclaimer(legalZone, format, withLegalFloor(limits.disclaimer, format), text.size, photo);
     frame.appendChild(legal);
   }
   let beforeVisual = legal ? legal.x + legal.width : text.right;
@@ -624,16 +632,51 @@ function composeFrame(
   const visuals = pending.filter((item) => item.role === "visual" && !settled.has(item.node));
   if (visuals.length > 0) {
     const room = zoneInside(zone, legal, W, H);
-    const fitted = fitCluster(visuals.map((item) => item.box), room, "center");
-    visuals.forEach((item, index) => {
+    // Вписываем то, что было видно в мастере, а не всю группу KV: её края за кадром мастера
+    // (подложка-скругление) иначе встают в кадр рамкой, а картинка мельчает.
+    const group = unionBox(visuals.map((item) => item.box));
+    const shown = intersectBox(group, { x: 0, y: 0, w: masterW, h: masterH }) ?? group;
+    const textBoxes = pending
+      .filter((item) => item.role === "headline" || item.role === "subhead" || item.role === "cta" || (item.role === "logo" && !isLogoMark(item.node.name)))
+      .map((item) => item.box);
+    const seen = trimUnderText(shown, textBoxes.length > 0 ? unionBox(textBoxes) : null);
+    const bleed = {
+      l: group.x < -1 && shown.x <= 1,
+      r: group.x + group.w > masterW + 1 && shown.x + shown.w >= masterW - 1,
+      t: group.y < -1 && shown.y <= 1,
+      b: group.y + group.h > masterH + 1 && shown.y + shown.h >= masterH - 1,
+    };
+    const k = Math.max(0.0001, Math.min(room.w / Math.max(1, seen.w), room.h / Math.max(1, seen.h)));
+    const w = seen.w * k;
+    const h = seen.h * k;
+    const along = (start: number, size: number, used: number, lead: boolean, tail: boolean) =>
+      lead && !tail ? start : tail && !lead ? start + size - used : start + (size - used) / 2;
+    const x = along(room.x, room.w, w, bleed.l, bleed.r);
+    const y = along(room.y, room.h, h, bleed.t, bleed.b);
+    const obstacles = [...settled]
+      .filter((node) => node.parent === frame && !isLogoMark(node.name))
+      .map((node) => boxOf(node, frame));
+    if (legal) obstacles.push({ x: legal.x, y: legal.y, w: legal.width, h: legal.height });
+    const clip = extendToEdges(room, bleed, obstacles, W, H, plan.gap);
+    const crop = figma.createFrame();
+    crop.name = "KV-crop";
+    crop.fills = [];
+    crop.clipsContent = true;
+    frame.insertChild(firstContentIndex(frame), crop);
+    crop.x = clip.x;
+    crop.y = clip.y;
+    crop.resizeWithoutConstraints(Math.max(1, clip.w), Math.max(1, clip.h));
+    for (const item of visuals) {
       try {
-        placeScaled(item, frame, fitted[index]);
-        tag(item.node, "visual", item.node.width, item.node.height);
+        scaleLayer(item.node, k);
+        crop.appendChild(item.node);
+        moveBoxTo(item.node, frame, x + (item.box.x - seen.x) * k, y + (item.box.y - seen.y) * k);
         settled.add(item.node);
       } catch (error) {
         fail(item, error);
       }
-    });
+    }
+    tag(crop, "visual", crop.width, crop.height);
   }
 
   for (const item of pending) {
@@ -682,6 +725,26 @@ function zoneInside(
     }
   }
   return { x, y, w: Math.max(1, right - x), h: Math.max(1, bottom - y) };
+}
+
+function intersectBox(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): { x: number; y: number; w: number; h: number } | null {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.w, b.x + b.w);
+  const bottom = Math.min(a.y + a.h, b.y + b.h);
+  return right <= x || bottom <= y ? null : { x, y, w: right - x, h: bottom - y };
+}
+
+/** Первый слой над подложками: окно KV встаёт под тексты, но над фоном. */
+function firstContentIndex(frame: FrameNode): number {
+  let index = 0;
+  frame.children.forEach((child, at) => {
+    if (child.getPluginData("plate") === "1" || child.getPluginData("slot") === "bg") index = at + 1;
+  });
+  return index;
 }
 
 function clampNode(node: SceneNode, frameW: number, frameH: number): void {
@@ -1102,7 +1165,6 @@ function applyBlock(frame: FrameNode, node: SceneNode, before: LaidBlock, after:
   const k = Math.min(after.w / Math.max(1, before.w), after.h / Math.max(1, before.h));
   if (k < 0.999) scaleLayer(node, Math.max(0.0001, k));
   moveBoxTo(node, frame, after.x, after.y);
-  if ("clipsContent" in node && node.name === "KV-crop") node.clipsContent = false;
   const slot = node.getPluginData("slot");
   if (slot) tag(node, slot, node.width, node.height);
 }
@@ -1148,45 +1210,51 @@ function syncSlotBounds(frame: FrameNode): void {
   }
 }
 
+/**
+ * Маркировка «Реклама. Рекламодатель…» — строкой под дисклеймером, тем же белым кеглем.
+ * Без тёмной плашки (брендбук) и не поверх заголовка. Без дисклеймера — внизу слева в поле.
+ */
 function addAdLabel(frame: FrameNode, format: FormatSpec): void {
   const label = format.adLabel?.trim();
-  if (!label || frame.children.some((child) => child.name === "ad-label")) return;
+  if (!label || frame.findOne((node) => node.name === "ad-label")) return;
   const pad = safeInsets(format.widthPx, format.heightPx, format);
-  const wrap = figma.createFrame();
-  wrap.name = "ad-label";
-  wrap.clipsContent = true;
-  wrap.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.55 }];
   const text = figma.createText();
   text.name = "ad-label";
   text.fontName = uiFont("Regular");
   text.characters = label;
   text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
   text.textAlignHorizontal = "LEFT";
-  wrap.appendChild(text);
-  const inset = 3;
-  text.x = inset;
-  text.y = inset;
-  const maxW = Math.max(8, Math.min(frame.width - 4, Math.round(frame.width * 0.46)));
-  const maxH = Math.max(8, Math.min(frame.height - 4, Math.round(Math.max(frame.height * 0.16, 18))));
+  text.lineHeight = { unit: "PERCENT", value: 110 };
+  const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME") as FrameNode | undefined;
+  const legal = wrap ? (wrap.findOne((node) => node.type === "TEXT" && node.name === "disclaimer-text") as TextNode | null) : null;
+  if (wrap && legal) {
+    const size = legal.fontSize === figma.mixed ? textSize(legal) : legal.fontSize;
+    wrap.appendChild(text);
+    text.fontSize = size;
+    text.textAutoResize = "HEIGHT";
+    text.resize(Math.max(4, legal.width), Math.max(1, text.height));
+    const gap = Math.round(size * 0.3);
+    const bottom = wrap.y + wrap.height;
+    const padBottom = Math.max(0, wrap.height - legal.y - legal.height);
+    const padTop = legal.x;
+    const need = padTop + legal.height + gap + text.height + padBottom;
+    if (need > wrap.height) {
+      wrap.resize(wrap.width, Math.ceil(need));
+      wrap.y = bottom - wrap.height;
+    }
+    text.x = legal.x;
+    text.y = wrap.height - padBottom - text.height;
+    legal.y = text.y - gap - legal.height;
+    tag(wrap, "disclaimer", wrap.width, wrap.height);
+    return;
+  }
+  frame.appendChild(text);
   const limits = typeLimits(format.widthPx, format.heightPx).disclaimer;
-  fitText(text, Math.max(4, maxW - inset * 2), Math.max(4, maxH - inset * 2), Math.min(limits.max, 14), 4);
-  wrap.resize(
-    Math.max(4, Math.min(frame.width - 4, Math.ceil(text.width + inset * 2))),
-    Math.max(4, Math.min(frame.height - 4, Math.ceil(text.height + inset * 2))),
-  );
-  frame.appendChild(wrap);
-  const age = frame.children.find((child) => child.name === "age-mark");
-  let x = frame.width - pad.right - wrap.width;
-  let y = pad.top;
-  if (age && x < age.x + age.width && x + wrap.width > age.x && y < age.y + age.height && y + wrap.height > age.y) {
-    x = age.x - 4 - wrap.width;
-  }
-  if (x < 2) {
-    x = 2;
-    y = age ? Math.min(frame.height - wrap.height - 2, age.y + age.height + 4) : 2;
-  }
-  wrap.x = Math.max(2, Math.min(x, frame.width - wrap.width - 2));
-  wrap.y = Math.max(2, Math.min(y, frame.height - wrap.height - 2));
+  const maxW = Math.max(8, frame.width - pad.left - pad.right);
+  fitText(text, maxW, Math.max(4, frame.height * 0.12), Math.min(limits.max, 14), 4);
+  hugText(text, maxW);
+  text.x = Math.max(2, pad.left);
+  text.y = Math.max(2, frame.height - pad.bottom - text.height - 2);
 }
 
 /** «18+» белым по фону, как логотип. Плашка — только поверх фото от модели. */
