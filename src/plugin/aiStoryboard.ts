@@ -2,6 +2,7 @@ import { BRAND_COLORS } from "../shared/brand";
 import {
   AI_FILM,
   AI_MOTION_FRAME,
+  stillFailure,
   AI_STILL_NEED_KEY,
   AI_SUBTITLE_BAR,
   AI_SUBTITLE_BAR_H,
@@ -32,12 +33,14 @@ export function buildAiStoryboard(
   campaign: string,
   contractor: string,
   stills: ReadonlyMap<number, readonly PlacedLayer[]> = new Map(),
+  missingKey = false,
+  failure = "",
 ): FrameNode[] {
   const files = filesFor(format, campaign, contractor);
   const delivery = files[0];
   const stem = layerNameFor(files);
-  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? []));
-  return [wrapMotionStage(shots), drawShotList(stem, delivery.filename)];
+  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? [], missingKey, failure));
+  return [wrapMotionStage(shots), drawShotList(stem, delivery.filename, missingKey)];
 }
 
 /** Шоты лежат в одном верхнем кадре: у него общий таймлайн Motion. Субтитры — поверх, по окнам реплик. */
@@ -65,7 +68,7 @@ function wrapMotionStage(shots: FrameNode[]): FrameNode {
   return stage;
 }
 
-function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, layers: readonly PlacedLayer[]): FrameNode {
+function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, layers: readonly PlacedLayer[], missingKey: boolean, failure: string): FrameNode {
   const width = AI_FILM.width;
   const height = AI_FILM.height;
   const subtitle = shotSubtitle(shot);
@@ -101,7 +104,7 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
     ageMark: false,
   }));
   if (hasStill) placeLayers(frame, layers, shot);
-  else paintNeedKey(frame);
+  else paintNeedKey(frame, missingKey, failure);
   return frame;
 }
 
@@ -131,11 +134,11 @@ function placeLayers(frame: FrameNode, placed: readonly PlacedLayer[], shot: AiS
   }
 }
 
-function paintNeedKey(frame: FrameNode): void {
+function paintNeedKey(frame: FrameNode, missingKey: boolean, failure: string): void {
   const text = figma.createText();
   text.name = "still-status";
   text.fontName = uiFont("Regular");
-  text.characters = AI_STILL_NEED_KEY;
+  text.characters = missingKey ? AI_STILL_NEED_KEY : stillFailure(failure);
   text.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueDark) }];
   text.textAutoResize = "WIDTH_AND_HEIGHT";
   text.textAlignHorizontal = "CENTER";
@@ -151,7 +154,7 @@ function paintNeedKey(frame: FrameNode): void {
   text.y = 720;
 }
 
-function drawShotList(stem: string, deliveryFile: string): FrameNode {
+function drawShotList(stem: string, deliveryFile: string, missingKey: boolean): FrameNode {
   const frame = figma.createFrame();
   figma.currentPage.appendChild(frame);
   frame.resize(960, 2680);
@@ -160,7 +163,7 @@ function drawShotList(stem: string, deliveryFile: string): FrameNode {
   frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
   frame.setPluginData("pack", "shotlist");
   frame.setPluginData("deliveryFile", deliveryFile);
-  placeText(frame, "shot-list", shotListText(deliveryFile), {
+  placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey), {
     x: 48,
     y: 48,
     width: 864,
@@ -175,14 +178,20 @@ function drawShotList(stem: string, deliveryFile: string): FrameNode {
 function makeSubtitleBar(parent: FrameNode, text: string, role?: string): FrameNode {
   const bar = figma.createFrame();
   bar.name = "subtitle-bar";
-  bar.resize(AI_FILM.width, AI_SUBTITLE_BAR_H);
   bar.clipsContent = true;
   bar.fills = [{ type: "SOLID", color: rgb(AI_SUBTITLE_BAR) }];
   parent.appendChild(bar);
-  bar.x = 0;
-  bar.y = AI_FILM.height - AI_SUBTITLE_BAR_H;
+  const label = placeSubtitle(bar, text);
+  const padX = 28;
+  const padY = 12;
+  bar.resize(Math.max(4, Math.ceil(label.width + padX * 2)), Math.max(4, Math.ceil(label.height + padY * 2)));
+  bar.cornerRadius = Math.round(bar.height / 2);
+  label.x = Math.round((bar.width - label.width) / 2);
+  label.y = Math.round((bar.height - label.height) / 2);
+  bar.x = Math.round((AI_FILM.width - bar.width) / 2);
+  const bandTop = AI_FILM.height - AI_SUBTITLE_BAR_H;
+  bar.y = Math.max(bandTop, Math.min(bandTop + Math.round((AI_SUBTITLE_BAR_H - bar.height) / 2), AI_FILM.height - bar.height - 16));
   if (role) bar.setPluginData("anim", role);
-  placeOneLine(bar, text);
   return bar;
 }
 
@@ -217,25 +226,48 @@ function placeText(
   return text;
 }
 
-function placeOneLine(bar: FrameNode, characters: string): TextNode {
+/** Две строки, если реплика длинная: плашка обнимает текст, как в референсах, и не растягивается на кадр. */
+function subtitleLines(characters: string): string {
+  const clean = characters.replace(/\s+/g, " ").trim();
+  const words = clean.split(" ");
+  if (clean.length <= 32 || words.length < 4) return clean;
+  let best = 1;
+  let bestDiff = Infinity;
+  for (let i = 1; i < words.length; i += 1) {
+    const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      best = i;
+    }
+  }
+  return `${words.slice(0, best).join(" ")}\n${words.slice(best).join(" ")}`;
+}
+
+function placeSubtitle(bar: FrameNode, characters: string): TextNode {
+  const lines = subtitleLines(characters).split("\n");
+  const maxWidth = AI_FILM.width - 80 - 56;
+  let size = 32;
+  const measure = (line: string, fontSize: number) => {
+    const probe = figma.createText();
+    probe.fontName = uiFont("Bold");
+    probe.fontSize = fontSize;
+    probe.characters = line || " ";
+    probe.textAutoResize = "WIDTH_AND_HEIGHT";
+    const width = probe.width;
+    probe.remove();
+    return width;
+  };
+  while (size > 20 && lines.some((line) => measure(line, size) > maxWidth)) size -= 1;
   const text = figma.createText();
   text.name = "subtitle";
   text.fontName = uiFont("Bold");
-  text.characters = characters;
-  text.fills = [{ type: "SOLID", color: WHITE }];
-  text.textAutoResize = "WIDTH_AND_HEIGHT";
-  text.textAlignHorizontal = "CENTER";
-  text.lineHeight = { unit: "PERCENT", value: 100 };
-  bar.appendChild(text);
-  const maxWidth = AI_FILM.width - 80;
-  let size = 32;
   text.fontSize = size;
-  while (size > 18 && text.width > maxWidth) {
-    size -= 1;
-    text.fontSize = size;
-  }
-  text.x = Math.round((bar.width - text.width) / 2);
-  text.y = Math.round((bar.height - text.height) / 2);
+  text.characters = lines.join("\n");
+  text.fills = [{ type: "SOLID", color: WHITE }];
+  text.textAlignHorizontal = "CENTER";
+  text.textAutoResize = "WIDTH_AND_HEIGHT";
+  text.lineHeight = { unit: "PERCENT", value: 110 };
+  bar.appendChild(text);
   return text;
 }
 

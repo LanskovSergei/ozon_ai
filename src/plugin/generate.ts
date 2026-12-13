@@ -1,6 +1,6 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch, type LayerFacts } from "../shared/adapt";
 import { AGE_MARK, BRAND_COLORS, disclaimerText, legalBoldRanges } from "../shared/brand";
-import { countedRemarks, isLimitationNotice, OVERLAP_SLOTS, settleBlocks, type LaidBlock } from "../shared/checks";
+import { ageBesideLegal, countedRemarks, isLimitationNotice, OVERLAP_SLOTS, settleBlocks, type LaidBlock } from "../shared/checks";
 import { ageFontFloor, compositionOf, extendToEdges, trimUnderText, DIGIT_HEIGHT_SHARE, disclaimerBarBox, legalFontFloor, legalTextHeight, X_HEIGHT_SHARE, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, visualZone, type LegalZone } from "../shared/layout";
 import { boxOf, collapseDoubleSpaces, isLogoMark, moveBoxTo, prepareCopy, visualSize } from "./frameTools";
 import type { GenerateRequest } from "../shared/messages";
@@ -8,7 +8,7 @@ import { NO_CONTRACTOR_MASTERS } from "../shared/masters";
 import { filesFor, layerNameFor } from "../shared/naming";
 import { isProtectedVisual, roleFromName, roleOf, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
-import { AI_FILM, AI_FILM_SECTION, AI_MOTION_FRAME, AI_PLAYBACK, AI_PLAY_GESTURE, AI_PROTOTYPE_GESTURE, AI_STILL_NEED_KEY } from "../shared/aiFilm";
+import { AI_FILM, AI_FILM_SECTION, AI_MOTION_FRAME, AI_PLAYBACK, AI_PLAY_GESTURE, AI_PROTOTYPE_GESTURE, AI_STILL_NEED_KEY, stillFailure } from "../shared/aiFilm";
 import { buildAiStoryboard } from "./aiStoryboard";
 import { loadFilmStills } from "./filmStills";
 import { applyFilmMotion, applyHoldTimeline, linkFilmPrototype, markFilmStart, placeClosingLogo, releaseFilmStage } from "./filmPlayback";
@@ -121,7 +121,9 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
   let notedKey = false;
   let notedAi = false;
   let notedFilmKey = false;
+  let filmMissingKey = false;
   let filmReady = false;
+  let filmFailure = "";
   let playback = "";
   let gesture = "";
   const filmRuns: Array<{ stage: FrameNode; shots: FrameNode[] }> = [];
@@ -141,13 +143,15 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
         }
       }
       const stillRun = await loadFilmStills(request.ai, postLog, () => cancelled);
+      if (stillRun.needKey) filmMissingKey = true;
+      if (!filmFailure && stillRun.failure) filmFailure = stillRun.failure;
       if (stillRun.needKey && !notedFilmKey) {
         notedFilmKey = true;
         postLog(AI_STILL_NEED_KEY);
         if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
       }
       if (stillRun.ready > 0) filmReady = true;
-      const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes);
+      const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes, stillRun.needKey, stillRun.failure);
       const stage = board.find((node) => node.getPluginData("pack") === "motion");
       const shots = (stage ? stage.children : board).filter(
         (node): node is FrameNode => node.type === "FRAME" && node.getPluginData("pack") === "frame",
@@ -264,12 +268,13 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       const startError = await markFilmStart(page, first);
       if (startError) warnings.push(`Стартовая точка Prototype не встала: ${startError}. ${AI_PROTOTYPE_GESTURE}`);
     }
+    const stillGap = filmMissingKey ? AI_STILL_NEED_KEY : stillFailure(filmFailure);
     if (motionOk) {
-      playback = filmReady ? AI_PLAYBACK : `${AI_STILL_NEED_KEY} ${AI_PLAY_GESTURE}`;
+      playback = filmReady ? AI_PLAYBACK : `${stillGap} ${AI_PLAY_GESTURE}`;
       gesture = AI_PLAY_GESTURE;
       playHead = filmRuns[0].stage;
     } else {
-      const head = filmReady ? "Кадры ролика — стиллы Nano Banana. " : `${AI_STILL_NEED_KEY} `;
+      const head = filmReady ? "Кадры ролика — стиллы Nano Banana. " : `${stillGap} `;
       playback = `${head}AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PROTOTYPE_GESTURE}`;
       gesture = AI_PROTOTYPE_GESTURE;
     }
@@ -515,9 +520,10 @@ interface Item {
 const TEXT_ROLES = ["headline", "subhead", "cta"] as const;
 
 /**
- * Кадр других пропорций собирается заново по сетке брендбука:
- * логотип слева с отступом в его высоту, под ним крупный заголовок, KV забирает всё оставшееся место
- * и вписывается в оставшееся место целиком. Дисклеймер — по нижнему краю (в полосе — колонкой) и не закрывает оффер.
+ * Кадр собирается по сетке брендбука, в том числе в тех же пропорциях, что мастер:
+ * логотип слева с отступом в его высоту, под ним крупный заголовок слева,
+ * KV заполняет свою ячейку (центр оффера в кадре, край срезает рамка).
+ * Дисклеймер — по нижнему краю (в полосе — колонкой) и не закрывает оффер.
  */
 function composeFrame(
   frame: FrameNode,
@@ -617,6 +623,10 @@ function composeFrame(
     age.x = beforeVisual + plan.gap * 0.6;
     age.y = plan.text.y;
     beforeVisual = age.x + age.width;
+  } else if (age && legal && marks.length === 0 && plan.composition !== "split") {
+    const spot = ageBesideLegal(age.width, age.height, legal.y, W);
+    age.x = spot.x;
+    age.y = spot.y;
   }
 
   const { zone } = visualZone(
@@ -821,7 +831,10 @@ function placeTexts(
   return { bottom, right, size: headlineSize };
 }
 
-/** Кадр тех же пропорций: живые слои уменьшаются одним коэффициентом в охранное поле над дисклеймером. */
+/**
+ * Кадр тех же пропорций держит композицию мастера: один коэффициент, без центровки.
+ * Дисклеймер ложится снизу. Если оффер заходит на плашку, слои сдвигаются вверх, не к центру.
+ */
 function adaptFrame(
   frame: FrameNode,
   format: FormatSpec,
@@ -839,15 +852,11 @@ function adaptFrame(
   const bar = format.disclaimer === "required"
     ? disclaimerBarBox(W, H, safe, Math.max(format.disclaimerMinPx ?? 0, legalNeed))
     : null;
-  const room = bar
-    ? { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, Math.min(safe.y + safe.h, bar.y) - safe.y) }
-    : safe;
   const cover = Math.min(W / Math.max(1, masterW), H / Math.max(1, masterH));
   const originX = (W - masterW * cover) / 2;
   const originY = (H - masterH * cover) / 2;
   const live = pending.filter((item) => !item.plate && item.role !== "bg");
   const plates = pending.filter((item) => item.plate || item.role === "bg");
-  const fitted = fitCluster(live.map((item) => item.box), room, "center");
   const place = (item: Item, placed: { k: number; x: number; y: number }) => {
     placeScaled(item, frame, placed);
     if (item.plate) item.node.setPluginData("plate", "1");
@@ -861,13 +870,27 @@ function adaptFrame(
       warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
     }
   }
-  live.forEach((item, index) => {
+  const placedLive: Item[] = [];
+  for (const item of live) {
     try {
-      place(item, fitted[index]);
+      place(item, { k: cover, x: originX + item.box.x * cover, y: originY + item.box.y * cover });
+      placedLive.push(item);
     } catch (error) {
       warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
     }
-  });
+  }
+  if (bar && placedLive.length > 0) {
+    const boxes = placedLive.map((item) => boxOf(item.node, frame));
+    const top = Math.min(...boxes.map((item) => item.y));
+    const lowest = Math.max(...boxes.map((item) => item.y + item.h));
+    const overlap = lowest - bar.y;
+    if (overlap > 1 && top > 0) {
+      const dy = Math.min(overlap, top);
+      placedLive.forEach((item, index) => {
+        moveBoxTo(item.node, frame, boxes[index].x, boxes[index].y - dy);
+      });
+    }
+  }
   if (bar) {
     const limits = typeLimits(W, H);
     const legal = createDisclaimer({
@@ -1022,6 +1045,22 @@ function polishFrame(frame: FrameNode, format: FormatSpec): void {
   syncSlotBounds(frame);
   addAdLabel(frame, format);
   keepBadgesClear(frame);
+  seatAgeOnLegal(frame);
+}
+
+/**
+ * Как в Master_KK-140day: 18+ справа над строкой дисклеймера.
+ * Плашку не сужаем: знак стоит выше текста, ширина остаётся той, в которую уже уложен кегль.
+ * Сужение справа растило высоту ради 5% площади и оставляло старый slotH — проверка писала «не помещается».
+ */
+function seatAgeOnLegal(frame: FrameNode): void {
+  const age = frame.children.find((child) => child.name === "age-mark");
+  const legal = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME") as FrameNode | undefined;
+  if (!age || !legal) return;
+  const composition = compositionOf(frame.width, frame.height);
+  if (composition === "row" || composition === "split") return;
+  const spot = ageBesideLegal(age.width, age.height, legal.y, frame.width);
+  moveBoxTo(age, frame, spot.x, spot.y);
 }
 
 function polishLegal(frame: FrameNode, format: FormatSpec): void {
@@ -1161,6 +1200,7 @@ function applySettle(frame: FrameNode, format: FormatSpec): void {
 }
 
 function applyBlock(frame: FrameNode, node: SceneNode, before: LaidBlock, after: LaidBlock): void {
+  if (node.name === "kv-crop" || node.name === "KV-crop") return;
   if (Math.abs(before.x - after.x) < 0.5 && Math.abs(before.y - after.y) < 0.5 && Math.abs(before.w - after.w) < 0.5 && Math.abs(before.h - after.h) < 0.5) return;
   const k = Math.min(after.w / Math.max(1, before.w), after.h / Math.max(1, before.h));
   if (k < 0.999) scaleLayer(node, Math.max(0.0001, k));

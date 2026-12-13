@@ -51,6 +51,13 @@
       baseUrl
     };
   }
+  function withSavedApiKey(current, saved) {
+    const live = current.apiKey.trim();
+    if (live) return __spreadProps(__spreadValues({}, current), { apiKey: live });
+    const stored = saved.apiKey.trim();
+    if (!stored) return __spreadProps(__spreadValues({}, current), { apiKey: "" });
+    return __spreadProps(__spreadValues({}, current), { apiKey: stored });
+  }
 
   // src/shared/brand.ts
   var DISCLAIMER_ENTITY = "\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB";
@@ -125,10 +132,8 @@
     if (ratio <= 0.85) return "portrait";
     return "square";
   }
-  var SAME_RATIO_GAP = 0.04;
   function needsReflow(masterW, masterH, targetW, targetH) {
-    if (masterW <= 0 || masterH <= 0 || targetW <= 0 || targetH <= 0) return false;
-    return Math.abs(Math.log(targetW / targetH / (masterW / masterH))) > SAME_RATIO_GAP;
+    return masterW > 0 && masterH > 0 && targetW > 0 && targetH > 0;
   }
   function fitCluster(items, zone, anchor) {
     if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
@@ -407,9 +412,12 @@
     if (plan.composition === "split") {
       const x = plan.text.x + plan.text.w + gap * 2;
       const y2 = topRightBottom + gap;
+      let bottom2 = height - marginBottom;
+      const legalW = legalRight != null && plan.legal ? legalRight - plan.legal.x : 0;
+      if (legalTop != null && legalW >= width * 0.55 && legalTop > y2 + 8) bottom2 = Math.min(bottom2, legalTop);
       return {
-        zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y2) },
-        open: { l: false, r: true, t: true, b: true }
+        zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, bottom2 - y2) },
+        open: { l: false, r: true, t: true, b: bottom2 >= height - marginBottom - 0.5 }
       };
     }
     const y = textBottom + gap;
@@ -434,6 +442,43 @@
     if (cut <= 0 || cut > visible.w * 0.4) return visible;
     return { x: visible.x + cut, y: visible.y, w: visible.w - cut, h: visible.h };
   }
+  var KV_CELL_COVER = 0.85;
+  function brandKvCell(width, height, blocks) {
+    const composition = compositionOf(width, height);
+    const logo = blocks.find((block) => block.slot === "logo");
+    const head = blocks.find((block) => block.slot === "headline");
+    const legal = blocks.find((block) => block.slot === "disclaimer");
+    const gap = 8;
+    if (composition === "row") {
+      const right = Math.max(
+        logo ? logo.x + logo.w : 0,
+        head ? head.x + head.w : 0,
+        legal ? legal.x + legal.w : 0
+      );
+      const x = right + gap;
+      return { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, height) };
+    }
+    if (composition === "split") {
+      const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
+      const x = column + gap;
+      const y2 = (logo ? logo.y + logo.h : 0) + gap;
+      let bottom2 = height;
+      if (legal && legal.w >= width * 0.55 && legal.y > y2 + 8) bottom2 = legal.y;
+      return { x, y: y2, w: Math.max(1, width - x), h: Math.max(1, bottom2 - y2) };
+    }
+    const inset = Math.max(gap, logo ? logo.x : gap);
+    const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
+    const bottom = legal && legal.y > y + 8 ? legal.y - gap : height - inset;
+    return { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
+  }
+  function kvFillsCell(visual, cell) {
+    if (cell.w < 8 || cell.h < 8) return true;
+    const overlapW = Math.min(visual.x + visual.w, cell.x + cell.w) - Math.max(visual.x, cell.x);
+    const overlapH = Math.min(visual.y + visual.h, cell.y + cell.h) - Math.max(visual.y, cell.y);
+    if (overlapW <= 0 || overlapH <= 0) return false;
+    const area = cell.w * cell.h;
+    return overlapW * overlapH / area >= KV_CELL_COVER && visual.w * visual.h / area >= KV_CELL_COVER;
+  }
   function typeLimits(width, height, composition = compositionOf(width, height)) {
     const short = Math.min(width, height);
     const clamp = (value, min) => Math.max(min, Math.round(value));
@@ -446,7 +491,7 @@
       };
     }
     return {
-      headline: { max: clamp(short * 0.11, 14), min: clamp(short * 0.045, 10) },
+      headline: { max: clamp(short * 0.16, 18), min: clamp(short * 0.07, 14) },
       subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
       cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
       disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
@@ -1343,6 +1388,7 @@
     /шрифта мастера нет/i,
     /ключ gemini не указан/i,
     /коммерческие кадры ролика нужны от gemini/i,
+    /ключ nano banana уже указан/i,
     /видеослой в файл не вставлен/i,
     /узкий формат/i,
     /оста[её]тся черновиком/i,
@@ -1485,19 +1531,37 @@
     }
     return moveA ? { a: pushed, b } : { a, b: pushed };
   }
+  function ageBesideLegal(ageW, ageH, legalY, frameW) {
+    const margin = Math.max(8, Math.round(frameW * 0.02));
+    return {
+      x: Math.max(0, frameW - margin - ageW),
+      y: Math.max(0, legalY - ageH - 4)
+    };
+  }
+  function legalRowSpot(block, legal, frameW) {
+    const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
+    return __spreadProps(__spreadValues({}, block), { x: spot.x, y: spot.y });
+  }
   function placeBadge(block, obstacles, frameW, frameH) {
     const fitted = fitInside(block, frameBox(frameW, frameH));
+    const legal = obstacles.find((item) => item.slot === "disclaimer");
+    const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
+    if (legal) {
+      const beside = legalRowSpot(fitted, legal, frameW);
+      const inside2 = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
+      if (inside2 && art.every((item) => !intersects(beside, item))) return beside;
+    }
     const spots = [
-      fitted,
       __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: 0 }),
-      __spreadProps(__spreadValues({}, fitted), { x: 0, y: 0 }),
       __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) }),
+      fitted,
+      __spreadProps(__spreadValues({}, fitted), { x: 0, y: 0 }),
       __spreadProps(__spreadValues({}, fitted), { x: 0, y: Math.max(0, frameH - fitted.h) })
     ];
     const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
     const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
     if (free) return free;
-    const offArt = inside.find((spot) => obstacles.filter((item) => item.slot === "visual").every((item) => !intersects(spot, item)));
+    const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
     return offArt != null ? offArt : fitted;
   }
   function settleBlocks(blocks, frameW, frameH, pad) {
@@ -1733,6 +1797,12 @@
   var PARALLAX_ALPHA = "Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern).";
   var PARALLAX_BATCH = 3;
   var AI_STILL_NEED_KEY = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini: \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 Nano Banana.";
+  var AI_STILL_FAILED = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u043E\u0442 Gemini \u043D\u0435 \u043F\u0440\u0438\u0448\u043B\u0438. \u041A\u043B\u044E\u0447 Nano Banana \u0443\u0436\u0435 \u0443\u043A\u0430\u0437\u0430\u043D.";
+  function stillFailure(reason) {
+    const clean = reason.replace(/\s+/g, " ").trim();
+    if (!clean) return AI_STILL_FAILED;
+    return `${AI_STILL_FAILED} ${clean}`.slice(0, 320);
+  }
   var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
   var AI_FILM_JSON = `
 {
@@ -1931,7 +2001,15 @@
         name: "\u043F\u043E\u043B\u0435",
         kind: "plate",
         z: PARALLAX.farZ,
-        prompt: "Clean end card, an almost empty #005AFF blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area. Fill the whole frame with that same blue."
+        prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue."
+      },
+      {
+        id: "L2",
+        name: "\u0443\u043B\u044B\u0431\u043A\u0430",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background."
       }
     ]
   };
@@ -2020,26 +2098,25 @@ ${prompt}`;
           var _a3, _b;
           return parallaxPose(layer.z, local, (_a3 = layer.bobY) != null ? _a3 : 0, (_b = layer.bobYFreq) != null ? _b : 2);
         };
-        clips.push({
-          role: stillRole(shot.index, layer.id),
-          tracks: [
-            ...scaleTracks(locals.map((local, step) => ({
-              t: roundSec(begin + local),
-              value: roundScale(pose(local).scale / PARALLAX.baseZoom),
-              ease: step === 0 ? "HOLD" : "LINEAR"
-            }))),
-            track("TRANSLATION_X", locals.map((local, step) => ({
-              t: roundSec(begin + local),
-              value: roundPx(pose(local).x),
-              ease: step === 0 ? "HOLD" : "LINEAR"
-            }))),
-            track("TRANSLATION_Y", locals.map((local, step) => ({
-              t: roundSec(begin + local),
-              value: roundPx(pose(local).y),
-              ease: step === 0 ? "HOLD" : "LINEAR"
-            })))
-          ]
-        });
+        const tracks = [
+          ...scaleTracks(locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundScale(pose(local).scale / PARALLAX.baseZoom),
+            ease: step === 0 ? "HOLD" : "LINEAR"
+          }))),
+          track("TRANSLATION_X", locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundPx(pose(local).x),
+            ease: step === 0 ? "HOLD" : "LINEAR"
+          }))),
+          track("TRANSLATION_Y", locals.map((local, step) => ({
+            t: roundSec(begin + local),
+            value: roundPx(pose(local).y),
+            ease: step === 0 ? "HOLD" : "LINEAR"
+          })))
+        ];
+        applyStoryMotion(tracks, shot.index, layer.id, begin, shot.durationSec);
+        clips.push({ role: stillRole(shot.index, layer.id), tracks });
       }
     });
     const card = (_a = t[Math.min(4, t.length - 1)]) != null ? _a : 0;
@@ -2140,6 +2217,45 @@ ${prompt}`;
       { property: "SCALE_Y", keys }
     ];
   }
+  function applyStoryMotion(tracks, shotIndex, layerId, begin, duration) {
+    const end = roundSec(begin + duration);
+    const at = (share) => roundSec(begin + Math.min(duration, Math.max(0, duration * share)));
+    if (shotIndex === 1 && layerId === "L2") {
+      const drop = tracks.find((item) => item.property === "TRANSLATION_Y");
+      if (drop) {
+        drop.keys = drop.keys.map((key, index, all) => {
+          const u = all.length <= 1 ? 1 : index / (all.length - 1);
+          const settle = -110 * (1 - Math.min(1, u / 0.5));
+          return __spreadProps(__spreadValues({}, key), { value: roundPx(key.value + settle) });
+        });
+      }
+    }
+    if (shotIndex === 2 && layerId === "L3") {
+      tracks.push(track("ROTATION", [
+        { t: begin, value: -40, ease: "HOLD" },
+        { t: at(0.12), value: -40, ease: "HOLD" },
+        { t: at(0.55), value: 25, ease: "EASE_IN_AND_OUT" },
+        { t: end, value: 18, ease: "EASE_IN_AND_OUT" }
+      ]));
+    }
+    if (shotIndex === 3 && layerId === "L3" || shotIndex === 5 && layerId === "L2") {
+      const growTo = shotIndex === 3 ? 1.32 : 1.12;
+      for (const item of tracks) {
+        if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
+        item.keys = item.keys.map((key, index, all) => {
+          const u = all.length <= 1 ? 1 : index / (all.length - 1);
+          return __spreadProps(__spreadValues({}, key), { value: roundScale(key.value * (1 + (growTo - 1) * u)) });
+        });
+      }
+    }
+    if (shotIndex === 4 && layerId === "L4") {
+      tracks.push(track("ROTATION", [
+        { t: begin, value: 28, ease: "HOLD" },
+        { t: at(0.45), value: -12, ease: "EASE_IN_AND_OUT" },
+        { t: end, value: 6, ease: "EASE_IN_AND_OUT" }
+      ]));
+    }
+  }
   function tidy(points, limit = 10) {
     const sorted = points.map((key) => __spreadProps(__spreadValues({}, key), { t: roundSec(Math.max(0, Math.min(limit, key.t))) })).sort((a, b) => a.t - b.t);
     const keys = [];
@@ -2194,7 +2310,7 @@ ${prompt}`;
     const tenth = Math.floor(total % 1e3 / 100);
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
   }
-  function shotListText(deliveryFile, film = AI_FILM) {
+  function shotListText(deliveryFile, film = AI_FILM, missingKey = false) {
     const lines = [
       `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
       `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.`,
@@ -2215,7 +2331,7 @@ ${prompt}`;
     lines.push("");
     lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE}`);
     lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
-    lines.push(AI_STILL_NEED_KEY);
+    if (missingKey) lines.push(AI_STILL_NEED_KEY);
     lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
     return lines.join("\n").trim();
   }
@@ -2486,15 +2602,15 @@ ${prompt}`;
   // src/plugin/aiStoryboard.ts
   var WHITE = { r: 1, g: 1, b: 1 };
   var ROOM = "#F6F1E8";
-  function buildAiStoryboard(format, campaign, contractor, stills = /* @__PURE__ */ new Map()) {
+  function buildAiStoryboard(format, campaign, contractor, stills = /* @__PURE__ */ new Map(), missingKey = false, failure = "") {
     const files = filesFor(format, campaign, contractor);
     const delivery = files[0];
     const stem = layerNameFor(files);
     const shots = AI_FILM.shots.map((shot) => {
       var _a;
-      return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : []);
+      return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : [], missingKey, failure);
     });
-    return [wrapMotionStage(shots), drawShotList(stem, delivery.filename)];
+    return [wrapMotionStage(shots), drawShotList(stem, delivery.filename, missingKey)];
   }
   function wrapMotionStage(shots) {
     var _a, _b, _c, _d;
@@ -2520,7 +2636,7 @@ ${prompt}`;
     });
     return stage;
   }
-  function drawShot(format, shot, stem, deliveryFile, layers) {
+  function drawShot(format, shot, stem, deliveryFile, layers, missingKey, failure) {
     const width = AI_FILM.width;
     const height = AI_FILM.height;
     const subtitle = shotSubtitle(shot);
@@ -2556,7 +2672,7 @@ ${prompt}`;
       ageMark: false
     }));
     if (hasStill) placeLayers(frame, layers, shot);
-    else paintNeedKey(frame);
+    else paintNeedKey(frame, missingKey, failure);
     return frame;
   }
   function paintShotSubtitle(frame) {
@@ -2581,11 +2697,11 @@ ${prompt}`;
       node.setPluginData("anim", stillRole(shot.index, layer.id));
     }
   }
-  function paintNeedKey(frame) {
+  function paintNeedKey(frame, missingKey, failure) {
     const text = figma.createText();
     text.name = "still-status";
     text.fontName = uiFont("Regular");
-    text.characters = AI_STILL_NEED_KEY;
+    text.characters = missingKey ? AI_STILL_NEED_KEY : stillFailure(failure);
     text.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueDark) }];
     text.textAutoResize = "WIDTH_AND_HEIGHT";
     text.textAlignHorizontal = "CENTER";
@@ -2600,7 +2716,7 @@ ${prompt}`;
     text.x = Math.round((frame.width - text.width) / 2);
     text.y = 720;
   }
-  function drawShotList(stem, deliveryFile) {
+  function drawShotList(stem, deliveryFile, missingKey) {
     const frame = figma.createFrame();
     figma.currentPage.appendChild(frame);
     frame.resize(960, 2680);
@@ -2609,7 +2725,7 @@ ${prompt}`;
     frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
     frame.setPluginData("pack", "shotlist");
     frame.setPluginData("deliveryFile", deliveryFile);
-    placeText(frame, "shot-list", shotListText(deliveryFile), {
+    placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey), {
       x: 48,
       y: 48,
       width: 864,
@@ -2623,14 +2739,20 @@ ${prompt}`;
   function makeSubtitleBar(parent, text, role) {
     const bar = figma.createFrame();
     bar.name = "subtitle-bar";
-    bar.resize(AI_FILM.width, AI_SUBTITLE_BAR_H);
     bar.clipsContent = true;
     bar.fills = [{ type: "SOLID", color: rgb(AI_SUBTITLE_BAR) }];
     parent.appendChild(bar);
-    bar.x = 0;
-    bar.y = AI_FILM.height - AI_SUBTITLE_BAR_H;
+    const label = placeSubtitle(bar, text);
+    const padX = 28;
+    const padY = 12;
+    bar.resize(Math.max(4, Math.ceil(label.width + padX * 2)), Math.max(4, Math.ceil(label.height + padY * 2)));
+    bar.cornerRadius = Math.round(bar.height / 2);
+    label.x = Math.round((bar.width - label.width) / 2);
+    label.y = Math.round((bar.height - label.height) / 2);
+    bar.x = Math.round((AI_FILM.width - bar.width) / 2);
+    const bandTop = AI_FILM.height - AI_SUBTITLE_BAR_H;
+    bar.y = Math.max(bandTop, Math.min(bandTop + Math.round((AI_SUBTITLE_BAR_H - bar.height) / 2), AI_FILM.height - bar.height - 16));
     if (role) bar.setPluginData("anim", role);
-    placeOneLine(bar, text);
     return bar;
   }
   function placeText(parent, name, characters, box) {
@@ -2649,25 +2771,47 @@ ${prompt}`;
     if (box.align) text.textAlignHorizontal = box.align;
     return text;
   }
-  function placeOneLine(bar, characters) {
+  function subtitleLines(characters) {
+    const clean = characters.replace(/\s+/g, " ").trim();
+    const words = clean.split(" ");
+    if (clean.length <= 32 || words.length < 4) return clean;
+    let best = 1;
+    let bestDiff = Infinity;
+    for (let i = 1; i < words.length; i += 1) {
+      const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = i;
+      }
+    }
+    return `${words.slice(0, best).join(" ")}
+${words.slice(best).join(" ")}`;
+  }
+  function placeSubtitle(bar, characters) {
+    const lines = subtitleLines(characters).split("\n");
+    const maxWidth = AI_FILM.width - 80 - 56;
+    let size = 32;
+    const measure = (line, fontSize) => {
+      const probe = figma.createText();
+      probe.fontName = uiFont("Bold");
+      probe.fontSize = fontSize;
+      probe.characters = line || " ";
+      probe.textAutoResize = "WIDTH_AND_HEIGHT";
+      const width = probe.width;
+      probe.remove();
+      return width;
+    };
+    while (size > 20 && lines.some((line) => measure(line, size) > maxWidth)) size -= 1;
     const text = figma.createText();
     text.name = "subtitle";
     text.fontName = uiFont("Bold");
-    text.characters = characters;
-    text.fills = [{ type: "SOLID", color: WHITE }];
-    text.textAutoResize = "WIDTH_AND_HEIGHT";
-    text.textAlignHorizontal = "CENTER";
-    text.lineHeight = { unit: "PERCENT", value: 100 };
-    bar.appendChild(text);
-    const maxWidth = AI_FILM.width - 80;
-    let size = 32;
     text.fontSize = size;
-    while (size > 18 && text.width > maxWidth) {
-      size -= 1;
-      text.fontSize = size;
-    }
-    text.x = Math.round((bar.width - text.width) / 2);
-    text.y = Math.round((bar.height - text.height) / 2);
+    text.characters = lines.join("\n");
+    text.fills = [{ type: "SOLID", color: WHITE }];
+    text.textAlignHorizontal = "CENTER";
+    text.textAutoResize = "WIDTH_AND_HEIGHT";
+    text.lineHeight = { unit: "PERCENT", value: 110 };
+    bar.appendChild(text);
     return text;
   }
   function background(index, hasStill) {
@@ -2689,16 +2833,19 @@ ${prompt}`;
     var _a, _b;
     const hashes = /* @__PURE__ */ new Map();
     const total = AI_FILM.shots.length;
-    if (!settings.apiKey.trim()) return { hashes, needKey: true, ready: 0, stopped: false };
+    if (!settings.apiKey.trim()) return { hashes, needKey: true, ready: 0, stopped: false, failure: "" };
     const jobs = AI_FILM.shots.reduce((sum, shot) => {
       const layers = depthLayers(shot);
       return sum + layers.length + (layers.some((layer) => layer.kind === "rgba") ? 1 : 0);
     }, 0);
     log(`AI-\u0440\u043E\u043B\u0438\u043A: Nano Banana \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 ${jobs} \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0439 9:16, \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${PARALLAX_BATCH} \u0437\u0430 \u0440\u0430\u0437. \u042D\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F.`);
-    let needKey = false;
     let quota = false;
+    let failure = "";
+    const noteFailure = (text) => {
+      if (!failure && text.trim()) failure = text.trim();
+    };
     for (const shot of AI_FILM.shots) {
-      if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
+      if (cancelled2()) return { hashes, needKey: false, ready: hashes.size, stopped: true, failure };
       const layers = depthLayers(shot);
       const split = layers.some((layer) => layer.kind === "rgba");
       let reference = null;
@@ -2706,37 +2853,29 @@ ${prompt}`;
         const got = await take(shot.index, "ref", fullPrompt(shot), null, settings, log, shot.index, total);
         if (got.quota) {
           quota = true;
-          needKey = true;
           log("\u041A\u0432\u043E\u0442\u0430 Gemini: \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0441\u043B\u043E\u0438 \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E. \u0427\u0442\u043E \u0443\u0436\u0435 \u0435\u0441\u0442\u044C \u2014 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0432 \u043A\u044D\u0448\u0435.");
           break;
         }
         reference = got.bytes;
-        if (!reference) {
-          needKey = true;
-          continue;
-        }
+        if (got.failure) noteFailure(got.failure);
+        if (!reference) continue;
       }
       const placed = [];
       const queue = [...layers];
       while (queue.length > 0 && !quota) {
-        if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
+        if (cancelled2()) return { hashes, needKey: false, ready: hashes.size, stopped: true, failure };
         const batch = queue.splice(0, PARALLAX_BATCH);
         const results = await Promise.all(batch.map(async (layer) => {
           const got = await take(shot.index, layer.id, layerPrompt(layer), reference, settings, log, shot.index, total);
+          if (got.failure) noteFailure(got.failure);
           return { layer, got };
         }));
         for (const { layer, got } of results) {
           if (got.quota) quota = true;
-          if (!got.bytes) {
-            needKey = true;
-            continue;
-          }
+          if (!got.bytes) continue;
           const hash = placeHash(got.bytes, log, shot.index, total, layer.id);
           if (hash) placed.push({ id: layer.id, hash });
-          else {
-            cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), settings.model, settings.size, settings.apiMode));
-            needKey = true;
-          }
+          else cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), settings.model, settings.size, settings.apiMode));
         }
       }
       if (placed.length === 0 && reference && !quota) {
@@ -2744,19 +2883,19 @@ ${prompt}`;
         if (hash) {
           placed.push({ id: (_b = (_a = layers[0]) == null ? void 0 : _a.id) != null ? _b : "L1", hash });
           log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043F\u043B\u0430\u043D\u044B \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0438\u0441\u044C, \u0432 \u043A\u0430\u0434\u0440\u0435 \u0446\u0435\u043B\u044B\u0439 \u0441\u0442\u0438\u043B\u043B \u043E\u0434\u043D\u0438\u043C \u0434\u0430\u043B\u044C\u043D\u0438\u043C \u0441\u043B\u043E\u0435\u043C.`);
-        } else needKey = true;
+        }
       }
       if (placed.length > 0) {
         hashes.set(shot.index, placed);
         log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u0433\u043E\u0442\u043E\u0432\u043E \u0441\u043B\u043E\u0451\u0432 ${placed.length}.`);
-      } else needKey = true;
+      }
       if (quota) {
         log("\u041A\u0432\u043E\u0442\u0430 Gemini: \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0441\u043B\u043E\u0438 \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E. \u0427\u0442\u043E \u0443\u0436\u0435 \u0435\u0441\u0442\u044C \u2014 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0432 \u043A\u044D\u0448\u0435.");
         break;
       }
-      if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
+      if (cancelled2()) return { hashes, needKey: false, ready: hashes.size, stopped: true, failure };
     }
-    return { hashes, needKey, ready: hashes.size, stopped: false };
+    return { hashes, needKey: false, ready: hashes.size, stopped: false, failure };
   }
   async function take(index, layerId, prompt, reference, settings, log, shotIndex, total) {
     const key = filmStillCacheKey(index, layerId, prompt, settings.model, settings.size, settings.apiMode);
@@ -2764,7 +2903,7 @@ ${prompt}`;
     const name = layerId === "ref" ? "\u043E\u0431\u0449\u0438\u0439 \u043A\u0430\u0434\u0440" : layerId;
     if (cached) {
       log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shotIndex} \u0438\u0437 ${total}, ${name}: \u0443\u0436\u0435 \u0435\u0441\u0442\u044C, \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E.`);
-      return { bytes: cached, quota: false };
+      return { bytes: cached, quota: false, failure: "" };
     }
     log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shotIndex} \u0438\u0437 ${total}, ${name}: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442\u2026`);
     try {
@@ -2775,11 +2914,11 @@ ${prompt}`;
         reference: reference != null ? reference : void 0
       }));
       cache.set(key, bytes);
-      return { bytes, quota: false };
+      return { bytes, quota: false, failure: "" };
     } catch (error) {
       const text = scrub(error instanceof Error ? error.message : String(error), settings.apiKey);
       log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shotIndex} \u0438\u0437 ${total}, ${layerId === "ref" ? "\u043E\u0431\u0449\u0438\u0439 \u043A\u0430\u0434\u0440" : layerId}: \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0441\u044F (${text}).`);
-      return { bytes: null, quota: /HTTP 429\b|HTTP 503\b|RESOURCE_EXHAUSTED/.test(text) };
+      return { bytes: null, quota: /HTTP 429\b|HTTP 503\b|RESOURCE_EXHAUSTED/.test(text), failure: text };
     }
   }
   function placeHash(bytes, log, index, total, layerId) {
@@ -3350,7 +3489,9 @@ ${prompt}`;
     let notedKey = false;
     let notedAi = false;
     let notedFilmKey = false;
+    let filmMissingKey = false;
     let filmReady = false;
+    let filmFailure = "";
     let playback = "";
     let gesture = "";
     const filmRuns = [];
@@ -3369,13 +3510,15 @@ ${prompt}`;
           }
         }
         const stillRun = await loadFilmStills(request.ai, postLog, () => cancelled);
+        if (stillRun.needKey) filmMissingKey = true;
+        if (!filmFailure && stillRun.failure) filmFailure = stillRun.failure;
         if (stillRun.needKey && !notedFilmKey) {
           notedFilmKey = true;
           postLog(AI_STILL_NEED_KEY);
           if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
         }
         if (stillRun.ready > 0) filmReady = true;
-        const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes);
+        const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes, stillRun.needKey, stillRun.failure);
         const stage = board.find((node) => node.getPluginData("pack") === "motion");
         const shots = (stage ? stage.children : board).filter(
           (node) => node.type === "FRAME" && node.getPluginData("pack") === "frame"
@@ -3484,12 +3627,13 @@ ${prompt}`;
         const startError = await markFilmStart(page, first);
         if (startError) warnings.push(`\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u0430\u044F \u0442\u043E\u0447\u043A\u0430 Prototype \u043D\u0435 \u0432\u0441\u0442\u0430\u043B\u0430: ${startError}. ${AI_PROTOTYPE_GESTURE}`);
       }
+      const stillGap = filmMissingKey ? AI_STILL_NEED_KEY : stillFailure(filmFailure);
       if (motionOk) {
-        playback = filmReady ? AI_PLAYBACK : `${AI_STILL_NEED_KEY} ${AI_PLAY_GESTURE}`;
+        playback = filmReady ? AI_PLAYBACK : `${stillGap} ${AI_PLAY_GESTURE}`;
         gesture = AI_PLAY_GESTURE;
         playHead = filmRuns[0].stage;
       } else {
-        const head = filmReady ? "\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. " : `${AI_STILL_NEED_KEY} `;
+        const head = filmReady ? "\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. " : `${stillGap} `;
         playback = `${head}AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PROTOTYPE_GESTURE}`;
         gesture = AI_PROTOTYPE_GESTURE;
       }
@@ -3780,6 +3924,10 @@ ${prompt}`;
       age.x = beforeVisual + plan.gap * 0.6;
       age.y = plan.text.y;
       beforeVisual = age.x + age.width;
+    } else if (age && legal && marks.length === 0 && plan.composition !== "split") {
+      const spot = ageBesideLegal(age.width, age.height, legal.y, W);
+      age.x = spot.x;
+      age.y = spot.y;
     }
     const { zone } = visualZone(
       plan,
@@ -3950,13 +4098,11 @@ ${prompt}`;
     const safe = safeBounds(W, H, (_a = customInsets(format)) != null ? _a : format.safePx);
     const legalNeed = legalTextHeight(disclaimerText(format.channel).length, legalFloorOf(format), safe.w);
     const bar = format.disclaimer === "required" ? disclaimerBarBox(W, H, safe, Math.max((_b = format.disclaimerMinPx) != null ? _b : 0, legalNeed)) : null;
-    const room = bar ? { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, Math.min(safe.y + safe.h, bar.y) - safe.y) } : safe;
     const cover = Math.min(W / Math.max(1, masterW), H / Math.max(1, masterH));
     const originX = (W - masterW * cover) / 2;
     const originY = (H - masterH * cover) / 2;
     const live = pending2.filter((item) => !item.plate && item.role !== "bg");
     const plates = pending2.filter((item) => item.plate || item.role === "bg");
-    const fitted = fitCluster(live.map((item) => item.box), room, "center");
     const place = (item, placed) => {
       var _a2;
       placeScaled(item, frame, placed);
@@ -3971,13 +4117,27 @@ ${prompt}`;
         warnings.push(`${format.title}: \u0441\u043B\u043E\u0439 \xAB${item.node.name}\xBB \u043D\u0435 \u0441\u0434\u0432\u0438\u043D\u0443\u043B\u0441\u044F (${error instanceof Error ? error.message : String(error)})`);
       }
     }
-    live.forEach((item, index) => {
+    const placedLive = [];
+    for (const item of live) {
       try {
-        place(item, fitted[index]);
+        place(item, { k: cover, x: originX + item.box.x * cover, y: originY + item.box.y * cover });
+        placedLive.push(item);
       } catch (error) {
         warnings.push(`${format.title}: \u0441\u043B\u043E\u0439 \xAB${item.node.name}\xBB \u043D\u0435 \u0441\u0434\u0432\u0438\u043D\u0443\u043B\u0441\u044F (${error instanceof Error ? error.message : String(error)})`);
       }
-    });
+    }
+    if (bar && placedLive.length > 0) {
+      const boxes = placedLive.map((item) => boxOf(item.node, frame));
+      const top = Math.min(...boxes.map((item) => item.y));
+      const lowest = Math.max(...boxes.map((item) => item.y + item.h));
+      const overlap = lowest - bar.y;
+      if (overlap > 1 && top > 0) {
+        const dy = Math.min(overlap, top);
+        placedLive.forEach((item, index) => {
+          moveBoxTo(item.node, frame, boxes[index].x, boxes[index].y - dy);
+        });
+      }
+    }
     if (bar) {
       const limits = typeLimits(W, H);
       const legal = createDisclaimer({
@@ -4116,6 +4276,16 @@ ${prompt}`;
     syncSlotBounds(frame);
     addAdLabel(frame, format);
     keepBadgesClear(frame);
+    seatAgeOnLegal(frame);
+  }
+  function seatAgeOnLegal(frame) {
+    const age = frame.children.find((child) => child.name === "age-mark");
+    const legal = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
+    if (!age || !legal) return;
+    const composition = compositionOf(frame.width, frame.height);
+    if (composition === "row" || composition === "split") return;
+    const spot = ageBesideLegal(age.width, age.height, legal.y, frame.width);
+    moveBoxTo(age, frame, spot.x, spot.y);
   }
   function polishLegal(frame, format) {
     if (format.disclaimer !== "required") return;
@@ -4242,6 +4412,7 @@ ${prompt}`;
     entries.forEach((entry, index) => applyBlock(frame, entry.node, entry.block, settled[index]));
   }
   function applyBlock(frame, node, before, after) {
+    if (node.name === "kv-crop" || node.name === "KV-crop") return;
     if (Math.abs(before.x - after.x) < 0.5 && Math.abs(before.y - after.y) < 0.5 && Math.abs(before.w - after.w) < 0.5 && Math.abs(before.h - after.h) < 0.5) return;
     const k = Math.min(after.w / Math.max(1, before.w), after.h / Math.max(1, before.h));
     if (k < 0.999) scaleLayer(node, Math.max(1e-4, k));
@@ -4443,7 +4614,7 @@ ${prompt}`;
     for (const guide of page.findAll((node) => node.name === "_safe")) guide.visible = visible;
   }
   function auditFrame(frame, spec) {
-    var _a, _b;
+    var _a, _b, _c;
     const issues = [];
     const fail = (text, node = frame) => issues.push(issue("error", spec, node, text));
     const warn = (text, node = frame) => issues.push(issue("warn", spec, node, text));
@@ -4489,8 +4660,14 @@ ${prompt}`;
         fail(`\u0421\u0442\u0440\u043E\u0447\u043D\u0430\u044F \u0431\u0443\u043A\u0432\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 ${Math.round(letter)} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${spec.legalLetterPx} px`, legalText);
       }
     }
+    const ageTextNode = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark");
+    const ageBadge = frame.children.find((child) => child.getPluginData("slot") === "age" || child.name === "age-mark");
+    const legalBar = (_c = childBySlot(frame, "disclaimer")) != null ? _c : legalNodes[0];
+    if (ageBadge && legalBar && compositionOf(frame.width, frame.height) !== "row" && ageBadge.y + ageBadge.height < legalBar.y - 8) {
+      fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430", ageBadge);
+    }
     if (spec.ageDigitPx) {
-      const ageText = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark");
+      const ageText = ageTextNode;
       const digit = ageText ? smallestGlyph(ageText, "18") : 0;
       if (ageText && digit > 0 && digit < spec.ageDigitPx - 0.5) {
         fail(`\u0426\u0438\u0444\u0440\u0430 18+ ${Math.round(digit)} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${spec.ageDigitPx} px`, ageText);
@@ -4508,6 +4685,29 @@ ${prompt}`;
     for (const message of readingOrderIssues(sizes)) warn(message);
     for (const message of overlaps(frame)) warn(message.text, message.node);
     const logo = childBySlot(frame, "logo");
+    if (logo && logo.x > Math.max(pad.left, 8) + logo.height * 1.5) {
+      fail("\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0435 \u0443 \u043B\u0435\u0432\u043E\u0433\u043E \u043A\u0440\u0430\u044F: \u0441\u0435\u0442\u043A\u0430 \u0431\u0440\u0435\u043D\u0434\u0431\u0443\u043A\u0430 \u0434\u0435\u0440\u0436\u0438\u0442 \u0435\u0433\u043E \u0441\u043B\u0435\u0432\u0430, \u043E\u0442\u0441\u0442\u0443\u043F \u0440\u0430\u0432\u0435\u043D \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430", logo);
+    }
+    const headline = childBySlot(frame, "headline");
+    if (headline && headline.x > frame.width * 0.45 && compositionOf(frame.width, frame.height) !== "row") {
+      fail("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u043D\u0435 \u0443 \u043B\u0435\u0432\u043E\u0433\u043E \u043A\u0440\u0430\u044F", headline);
+    }
+    if (frame.getPluginData("hasArt") === "1") {
+      const visual = childBySlot(frame, "visual");
+      if (visual) {
+        const blocks = frame.children.filter((child) => child !== visual && child.visible).map((child) => ({
+          slot: child.getPluginData("slot"),
+          x: child.x,
+          y: child.y,
+          w: child.width,
+          h: child.height
+        }));
+        const cell = brandKvCell(frame.width, frame.height, blocks);
+        if (!kvFillsCell({ x: visual.x, y: visual.y, w: visual.width, h: visual.height }, cell)) {
+          fail("\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043D\u0435 \u0437\u0430\u043F\u043E\u043B\u043D\u044F\u0435\u0442 \u0441\u0432\u043E\u044E \u044F\u0447\u0435\u0439\u043A\u0443 \u0441\u0435\u0442\u043A\u0438", visual);
+        }
+      }
+    }
     if (logo && distorted(logo)) warn("\u0424\u043E\u0440\u043C\u0430 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430 \u0438\u0441\u043A\u0430\u0436\u0435\u043D\u0430: \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043F\u043E \u043E\u0441\u044F\u043C \u0440\u0430\u0437\u043D\u044B\u0439", logo);
     if (logo && "effects" in logo && Array.isArray(logo.effects)) {
       const shadow = logo.effects.some((effect) => effect.visible !== false && effect.type === "DROP_SHADOW");
@@ -4722,8 +4922,10 @@ ${prompt}`;
         }
         running = true;
         try {
-          await figma.clientStorage.setAsync("ai-settings", message.ai);
-          const result = await generatePack(message);
+          const saved = readAiSettings(await figma.clientStorage.getAsync("ai-settings"));
+          const ai = withSavedApiKey(message.ai, saved);
+          await figma.clientStorage.setAsync("ai-settings", ai);
+          const result = await generatePack(__spreadProps(__spreadValues({}, message), { ai }));
           post({ type: "generated", count: result.count, warnings: result.warnings, notes: result.notes, painted: result.painted, source: result.source, playback: result.playback });
           const qa = await auditPack();
           post({ type: "qa", issues: qa.issues, frames: qa.frames });

@@ -32,6 +32,16 @@
     apiMode: "interactions",
     baseUrl: "https://generativelanguage.googleapis.com"
   };
+  function formatApiError(status2, body) {
+    let detail = body.replace(/\s+/g, " ").trim();
+    try {
+      const parsed = JSON.parse(body);
+      const message = parsed.error && typeof parsed.error.message === "string" ? parsed.error.message.trim() : "";
+      if (message) detail = message.replace(/\s+/g, " ");
+    } catch (e) {
+    }
+    return `HTTP ${status2}: ${detail}`.slice(0, 240);
+  }
 
   // src/shared/brand.ts
   var OFFER_TITLE = "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430 \u0441 \u043B\u044C\u0433\u043E\u0442\u043D\u044B\u043C \u043F\u0435\u0440\u0438\u043E\u0434\u043E\u043C";
@@ -957,7 +967,7 @@
         continue;
       }
       const text = await response.text();
-      if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
+      if (!response.ok) throw new Error(formatApiError(response.status, text));
       let parsed;
       try {
         parsed = JSON.parse(text);
@@ -1041,6 +1051,9 @@ ${disclaimerText("digital")}
       if (!applyingAi) send({ type: "save-ai", ai: readAi() });
     });
   }
+  aiKey.addEventListener("input", () => {
+    if (!applyingAi) send({ type: "save-ai", ai: readAi() });
+  });
   must("template").addEventListener("click", () => send({ type: "template" }));
   must("copy").addEventListener("click", copyManifest);
   must("apply-formats").addEventListener("click", applyCustom);
@@ -1056,7 +1069,7 @@ ${disclaimerText("digital")}
     const message = event.data.pluginMessage;
     if (!message) return;
     if (message.type === "init") {
-      if (message.ai) applyAi(message.ai);
+      if (message.ai) applyAi(keepTypedKey(message.ai));
       formats = ((_a = message.formats) != null ? _a : STARTER_FORMATS).map((format) => __spreadValues({}, format));
       selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
       overrides = {};
@@ -1387,6 +1400,11 @@ ${disclaimerText("digital")}
       apiMode,
       baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl
     };
+  }
+  function keepTypedKey(ai) {
+    const typed = aiKey.value.trim();
+    if (ai.apiKey.trim() || !typed) return ai;
+    return __spreadProps(__spreadValues({}, ai), { apiKey: typed });
   }
   function applyAi(ai) {
     applyingAi = true;

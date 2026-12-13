@@ -1,4 +1,4 @@
-import { readAiSettings } from "./shared/ai";
+import { readAiSettings, withSavedApiKey } from "./shared/ai";
 import { parseFormats } from "./shared/formats";
 import { chooseContractorMasters, contractorMasterKind, isLayoutDiagram, masterPageNote } from "./shared/masters";
 import type { MasterInfo, PluginToUi, UiToPlugin } from "./shared/messages";
@@ -48,8 +48,10 @@ async function handle(message: UiToPlugin): Promise<void> {
       }
       running = true;
       try {
-        await figma.clientStorage.setAsync("ai-settings", message.ai);
-        const result = await generatePack(message);
+        const saved = readAiSettings(await figma.clientStorage.getAsync("ai-settings"));
+        const ai = withSavedApiKey(message.ai, saved);
+        await figma.clientStorage.setAsync("ai-settings", ai);
+        const result = await generatePack({ ...message, ai });
         post({ type: "generated", count: result.count, warnings: result.warnings, notes: result.notes, painted: result.painted, source: result.source, playback: result.playback });
         const qa = await auditPack();
         post({ type: "qa", issues: qa.issues, frames: qa.frames });

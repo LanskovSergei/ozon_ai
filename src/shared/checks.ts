@@ -78,6 +78,7 @@ const LIMITATION_NOTICE = [
   /шрифта мастера нет/i,
   /ключ gemini не указан/i,
   /коммерческие кадры ролика нужны от gemini/i,
+  /ключ nano banana уже указан/i,
   /видеослой в файл не вставлен/i,
   /узкий формат/i,
   /оста[её]тся черновиком/i,
@@ -268,19 +269,43 @@ function separatePair(
   return moveA ? { a: pushed, b } : { a, b: pushed };
 }
 
+/**
+ * «18+» справа на строке дисклеймера, как в Master_KK-140day.
+ * Нижний край знака на 4 px выше плашки: строки не пересекаются, и знак не уезжает в верхний левый угол.
+ */
+export function ageBesideLegal(ageW: number, ageH: number, legalY: number, frameW: number): { x: number; y: number } {
+  const margin = Math.max(8, Math.round(frameW * 0.02));
+  return {
+    x: Math.max(0, frameW - margin - ageW),
+    y: Math.max(0, legalY - ageH - 4),
+  };
+}
+
+function legalRowSpot(block: LaidBlock, legal: LaidBlock, frameW: number): LaidBlock {
+  const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
+  return { ...block, x: spot.x, y: spot.y };
+}
+
 function placeBadge(block: LaidBlock, obstacles: readonly LaidBlock[], frameW: number, frameH: number): LaidBlock {
   const fitted = fitInside(block, frameBox(frameW, frameH));
+  const legal = obstacles.find((item) => item.slot === "disclaimer");
+  const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
+  if (legal) {
+    const beside = legalRowSpot(fitted, legal, frameW);
+    const inside = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
+    if (inside && art.every((item) => !intersects(beside, item))) return beside;
+  }
   const spots = [
-    fitted,
     { ...fitted, x: Math.max(0, frameW - fitted.w), y: 0 },
-    { ...fitted, x: 0, y: 0 },
     { ...fitted, x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) },
+    fitted,
+    { ...fitted, x: 0, y: 0 },
     { ...fitted, x: 0, y: Math.max(0, frameH - fitted.h) },
   ];
   const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
   const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
   if (free) return free;
-  const offArt = inside.find((spot) => obstacles.filter((item) => item.slot === "visual").every((item) => !intersects(spot, item)));
+  const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
   return offArt ?? fitted;
 }
 

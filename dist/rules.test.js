@@ -249,6 +249,7 @@ var LIMITATION_NOTICE = [
   /шрифта мастера нет/i,
   /ключ gemini не указан/i,
   /коммерческие кадры ролика нужны от gemini/i,
+  /ключ nano banana уже указан/i,
   /видеослой в файл не вставлен/i,
   /узкий формат/i,
   /оста[её]тся черновиком/i,
@@ -402,19 +403,37 @@ function separatePair(a, b, frameW, frameH, pad) {
   }
   return moveA ? { a: pushed, b } : { a, b: pushed };
 }
+function ageBesideLegal(ageW, ageH, legalY, frameW) {
+  const margin = Math.max(8, Math.round(frameW * 0.02));
+  return {
+    x: Math.max(0, frameW - margin - ageW),
+    y: Math.max(0, legalY - ageH - 4)
+  };
+}
+function legalRowSpot(block, legal, frameW) {
+  const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
+  return { ...block, x: spot.x, y: spot.y };
+}
 function placeBadge(block, obstacles, frameW, frameH) {
   const fitted = fitInside(block, frameBox(frameW, frameH));
+  const legal = obstacles.find((item) => item.slot === "disclaimer");
+  const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
+  if (legal) {
+    const beside = legalRowSpot(fitted, legal, frameW);
+    const inside2 = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
+    if (inside2 && art.every((item) => !intersects(beside, item))) return beside;
+  }
   const spots = [
-    fitted,
     { ...fitted, x: Math.max(0, frameW - fitted.w), y: 0 },
-    { ...fitted, x: 0, y: 0 },
     { ...fitted, x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) },
+    fitted,
+    { ...fitted, x: 0, y: 0 },
     { ...fitted, x: 0, y: Math.max(0, frameH - fitted.h) }
   ];
   const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
   const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
   if (free) return free;
-  const offArt = inside.find((spot) => obstacles.filter((item) => item.slot === "visual").every((item) => !intersects(spot, item)));
+  const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
   return offArt ?? fitted;
 }
 function settleBlocks(blocks, frameW, frameH, pad) {
@@ -477,10 +496,8 @@ function aspectOf(width, height) {
   if (ratio <= 0.85) return "portrait";
   return "square";
 }
-var SAME_RATIO_GAP = 0.04;
 function needsReflow(masterW, masterH, targetW, targetH) {
-  if (masterW <= 0 || masterH <= 0 || targetW <= 0 || targetH <= 0) return false;
-  return Math.abs(Math.log(targetW / targetH / (masterW / masterH))) > SAME_RATIO_GAP;
+  return masterW > 0 && masterH > 0 && targetW > 0 && targetH > 0;
 }
 function fitCluster(items, zone, anchor) {
   if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
@@ -498,6 +515,27 @@ function fitCluster(items, zone, anchor) {
   const usedH = blockH * k;
   const originX = anchor === "center" ? zone.x + (zone.w - usedW) / 2 : zone.x;
   const originY = anchor === "center" ? zone.y + (zone.h - usedH) / 2 : zone.y;
+  return items.map((item) => ({
+    k,
+    x: originX + (item.x - minX) * k,
+    y: originY + (item.y - minY) * k
+  }));
+}
+function fillCluster(items, zone) {
+  if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
+    return items.map((item) => ({ k: 1, x: item.x, y: item.y }));
+  }
+  const minX = Math.min(...items.map((item) => item.x));
+  const minY = Math.min(...items.map((item) => item.y));
+  const maxX = Math.max(...items.map((item) => item.x + item.w));
+  const maxY = Math.max(...items.map((item) => item.y + item.h));
+  const blockW = Math.max(1, maxX - minX);
+  const blockH = Math.max(1, maxY - minY);
+  const k = Math.max(zone.w / blockW, zone.h / blockH);
+  const usedW = blockW * k;
+  const usedH = blockH * k;
+  const originX = zone.x + (zone.w - usedW) / 2;
+  const originY = zone.y + (zone.h - usedH) / 2;
   return items.map((item) => ({
     k,
     x: originX + (item.x - minX) * k,
@@ -773,9 +811,12 @@ function visualZone(plan, width, height, textBottom, textRight, legalTop, legalR
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
     const y2 = topRightBottom + gap;
+    let bottom2 = height - marginBottom;
+    const legalW = legalRight != null && plan.legal ? legalRight - plan.legal.x : 0;
+    if (legalTop != null && legalW >= width * 0.55 && legalTop > y2 + 8) bottom2 = Math.min(bottom2, legalTop);
     return {
-      zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y2) },
-      open: { l: false, r: true, t: true, b: true }
+      zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, bottom2 - y2) },
+      open: { l: false, r: true, t: true, b: bottom2 >= height - marginBottom - 0.5 }
     };
   }
   const y = textBottom + gap;
@@ -808,6 +849,43 @@ function placeVisual(visible, bleed, zone, open, frameW, frameH) {
   const y = along(top, zh, h, eff.t, eff.b);
   return { k, x, y, clip: { x, y, w, h } };
 }
+var KV_CELL_COVER = 0.85;
+function brandKvCell(width, height, blocks) {
+  const composition = compositionOf(width, height);
+  const logo = blocks.find((block) => block.slot === "logo");
+  const head = blocks.find((block) => block.slot === "headline");
+  const legal = blocks.find((block) => block.slot === "disclaimer");
+  const gap = 8;
+  if (composition === "row") {
+    const right = Math.max(
+      logo ? logo.x + logo.w : 0,
+      head ? head.x + head.w : 0,
+      legal ? legal.x + legal.w : 0
+    );
+    const x = right + gap;
+    return { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, height) };
+  }
+  if (composition === "split") {
+    const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
+    const x = column + gap;
+    const y2 = (logo ? logo.y + logo.h : 0) + gap;
+    let bottom2 = height;
+    if (legal && legal.w >= width * 0.55 && legal.y > y2 + 8) bottom2 = legal.y;
+    return { x, y: y2, w: Math.max(1, width - x), h: Math.max(1, bottom2 - y2) };
+  }
+  const inset = Math.max(gap, logo ? logo.x : gap);
+  const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
+  const bottom = legal && legal.y > y + 8 ? legal.y - gap : height - inset;
+  return { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
+}
+function kvFillsCell(visual, cell) {
+  if (cell.w < 8 || cell.h < 8) return true;
+  const overlapW = Math.min(visual.x + visual.w, cell.x + cell.w) - Math.max(visual.x, cell.x);
+  const overlapH = Math.min(visual.y + visual.h, cell.y + cell.h) - Math.max(visual.y, cell.y);
+  if (overlapW <= 0 || overlapH <= 0) return false;
+  const area = cell.w * cell.h;
+  return overlapW * overlapH / area >= KV_CELL_COVER && visual.w * visual.h / area >= KV_CELL_COVER;
+}
 function typeLimits(width, height, composition = compositionOf(width, height)) {
   const short = Math.min(width, height);
   const clamp = (value, min) => Math.max(min, Math.round(value));
@@ -820,7 +898,7 @@ function typeLimits(width, height, composition = compositionOf(width, height)) {
     };
   }
   return {
-    headline: { max: clamp(short * 0.11, 14), min: clamp(short * 0.045, 10) },
+    headline: { max: clamp(short * 0.16, 18), min: clamp(short * 0.07, 14) },
     subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
     cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
     disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
@@ -1471,6 +1549,12 @@ var PARALLAX_LOCK = "Preserve the exact original framing, perspective, lighting,
 var PARALLAX_ALPHA = "Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern).";
 var PARALLAX_BATCH = 3;
 var AI_STILL_NEED_KEY = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini: \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 Nano Banana.";
+var AI_STILL_FAILED = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u043E\u0442 Gemini \u043D\u0435 \u043F\u0440\u0438\u0448\u043B\u0438. \u041A\u043B\u044E\u0447 Nano Banana \u0443\u0436\u0435 \u0443\u043A\u0430\u0437\u0430\u043D.";
+function stillFailure(reason) {
+  const clean = reason.replace(/\s+/g, " ").trim();
+  if (!clean) return AI_STILL_FAILED;
+  return `${AI_STILL_FAILED} ${clean}`.slice(0, 320);
+}
 var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
 var AI_FILM_JSON = `
 {
@@ -1668,7 +1752,15 @@ var DEPTH = {
       name: "\u043F\u043E\u043B\u0435",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Clean end card, an almost empty #005AFF blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area. Fill the whole frame with that same blue."
+      prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue."
+    },
+    {
+      id: "L2",
+      name: "\u0443\u043B\u044B\u0431\u043A\u0430",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background."
     }
   ]
 };
@@ -1750,26 +1842,25 @@ function filmAnimClips(film = AI_FILM) {
     for (const layer of depthLayers(shot)) {
       const locals = sampleLocals(shot.durationSec);
       const pose = (local) => parallaxPose(layer.z, local, layer.bobY ?? 0, layer.bobYFreq ?? 2);
-      clips.push({
-        role: stillRole(shot.index, layer.id),
-        tracks: [
-          ...scaleTracks(locals.map((local, step) => ({
-            t: roundSec(begin + local),
-            value: roundScale(pose(local).scale / PARALLAX.baseZoom),
-            ease: step === 0 ? "HOLD" : "LINEAR"
-          }))),
-          track("TRANSLATION_X", locals.map((local, step) => ({
-            t: roundSec(begin + local),
-            value: roundPx(pose(local).x),
-            ease: step === 0 ? "HOLD" : "LINEAR"
-          }))),
-          track("TRANSLATION_Y", locals.map((local, step) => ({
-            t: roundSec(begin + local),
-            value: roundPx(pose(local).y),
-            ease: step === 0 ? "HOLD" : "LINEAR"
-          })))
-        ]
-      });
+      const tracks = [
+        ...scaleTracks(locals.map((local, step) => ({
+          t: roundSec(begin + local),
+          value: roundScale(pose(local).scale / PARALLAX.baseZoom),
+          ease: step === 0 ? "HOLD" : "LINEAR"
+        }))),
+        track("TRANSLATION_X", locals.map((local, step) => ({
+          t: roundSec(begin + local),
+          value: roundPx(pose(local).x),
+          ease: step === 0 ? "HOLD" : "LINEAR"
+        }))),
+        track("TRANSLATION_Y", locals.map((local, step) => ({
+          t: roundSec(begin + local),
+          value: roundPx(pose(local).y),
+          ease: step === 0 ? "HOLD" : "LINEAR"
+        })))
+      ];
+      applyStoryMotion(tracks, shot.index, layer.id, begin, shot.durationSec);
+      clips.push({ role: stillRole(shot.index, layer.id), tracks });
     }
   });
   const card = t[Math.min(4, t.length - 1)] ?? 0;
@@ -1870,6 +1961,45 @@ function scaleTracks(points) {
     { property: "SCALE_Y", keys }
   ];
 }
+function applyStoryMotion(tracks, shotIndex, layerId, begin, duration) {
+  const end = roundSec(begin + duration);
+  const at = (share) => roundSec(begin + Math.min(duration, Math.max(0, duration * share)));
+  if (shotIndex === 1 && layerId === "L2") {
+    const drop = tracks.find((item) => item.property === "TRANSLATION_Y");
+    if (drop) {
+      drop.keys = drop.keys.map((key, index, all) => {
+        const u = all.length <= 1 ? 1 : index / (all.length - 1);
+        const settle = -110 * (1 - Math.min(1, u / 0.5));
+        return { ...key, value: roundPx(key.value + settle) };
+      });
+    }
+  }
+  if (shotIndex === 2 && layerId === "L3") {
+    tracks.push(track("ROTATION", [
+      { t: begin, value: -40, ease: "HOLD" },
+      { t: at(0.12), value: -40, ease: "HOLD" },
+      { t: at(0.55), value: 25, ease: "EASE_IN_AND_OUT" },
+      { t: end, value: 18, ease: "EASE_IN_AND_OUT" }
+    ]));
+  }
+  if (shotIndex === 3 && layerId === "L3" || shotIndex === 5 && layerId === "L2") {
+    const growTo = shotIndex === 3 ? 1.32 : 1.12;
+    for (const item of tracks) {
+      if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
+      item.keys = item.keys.map((key, index, all) => {
+        const u = all.length <= 1 ? 1 : index / (all.length - 1);
+        return { ...key, value: roundScale(key.value * (1 + (growTo - 1) * u)) };
+      });
+    }
+  }
+  if (shotIndex === 4 && layerId === "L4") {
+    tracks.push(track("ROTATION", [
+      { t: begin, value: 28, ease: "HOLD" },
+      { t: at(0.45), value: -12, ease: "EASE_IN_AND_OUT" },
+      { t: end, value: 6, ease: "EASE_IN_AND_OUT" }
+    ]));
+  }
+}
 function tidy(points, limit = 10) {
   const sorted = points.map((key) => ({ ...key, t: roundSec(Math.max(0, Math.min(limit, key.t))) })).sort((a, b) => a.t - b.t);
   const keys = [];
@@ -1940,6 +2070,68 @@ ${cue.text.trim()}
 `);
   return `${blocks.join("\n")}
 `;
+}
+function clock(sec) {
+  const total = Math.max(0, Math.round(sec * 1e3));
+  const minutes = Math.floor(total / 6e4);
+  const seconds = Math.floor(total % 6e4 / 1e3);
+  const tenth = Math.floor(total % 1e3 / 100);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
+}
+function shotListText(deliveryFile, film = AI_FILM, missingKey = false) {
+  const lines = [
+    `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
+    `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.`,
+    "",
+    "\u0428\u041E\u0422\u042B"
+  ];
+  for (const shot of film.shots) {
+    const start = shotStartSec(shot, film.shots);
+    lines.push(`${String(shot.index).padStart(2, "0")} \xB7 ${clock(start)}\u2013${clock(start + shot.durationSec)} \xB7 ${shot.angle}`);
+    lines.push(shot.action);
+    lines.push(shot.prompt);
+    lines.push("");
+  }
+  lines.push("\u0413\u041E\u041B\u041E\u0421 \u0417\u0410 \u041A\u0410\u0414\u0420\u041E\u041C (\u0441\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439 \u0442\u0435\u043C\u043F, \u0431\u0435\u0437 \u0443\u0441\u043A\u043E\u0440\u0435\u043D\u0438\u044F)");
+  for (const cue of film.cues) lines.push(`${clock(cue.startSec)}\u2013${clock(cue.endSec)} ${cue.text}`);
+  lines.push("");
+  lines.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441 ${film.logoFromSec} \u0441: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0437\u043D\u0430\u043A\u0430 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430, \u0441\u043B\u0435\u0432\u0430 \u0441\u043D\u0438\u0437\u0443. \u0415\u0441\u043B\u0438 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430. \u041D\u0430 \u0441\u0438\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \u0431\u0435\u043B\u043E\u0435, \u043D\u0430 \u0442\u0451\u043F\u043B\u043E\u043C \u2014 \u0441\u0438\u043D\u0435\u0435.`);
+  lines.push("");
+  lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE}`);
+  lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+  if (missingKey) lines.push(AI_STILL_NEED_KEY);
+  lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
+  return lines.join("\n").trim();
+}
+
+// src/shared/ai.ts
+var DEFAULT_AI = {
+  enabled: true,
+  apiKey: "",
+  model: "gemini-nano-banana-2.1",
+  size: "2K",
+  anchor: "center",
+  keep: true,
+  extra: "",
+  apiMode: "interactions",
+  baseUrl: "https://generativelanguage.googleapis.com"
+};
+function formatApiError(status, body) {
+  let detail = body.replace(/\s+/g, " ").trim();
+  try {
+    const parsed = JSON.parse(body);
+    const message = parsed.error && typeof parsed.error.message === "string" ? parsed.error.message.trim() : "";
+    if (message) detail = message.replace(/\s+/g, " ");
+  } catch {
+  }
+  return `HTTP ${status}: ${detail}`.slice(0, 240);
+}
+function withSavedApiKey(current, saved) {
+  const live = current.apiKey.trim();
+  if (live) return { ...current, apiKey: live };
+  const stored = saved.apiKey.trim();
+  if (!stored) return { ...current, apiKey: "" };
+  return { ...current, apiKey: stored };
 }
 
 // src/shared/naming.ts
@@ -2388,12 +2580,18 @@ test("empty canvas searches the file and a blank file does not invent masters", 
   if (DOCUMENT_MASTER_SOURCE.includes("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435")) throw new Error(DOCUMENT_MASTER_SOURCE);
   if (SELECT_MASTERS_COPY.includes("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435")) throw new Error(SELECT_MASTERS_COPY);
 });
-test("same aspect keeps the master, other aspects use the grid", () => {
-  if (needsReflow(1920, 1080, 1280, 720)) throw new Error("16:9 stays on KV_Trail");
-  if (needsReflow(1080, 1920, 2160, 3840)) throw new Error("9:16 stays on KV_Trail1");
+test("every resize including 16:9 is rebuilt on the brand grid", () => {
+  if (!needsReflow(1920, 1080, 1280, 720)) throw new Error("16:9 must not copy the loose master");
+  if (!needsReflow(1080, 1920, 2160, 3840)) throw new Error("9:16 must not copy the loose master");
   if (!needsReflow(1920, 1080, 1440, 720)) throw new Error("2:1 is rebuilt, not stretched");
   if (!needsReflow(1080, 1920, 3402, 4989)) throw new Error("citylight is rebuilt from KV_Trail1");
   if (!needsReflow(1920, 1080, 728, 90)) throw new Error("strip follows the layout diagram");
+  if (needsReflow(0, 1080, 1280, 720)) throw new Error("empty master");
+  const filled = fillCluster([{ x: 0, y: 0, w: 400, h: 800 }], { x: 10, y: 20, w: 500, h: 400 });
+  if (filled[0].k < 500 / 400 - 1e-9) throw new Error(`visual did not cover the cell ${filled[0].k}`);
+  const coverW = 400 * filled[0].k;
+  const coverH = 800 * filled[0].k;
+  if (coverW < 500 - 0.1 || coverH < 400 - 0.1) throw new Error("cell stays empty");
   const zone = { x: 100, y: 40, w: 200, h: 200 };
   const fitted = fitCluster([{ x: 0, y: 0, w: 800, h: 400 }], zone, "center");
   if (Math.abs(fitted[0].k - 0.25) > 1e-9) throw new Error(String(fitted[0].k));
@@ -2547,7 +2745,7 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   for (const shot of AI_FILM.shots) {
     const layers = depthLayers(shot);
     if (shot.index === 5) {
-      if (layers.length !== 1 || layers[0].kind !== "plate") throw new Error("end card was split");
+      if (layers.length !== 2 || layers[0].kind !== "plate" || !layers[1].hero) throw new Error("end card lost the smile");
     } else if (layers.length < 3 || layers.length > 6) {
       throw new Error(`shot ${shot.index} has ${layers.length} layers`);
     }
@@ -2578,7 +2776,10 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   for (const name of needed) {
     if (!props.has(name)) throw new Error(`no ${name}`);
   }
-  if (props.has("ROTATION")) throw new Error("parallax stand-in does not spin the layer");
+  const wand = byRole.get("still-2-L3")?.tracks.find((item) => item.property === "ROTATION");
+  if (!wand || Math.abs(wand.keys[wand.keys.length - 1].value - wand.keys[0].value) < 20) throw new Error("wand does not swing");
+  const dome = byRole.get("still-3-L3")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!dome || !(dome.keys[dome.keys.length - 1].value > dome.keys[0].value + 0.15)) throw new Error("dome does not grow");
   const eases = clips.flatMap((clip) => clip.tracks.flatMap((item) => item.keys.map((key) => key.ease)));
   if (!eases.includes("LINEAR")) throw new Error("camera samples are not linear");
   if (eases.some((ease) => ease !== "HOLD" && ease !== "LINEAR" && ease !== "EASE_IN_AND_OUT")) throw new Error(`unexpected ease`);
@@ -2727,12 +2928,13 @@ test("limitations stay out of the remark list", () => {
   const font = "VK 1:1: \u0448\u0440\u0438\u0444\u0442\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435\u0442 \u0432 \u044D\u0442\u043E\u0439 Figma, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u043D\u0430\u0431\u0440\u0430\u043D Inter. \u0423\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0435 GT Eesti Pro Display \u0438 \u0441\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u043D\u043E\u0432\u043E.";
   const gemini = "\u041A\u043B\u044E\u0447 Gemini \u043D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D \u2014 \u0434\u0430\u043B\u0451\u043A\u0438\u0435 \u043F\u0440\u043E\u043F\u043E\u0440\u0446\u0438\u0438 \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u0431\u0435\u0437 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0438 \u0444\u043E\u043D\u0430.";
   const stills = AI_STILL_NEED_KEY;
+  const stillsFailed = AI_STILL_FAILED;
   const video = "\u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D: \u043F\u043B\u0430\u0433\u0438\u043D \u043C\u043E\u0436\u0435\u0442 \u043F\u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0442\u043E\u043B\u044C\u043A\u043E \u0443\u0436\u0435 \u0433\u043E\u0442\u043E\u0432\u044B\u0439 MP4 \u0438\u043B\u0438 WebM, \u0430 \u0437\u0430\u043A\u043E\u0434\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0435\u0433\u043E \u0437\u0434\u0435\u0441\u044C \u043D\u0435\u0447\u0435\u043C.";
   const narrow = "\u0423\u0437\u043A\u0438\u0439 \u0444\u043E\u0440\u043C\u0430\u0442 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u043E\u043C";
   const motion2 = "\u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043B\u0441\u044F: \u0443 \u043A\u0430\u0434\u0440\u0430 \u043D\u0435\u0442 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0430 Motion. \u041A\u0430\u0434\u0440\u044B \u043E\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u044B \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F\u043E\u043C.";
   const dooh = "\u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0430 \u043A\u0430\u0434\u0440\u0435 DOOH \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043B\u0441\u044F: \u0443 \u043A\u0430\u0434\u0440\u0430 \u043D\u0435\u0442 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0430 Motion";
   const real = "\u0421\u043B\u043E\u0439 \xABKV\xBB \u043D\u0435 \u0441\u0434\u0432\u0438\u043D\u0443\u043B\u0441\u044F (\u043E\u0448\u0438\u0431\u043A\u0430)";
-  for (const text of [font, gemini, stills, video, narrow, motion2, dooh]) {
+  for (const text of [font, gemini, stills, stillsFailed, video, narrow, motion2, dooh]) {
     if (!isLimitationNotice(text)) throw new Error(text);
   }
   if (isLimitationNotice(real)) throw new Error("a failed layer is still a remark");
@@ -2801,6 +3003,22 @@ test("default formats settle without remarks", () => {
     const remarks = geometryRemarks(settled, format.widthPx, format.heightPx, pad, format.disclaimer === "required");
     if (remarks.length > 0) throw new Error(`${format.id}: ${remarks.join(" | ")}`);
   }
+});
+test("18+ stays on the right of the legal row, not the top-left corner", () => {
+  const blocks = [
+    { slot: "logo", name: "ozon_bank_line", x: 420, y: 48, w: 360, h: 56 },
+    { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: 360, y: 130, w: 520, h: 110 },
+    { slot: "visual", name: "KV", x: 430, y: 280, w: 420, h: 260 },
+    { slot: "disclaimer", name: "disclaimer", x: 0, y: 640, w: 1280, h: 80 },
+    { slot: "age", name: "age-mark", x: 24, y: 16, w: 70, h: 36 }
+  ];
+  const settled = settleBlocks(blocks, 1280, 720, { top: 0, right: 0, bottom: 0, left: 0 });
+  const age = settled.find((block) => block.slot === "age");
+  if (!age) throw new Error("age missing");
+  if (age.y < 400) throw new Error(`age jumped back to the top at y=${age.y}`);
+  if (age.x < 1100) throw new Error(`age is not on the right at x=${age.x}`);
+  const legal = settled.find((block) => block.slot === "disclaimer");
+  if (!legal || age.y + age.h > legal.y + 0.5) throw new Error(`age overlaps the disclaimer y=${age.y}`);
 });
 test("disclaimer band grows until the text fits and the area is at least 5 percent", () => {
   const grown = growDisclaimerBox(300, 250, { x: 12, y: 220, w: 276, h: 16 }, 80, 2);
@@ -2905,5 +3123,122 @@ test("KV window reaches the frame edge where the master bled, but stops at text 
   eq(open.x, 100);
   eq(open.y, 370);
   eq(open.x + open.w, 1e3);
+});
+test("an empty generate form keeps the gemini key already saved in the client", () => {
+  const saved = { ...DEFAULT_AI, apiKey: "stored-key" };
+  eq(withSavedApiKey({ ...DEFAULT_AI, apiKey: "  " }, saved).apiKey, "stored-key");
+  eq(withSavedApiKey({ ...DEFAULT_AI, apiKey: " typed " }, saved).apiKey, "typed");
+  eq(withSavedApiKey({ ...DEFAULT_AI, apiKey: "" }, DEFAULT_AI).apiKey, "");
+});
+test("the shot list asks for a nano banana key only when none is saved", () => {
+  const file = "1080x1920_film_mp4.mp4";
+  if (shotListText(file).includes(AI_STILL_NEED_KEY)) throw new Error("shot list nags without a missing key");
+  if (!shotListText(file, AI_FILM, true).includes(AI_STILL_NEED_KEY)) throw new Error("missing key is silent");
+});
+var QA_SIX = [
+  "ooh-cf-1200x1760",
+  "dooh-dbb-1440x720-5",
+  "dig-vk-1080x1350",
+  "dig-prg-300x250",
+  "dig-prg-720x1280",
+  "dig-scan-728x90"
+];
+function layoutOf(format) {
+  const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+  const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+  const pad = safeInsets(format.widthPx, format.heightPx, format);
+  const row = compositionOf(format.widthPx, format.heightPx) === "row";
+  const short = Math.min(format.widthPx, format.heightPx);
+  const ageFont = Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03));
+  const ageW = Math.round(ageFont * 1.6);
+  const ageH = Math.round(ageFont * 1.15);
+  const copy = format.disclaimer === "omit" ? "" : disclaimerText(format.channel);
+  const fontPx = Math.max(legalFontFloor(format.legalLetterPx, 0.5), typeLimits(format.widthPx, format.heightPx).disclaimer.min);
+  const plan = planFrame({
+    width: format.widthPx,
+    height: format.heightPx,
+    safePx: format.safePx,
+    logoAspect: master.width > master.height ? 6.5 : 0.4,
+    stackedLogo: master.height > master.width,
+    ageW,
+    ageH,
+    legal: format.disclaimer === "required",
+    textShare: format.maxTextShare,
+    insets: custom ? pad : void 0,
+    legalFontPx: fontPx,
+    legalChars: copy.length
+  }, format.disclaimerMinPx ?? 0);
+  if (!plan.legal) return null;
+  const textH = legalTextHeight(copy.length, fontPx, plan.legal.w);
+  const plannedH = plan.legal.fixedH ?? plan.legal.minH;
+  const bandH = Math.min(format.heightPx, Math.max(plannedH, textH));
+  const legalY = Math.max(0, plan.legal.fixedY ?? plan.legal.bottom - bandH);
+  const headH = Math.min(plan.text.h, typeLimits(format.widthPx, format.heightPx).headline.max * 1.2);
+  const blocks = [
+    { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
+    { slot: "headline", x: plan.text.x, y: plan.text.y, w: Math.min(plan.text.w, plan.text.w * 0.85), h: headH },
+    { slot: "disclaimer", x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) }
+  ];
+  const cell = brandKvCell(format.widthPx, format.heightPx, blocks);
+  const age = ageBesideLegal(ageW, ageH, blocks[2].y, format.widthPx);
+  return {
+    textH,
+    bandH: blocks[2].h,
+    legalY: blocks[2].y,
+    fontPx,
+    cell,
+    fills: kvFillsCell(cell, cell),
+    cellShare: cell.w * cell.h / (format.widthPx * format.heightPx),
+    overflow: textH > blocks[2].h + 1,
+    age,
+    ageH
+  };
+}
+test("the six Figma QA formats fit the disclaimer and fill the KV cell", () => {
+  const island = { x: 520, y: 320, w: 160, h: 120 };
+  const wideCell = { x: 80, y: 160, w: 1120, h: 400 };
+  if (kvFillsCell(island, wideCell)) throw new Error("a small card in an empty cell must fail");
+  if (!kvFillsCell(wideCell, wideCell)) throw new Error("a cell-sized KV must pass");
+  let checked = 0;
+  let passed = 0;
+  const ttOverflow = [];
+  const kvFail = [];
+  for (const format of STARTER_FORMATS) {
+    if (format.channel === "ai" || format.disclaimer !== "required") continue;
+    const laid = layoutOf(format);
+    if (!laid) throw new Error(`${format.id} lost the disclaimer`);
+    checked += 1;
+    if (laid.overflow) ttOverflow.push(`${format.id} font ${laid.fontPx}px text ${laid.textH}px band ${laid.bandH}px`);
+    else if (!laid.fills) kvFail.push(`${format.id} cell ${(laid.cellShare * 100).toFixed(1)}%`);
+    else passed += 1;
+    if (!QA_SIX.includes(format.id)) continue;
+    if (laid.overflow) throw new Error(`${format.id} disclaimer does not fit: text ${laid.textH} band ${laid.bandH}`);
+    if (!laid.fills) throw new Error(`${format.id} KV misses its cell`);
+    if (format.id === "dig-scan-728x90" || format.id === "dig-prg-300x250" || format.id === "dooh-dbb-1440x720-5") {
+      if (laid.cellShare >= 0.28) throw new Error(`${format.id} cell is no longer under 28%; the old check would not have failed`);
+    }
+    if (format.id === "ooh-cf-1200x1760" || format.id === "dig-vk-1080x1350" || format.id === "dig-prg-720x1280") {
+      if (laid.age.y + laid.ageH > laid.legalY + 0.5) throw new Error(`${format.id} 18+ overlaps the disclaimer`);
+      if (laid.age.x < format.widthPx * 0.7) throw new Error(`${format.id} 18+ is not on the right`);
+    }
+  }
+  if (kvFail.length > 0) throw new Error(`KV cell miss:
+${kvFail.join("\n")}`);
+  if (checked < 40) throw new Error(`only ${checked} formats checked`);
+  if (passed + ttOverflow.length !== checked) throw new Error("count");
+  if (ttOverflow.length > 12) throw new Error(`too many TT overflows:
+${ttOverflow.join("\n")}`);
+});
+test("gemini failure status keeps the HTTP reason and strips the key", () => {
+  const formatted = formatApiError(400, JSON.stringify({ error: { message: "API key not valid. Expected AIza or AQ." } }));
+  if (!formatted.startsWith("HTTP 400:")) throw new Error(formatted);
+  if (!formatted.includes("API key not valid")) throw new Error(formatted);
+  const secret = "AQ.not-a-real-key";
+  const dirty = formatApiError(403, `permission denied ${secret}`);
+  const shown = stillFailure(dirty.split(secret).join("\u2026"));
+  if (shown.includes(secret)) throw new Error("status leaked the key");
+  if (!shown.startsWith(AI_STILL_FAILED)) throw new Error(shown);
+  if (!shown.includes("HTTP 403")) throw new Error(shown);
+  if (stillFailure("") !== AI_STILL_FAILED) throw new Error("empty reason");
 });
 if (failed > 0) throw new Error(`${failed} failed`);

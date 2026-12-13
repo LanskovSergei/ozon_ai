@@ -5,7 +5,7 @@
  * Картинки не рисуются вектором. Склейка — короткий наплыв.
  * Внутри шота — 2.5D как в banana3-25d-parallax: общий кадр режется на непрозрачный фон
  * и прозрачные планы, камера medium двигает ближний план сильнее дальнего.
- * Субтитры — одна белая строка на плашке #005AFF снизу: это текст, не часть картинки.
+ * Субтитры — белый текст на синей плашке #005AFF, по ширине строки, не на всю ширину кадра. Это текст, не часть картинки.
  * Логотип на последнем кадре — отдельный слой поверх планов, модель его не рисует.
  * Смотреть: выделить этот кадр и нажать Play на таймлайне Motion. В API нет play(). Видеослой плагин не пишет.
  * scripts/assemble-ai-film.mjs читает тот же сценарий, если нужен файл MP4 на диске.
@@ -44,10 +44,10 @@ export const AI_PROTOTYPE_GESTURE =
   "Снимите выделение и нажмите Prototype → Present: это анимация прототипа, запись на таймлайн Motion не встала.";
 
 /** Статус после сборки: где ролик и как его включить. Видеослой в файл не пишется. */
-/** Плашка субтитров: белый текст на фирменном синем, одна строка снизу. */
+/** Плашка субтитров: белый текст на фирменном синем. Ширина по строке, длинная реплика на две строки. */
 export const AI_SUBTITLE_BAR = "#005AFF";
 
-/** Высота плашки. Одна строка, чтобы не закрывать кадр и логотип. */
+/** Нижняя полоса, в которой сидит плашка субтитров. Сама плашка уже строки и не на всю ширину кадра. */
 export const AI_SUBTITLE_BAR_H = 120;
 
 /** Запасной замок последнего кадра, если в файле нет знака. Это наборное слово, не новый товарный знак. */
@@ -94,9 +94,20 @@ export const PARALLAX_ALPHA =
 /** Сколько слоёв Nano Banana просит за раз. В репозитории потолок — 3, чтобы не словить 429. */
 export const PARALLAX_BATCH = 3;
 
-/** Строка на кадре и в статусе, если ключа нет или стилл не пришёл. Векторного персонажа вместо него нет. */
+/** Строка на кадре и в статусе, только если ключ Gemini пустой. Векторного персонажа вместо него нет. */
 export const AI_STILL_NEED_KEY =
   "Коммерческие кадры ролика нужны от Gemini: укажите ключ Nano Banana.";
+
+/** Ключ уже есть, но слои не пришли. Это не просьба ввести ключ ещё раз. */
+export const AI_STILL_FAILED =
+  "Коммерческие кадры от Gemini не пришли. Ключ Nano Banana уже указан.";
+
+/** Статус, когда кадры не пришли: общая фраза и причина (HTTP и текст API). Ключ в reason быть не должен. */
+export function stillFailure(reason: string): string {
+  const clean = reason.replace(/\s+/g, " ").trim();
+  if (!clean) return AI_STILL_FAILED;
+  return `${AI_STILL_FAILED} ${clean}`.slice(0, 320);
+}
 
 export const AI_PLAYBACK =
   `Кадры ролика — слои глубины Nano Banana, параллакс 2.5D. AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE} Сборка слоёв может занять время. Субтитры совпадают с репликами. Видеослой в файл не вставлен.`;
@@ -363,7 +374,15 @@ const DEPTH: Record<number, readonly DepthLayer[]> = {
       name: "поле",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Clean end card, an almost empty #005AFF blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area. Fill the whole frame with that same blue.",
+      prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue.",
+    },
+    {
+      id: "L2",
+      name: "улыбка",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      hero: true,
+      prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background.",
     },
   ],
 };
@@ -504,26 +523,25 @@ export function filmAnimClips(film: AiFilm = AI_FILM): AnimClip[] {
     for (const layer of depthLayers(shot)) {
       const locals = sampleLocals(shot.durationSec);
       const pose = (local: number) => parallaxPose(layer.z, local, layer.bobY ?? 0, layer.bobYFreq ?? 2);
-      clips.push({
-        role: stillRole(shot.index, layer.id),
-        tracks: [
-          ...scaleTracks(locals.map((local, step) => ({
-            t: roundSec(begin + local),
-            value: roundScale(pose(local).scale / PARALLAX.baseZoom),
-            ease: step === 0 ? "HOLD" : "LINEAR",
-          }))),
-          track("TRANSLATION_X", locals.map((local, step) => ({
-            t: roundSec(begin + local),
-            value: roundPx(pose(local).x),
-            ease: step === 0 ? "HOLD" : "LINEAR",
-          }))),
-          track("TRANSLATION_Y", locals.map((local, step) => ({
-            t: roundSec(begin + local),
-            value: roundPx(pose(local).y),
-            ease: step === 0 ? "HOLD" : "LINEAR",
-          }))),
-        ],
-      });
+      const tracks: AnimTrack[] = [
+        ...scaleTracks(locals.map((local, step) => ({
+          t: roundSec(begin + local),
+          value: roundScale(pose(local).scale / PARALLAX.baseZoom),
+          ease: step === 0 ? "HOLD" as const : "LINEAR" as const,
+        }))),
+        track("TRANSLATION_X", locals.map((local, step) => ({
+          t: roundSec(begin + local),
+          value: roundPx(pose(local).x),
+          ease: step === 0 ? "HOLD" : "LINEAR",
+        }))),
+        track("TRANSLATION_Y", locals.map((local, step) => ({
+          t: roundSec(begin + local),
+          value: roundPx(pose(local).y),
+          ease: step === 0 ? "HOLD" : "LINEAR",
+        }))),
+      ];
+      applyStoryMotion(tracks, shot.index, layer.id, begin, shot.durationSec);
+      clips.push({ role: stillRole(shot.index, layer.id), tracks });
     }
   });
   const card = t[Math.min(4, t.length - 1)] ?? 0;
@@ -664,6 +682,50 @@ function scaleTracks(points: AnimKey[]): AnimTrack[] {
   ];
 }
 
+/**
+ * Сюжет поверх параллакса, по film/scenes: купюра садится, палочка взмахивает,
+ * купол вырастает, знаки переворачиваются, улыбка наезжает. Масштаб не падает ниже 1.
+ */
+function applyStoryMotion(tracks: AnimTrack[], shotIndex: number, layerId: string, begin: number, duration: number): void {
+  const end = roundSec(begin + duration);
+  const at = (share: number) => roundSec(begin + Math.min(duration, Math.max(0, duration * share)));
+  if (shotIndex === 1 && layerId === "L2") {
+    const drop = tracks.find((item) => item.property === "TRANSLATION_Y");
+    if (drop) {
+      drop.keys = drop.keys.map((key, index, all) => {
+        const u = all.length <= 1 ? 1 : index / (all.length - 1);
+        const settle = -110 * (1 - Math.min(1, u / 0.5));
+        return { ...key, value: roundPx(key.value + settle) };
+      });
+    }
+  }
+  if (shotIndex === 2 && layerId === "L3") {
+    tracks.push(track("ROTATION", [
+      { t: begin, value: -40, ease: "HOLD" },
+      { t: at(0.12), value: -40, ease: "HOLD" },
+      { t: at(0.55), value: 25, ease: "EASE_IN_AND_OUT" },
+      { t: end, value: 18, ease: "EASE_IN_AND_OUT" },
+    ]));
+  }
+  if ((shotIndex === 3 && layerId === "L3") || (shotIndex === 5 && layerId === "L2")) {
+    const growTo = shotIndex === 3 ? 1.32 : 1.12;
+    for (const item of tracks) {
+      if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
+      item.keys = item.keys.map((key, index, all) => {
+        const u = all.length <= 1 ? 1 : index / (all.length - 1);
+        return { ...key, value: roundScale(key.value * (1 + (growTo - 1) * u)) };
+      });
+    }
+  }
+  if (shotIndex === 4 && layerId === "L4") {
+    tracks.push(track("ROTATION", [
+      { t: begin, value: 28, ease: "HOLD" },
+      { t: at(0.45), value: -12, ease: "EASE_IN_AND_OUT" },
+      { t: end, value: 6, ease: "EASE_IN_AND_OUT" },
+    ]));
+  }
+}
+
 function tidy(points: readonly AnimKey[], limit = 10): AnimKey[] {
   const sorted = points
     .map((key) => ({ ...key, t: roundSec(Math.max(0, Math.min(limit, key.t))) }))
@@ -764,7 +826,7 @@ function clock(sec: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
 }
 
-export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM): string {
+export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM, missingKey = false): string {
   const lines = [
     `Файл сдачи: ${deliveryFile}`,
     `1080×1920, ${totalDurationSec(film.shots)} с, до 50 МБ. Субтитры и голос за кадром. Дисклеймера нет.`,
@@ -785,7 +847,7 @@ export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM): stri
   lines.push("");
   lines.push(`Смотреть в Figma: страница «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE}`);
   lines.push("Кадры — слои Nano Banana 9:16: непрозрачный фон и прозрачные планы, камера medium (сдвиг 44/14, наезд 68, поворот −1,55°, масштаб 1,14, цикл 8 с). Ближний план едет сильнее дальнего. Субтитры — белая строка на плашке, в картинку не вшиты. Логотип — отдельный слой. Видеослой в файл не вставлен.");
-  lines.push(AI_STILL_NEED_KEY);
+  if (missingKey) lines.push(AI_STILL_NEED_KEY);
   lines.push(`Файл MP4 на диске, если он нужен отдельно: node scripts/assemble-ai-film.mjs --shots <папка 01.mp4–05.mp4> --audio <голос.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
   return lines.join("\n").trim();
 }

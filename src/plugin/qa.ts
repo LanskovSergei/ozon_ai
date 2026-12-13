@@ -1,4 +1,5 @@
 import { disclaimerMatches } from "../shared/brand";
+import { brandKvCell, compositionOf, kvFillsCell } from "../shared/layout";
 import { blockingOverlap, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, type Insets, type LaidBlock } from "../shared/checks";
 import type { QaIssue } from "../shared/messages";
 import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
@@ -120,8 +121,14 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
       fail(`Строчная буква дисклеймера ${Math.round(letter)} px, по ТТ не меньше ${spec.legalLetterPx} px`, legalText);
     }
   }
+  const ageTextNode = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark") as TextNode | null;
+  const ageBadge = frame.children.find((child) => child.getPluginData("slot") === "age" || child.name === "age-mark");
+  const legalBar = childBySlot(frame, "disclaimer") ?? legalNodes[0];
+  if (ageBadge && legalBar && compositionOf(frame.width, frame.height) !== "row" && ageBadge.y + ageBadge.height < legalBar.y - 8) {
+    fail("18+ стоит не на строке дисклеймера", ageBadge);
+  }
   if (spec.ageDigitPx) {
-    const ageText = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark") as TextNode | null;
+    const ageText = ageTextNode;
     const digit = ageText ? smallestGlyph(ageText, "18") : 0;
     if (ageText && digit > 0 && digit < spec.ageDigitPx - 0.5) {
       fail(`Цифра 18+ ${Math.round(digit)} px, по ТТ не меньше ${spec.ageDigitPx} px`, ageText);
@@ -142,6 +149,29 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   for (const message of overlaps(frame)) warn(message.text, message.node);
 
   const logo = childBySlot(frame, "logo");
+  if (logo && logo.x > Math.max(pad.left, 8) + logo.height * 1.5) {
+    fail("Логотип не у левого края: сетка брендбука держит его слева, отступ равен высоте знака", logo);
+  }
+  const headline = childBySlot(frame, "headline");
+  if (headline && headline.x > frame.width * 0.45 && compositionOf(frame.width, frame.height) !== "row") {
+    fail("Заголовок не у левого края", headline);
+  }
+  if (frame.getPluginData("hasArt") === "1") {
+    const visual = childBySlot(frame, "visual");
+    if (visual) {
+      const blocks = frame.children.filter((child) => child !== visual && child.visible).map((child) => ({
+        slot: child.getPluginData("slot"),
+        x: child.x,
+        y: child.y,
+        w: child.width,
+        h: child.height,
+      }));
+      const cell = brandKvCell(frame.width, frame.height, blocks);
+      if (!kvFillsCell({ x: visual.x, y: visual.y, w: visual.width, h: visual.height }, cell)) {
+        fail("Ключевой визуал не заполняет свою ячейку сетки", visual);
+      }
+    }
+  }
   if (logo && distorted(logo)) warn("Форма логотипа искажена: масштаб по осям разный", logo);
   if (logo && "effects" in logo && Array.isArray(logo.effects)) {
     const shadow = logo.effects.some((effect) => effect.visible !== false && effect.type === "DROP_SHADOW");

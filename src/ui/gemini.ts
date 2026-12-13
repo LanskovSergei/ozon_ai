@@ -1,4 +1,4 @@
-import type { AiSettings } from "../shared/ai";
+import { formatApiError, type AiSettings } from "../shared/ai";
 
 const PROMPT = [
   "This image is an advertising key visual placed on a larger canvas. The sharp region is the original artwork;",
@@ -266,7 +266,7 @@ async function postModel(
       continue;
     }
     const text = await response.text();
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${text.slice(0, 300)}`);
+    if (!response.ok) throw new Error(formatApiError(response.status, text));
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);

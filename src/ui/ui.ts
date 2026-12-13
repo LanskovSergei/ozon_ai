@@ -73,6 +73,9 @@ for (const node of [aiEnabled, aiKey, aiModel, aiSize, aiAnchor, aiKeep, aiExtra
     if (!applyingAi) send({ type: "save-ai", ai: readAi() });
   });
 }
+aiKey.addEventListener("input", () => {
+  if (!applyingAi) send({ type: "save-ai", ai: readAi() });
+});
 must<HTMLButtonElement>("template").addEventListener("click", () => send({ type: "template" }));
 must<HTMLButtonElement>("copy").addEventListener("click", copyManifest);
 must<HTMLButtonElement>("apply-formats").addEventListener("click", applyCustom);
@@ -89,7 +92,7 @@ window.onmessage = (event: MessageEvent) => {
   const message = event.data.pluginMessage as PluginToUi | undefined;
   if (!message) return;
   if (message.type === "init") {
-    if (message.ai) applyAi(message.ai);
+    if (message.ai) applyAi(keepTypedKey(message.ai));
     formats = (message.formats ?? STARTER_FORMATS).map((format) => ({ ...format }));
     selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
     overrides = {};
@@ -436,6 +439,12 @@ function readAi(): AiSettings {
     apiMode,
     baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl,
   };
+}
+
+function keepTypedKey(ai: AiSettings): AiSettings {
+  const typed = aiKey.value.trim();
+  if (ai.apiKey.trim() || !typed) return ai;
+  return { ...ai, apiKey: typed };
 }
 
 function applyAi(ai: AiSettings): void {

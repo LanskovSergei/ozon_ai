@@ -19,17 +19,16 @@ export function aspectOf(width: number, height: number): Aspect {
   return "square";
 }
 
-/** Пропорции, которые считаются «той же самой»: дальше этого кадр верстается по сетке. */
+/** Пропорции, которые считаются «той же самой»: дальше этого кадр точно не копия мастера. */
 export const SAME_RATIO_GAP = 0.04;
 
 /**
- * Мастер переносится как есть только в кадр почти тех же пропорций.
- * Всё остальное собирается заново по сетке брендбука: простой масштаб
- * оставляет пустоты и сдвигает логотип на текст.
+ * Любой кадр собирается заново по сетке брендбука.
+ * Копия KV_Trail в те же 16:9 (демо 1280×720) оставляет карточку «140»
+ * маленькой посреди пустого поля, логотип и заголовок — по центру.
  */
 export function needsReflow(masterW: number, masterH: number, targetW: number, targetH: number): boolean {
-  if (masterW <= 0 || masterH <= 0 || targetW <= 0 || targetH <= 0) return false;
-  return Math.abs(Math.log((targetW / targetH) / (masterW / masterH))) > SAME_RATIO_GAP;
+  return masterW > 0 && masterH > 0 && targetW > 0 && targetH > 0;
 }
 
 export interface ClusterItem {
@@ -63,6 +62,35 @@ export function fitCluster(
   const usedH = blockH * k;
   const originX = anchor === "center" ? zone.x + (zone.w - usedW) / 2 : zone.x;
   const originY = anchor === "center" ? zone.y + (zone.h - usedH) / 2 : zone.y;
+  return items.map((item) => ({
+    k,
+    x: originX + (item.x - minX) * k,
+    y: originY + (item.y - minY) * k,
+  }));
+}
+
+/**
+ * Тот же блок заполняет зону целиком: масштаб по большей стороне, центр оффера остаётся в зоне.
+ * Лишнее срезает рамка ячейки, а не пустое поле вокруг маленькой карточки.
+ */
+export function fillCluster(
+  items: ClusterItem[],
+  zone: RelBox,
+): Array<{ k: number; x: number; y: number }> {
+  if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
+    return items.map((item) => ({ k: 1, x: item.x, y: item.y }));
+  }
+  const minX = Math.min(...items.map((item) => item.x));
+  const minY = Math.min(...items.map((item) => item.y));
+  const maxX = Math.max(...items.map((item) => item.x + item.w));
+  const maxY = Math.max(...items.map((item) => item.y + item.h));
+  const blockW = Math.max(1, maxX - minX);
+  const blockH = Math.max(1, maxY - minY);
+  const k = Math.max(zone.w / blockW, zone.h / blockH);
+  const usedW = blockW * k;
+  const usedH = blockH * k;
+  const originX = zone.x + (zone.w - usedW) / 2;
+  const originY = zone.y + (zone.h - usedH) / 2;
   return items.map((item) => ({
     k,
     x: originX + (item.x - minX) * k,
@@ -523,9 +551,12 @@ export function visualZone(
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
     const y = topRightBottom + gap;
+    let bottom = height - marginBottom;
+    const legalW = legalRight != null && plan.legal ? legalRight - plan.legal.x : 0;
+    if (legalTop != null && legalW >= width * 0.55 && legalTop > y + 8) bottom = Math.min(bottom, legalTop);
     return {
-      zone: { x, y, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y) },
-      open: { l: false, r: true, t: true, b: true },
+      zone: { x, y, w: Math.max(1, width - marginRight - x), h: Math.max(1, bottom - y) },
+      open: { l: false, r: true, t: true, b: bottom >= height - marginBottom - 0.5 },
     };
   }
   const y = textBottom + gap;
@@ -600,6 +631,57 @@ export interface TypeLimit {
 }
 
 /** Кегли от короткой стороны. В полосе — от высоты строки. */
+/** Доля ячейки, которую должен закрывать ключевой визуал. Меньше — карточка висит островом. */
+export const KV_CELL_COVER = 0.85;
+
+/**
+ * Ячейка ключевого визуала по сетке брендбука: то, что осталось после логотипа, заголовка и дисклеймера.
+ * В полосе это правый хвост ряда, в широком кадре — правая колонка над нижней плашкой, в столбике — поле между заголовком и плашкой.
+ * Это не фиксированные 28% кадра: у 728×90 и у кадра с крупным дисклеймером по ТТ ячейка честно меньше.
+ */
+export function brandKvCell(
+  width: number,
+  height: number,
+  blocks: ReadonlyArray<{ slot: string; x: number; y: number; w: number; h: number }>,
+): RelBox {
+  const composition = compositionOf(width, height);
+  const logo = blocks.find((block) => block.slot === "logo");
+  const head = blocks.find((block) => block.slot === "headline");
+  const legal = blocks.find((block) => block.slot === "disclaimer");
+  const gap = 8;
+  if (composition === "row") {
+    const right = Math.max(
+      logo ? logo.x + logo.w : 0,
+      head ? head.x + head.w : 0,
+      legal ? legal.x + legal.w : 0,
+    );
+    const x = right + gap;
+    return { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, height) };
+  }
+  if (composition === "split") {
+    const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
+    const x = column + gap;
+    const y = (logo ? logo.y + logo.h : 0) + gap;
+    let bottom = height;
+    if (legal && legal.w >= width * 0.55 && legal.y > y + 8) bottom = legal.y;
+    return { x, y, w: Math.max(1, width - x), h: Math.max(1, bottom - y) };
+  }
+  const inset = Math.max(gap, logo ? logo.x : gap);
+  const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
+  const bottom = legal && legal.y > y + 8 ? legal.y - gap : height - inset;
+  return { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
+}
+
+/** Визуал закрывает свою ячейку. Остров в большой пустой ячейке не проходит. */
+export function kvFillsCell(visual: RelBox, cell: RelBox): boolean {
+  if (cell.w < 8 || cell.h < 8) return true;
+  const overlapW = Math.min(visual.x + visual.w, cell.x + cell.w) - Math.max(visual.x, cell.x);
+  const overlapH = Math.min(visual.y + visual.h, cell.y + cell.h) - Math.max(visual.y, cell.y);
+  if (overlapW <= 0 || overlapH <= 0) return false;
+  const area = cell.w * cell.h;
+  return (overlapW * overlapH) / area >= KV_CELL_COVER && (visual.w * visual.h) / area >= KV_CELL_COVER;
+}
+
 export function typeLimits(
   width: number,
   height: number,
@@ -616,7 +698,7 @@ export function typeLimits(
     };
   }
   return {
-    headline: { max: clamp(short * 0.11, 14), min: clamp(short * 0.045, 10) },
+    headline: { max: clamp(short * 0.16, 18), min: clamp(short * 0.07, 14) },
     subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
     cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
     disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) },

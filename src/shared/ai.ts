@@ -47,3 +47,25 @@ export function readAiSettings(raw: unknown): AiSettings {
     baseUrl,
   };
 }
+
+/** Короткий текст ошибки Gemini: код HTTP и сообщение API, без ключа. */
+export function formatApiError(status: number, body: string): string {
+  let detail = body.replace(/\s+/g, " ").trim();
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: unknown } };
+    const message = parsed.error && typeof parsed.error.message === "string" ? parsed.error.message.trim() : "";
+    if (message) detail = message.replace(/\s+/g, " ");
+  } catch {
+    // Тело не JSON — остаётся обрезанный ответ.
+  }
+  return `HTTP ${status}: ${detail}`.slice(0, 240);
+}
+
+/** Пустое поле не стирает ключ, который уже лежит в clientStorage. Новый ключ из поля побеждает. */
+export function withSavedApiKey(current: AiSettings, saved: AiSettings): AiSettings {
+  const live = current.apiKey.trim();
+  if (live) return { ...current, apiKey: live };
+  const stored = saved.apiKey.trim();
+  if (!stored) return { ...current, apiKey: "" };
+  return { ...current, apiKey: stored };
+}

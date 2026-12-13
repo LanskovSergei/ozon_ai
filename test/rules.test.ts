@@ -1,10 +1,11 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch } from "../src/shared/adapt";
 import { DISCLAIMER, disclaimerMatches, disclaimerText, legalBoldRanges } from "../src/shared/brand";
-import { countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, offerMissing, outsideSafe, readingOrderIssues, settleBlocks, type LaidBlock } from "../src/shared/checks";
+import { ageBesideLegal, countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, offerMissing, outsideSafe, readingOrderIssues, settleBlocks, type LaidBlock } from "../src/shared/checks";
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
-import { ageFontFloor, aspectOf, compositionOf, extendToEdges, legalFontFloor, legalTextHeight, disclaimerBarBox, edgeMarginPx, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
+import { ageFontFloor, aspectOf, brandKvCell, compositionOf, extendToEdges, kvFillsCell, legalFontFloor, legalTextHeight, disclaimerBarBox, edgeMarginPx, fillCluster, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, DOCUMENT_MASTER_SOURCE, isFallbackMasterName, isLayoutDiagram, masterPageNote, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason } from "../src/shared/masters";
-import { AI_FILM, AI_PLAYBACK, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, PARALLAX, PARALLAX_ALPHA, PARALLAX_BATCH, PARALLAX_LOCK, afterTimeoutMs, depthLayers, filmAnimClips, filmStillCacheKey, fullPrompt, layerPrompt, logoClearBox, parallaxFrame, parallaxPose, playableShotName, shotFrameName, shotOpacityKeys, shotSubtitle, stillRole, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
+import { AI_FILM, AI_PLAYBACK, AI_STILL_FAILED, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, PARALLAX, PARALLAX_ALPHA, PARALLAX_BATCH, PARALLAX_LOCK, afterTimeoutMs, depthLayers, filmAnimClips, filmStillCacheKey, fullPrompt, layerPrompt, logoClearBox, parallaxFrame, parallaxPose, playableShotName, shotFrameName, shotListText, shotOpacityKeys, shotSubtitle, stillFailure, stillRole, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
+import { DEFAULT_AI, formatApiError, withSavedApiKey } from "../src/shared/ai";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
 import { roleFromName, roleOf } from "../src/shared/roles";
 import { mmToPx } from "../src/shared/units";
@@ -378,12 +379,18 @@ test("empty canvas searches the file and a blank file does not invent masters", 
   if (SELECT_MASTERS_COPY.includes("Выделите")) throw new Error(SELECT_MASTERS_COPY);
 });
 
-test("same aspect keeps the master, other aspects use the grid", () => {
-  if (needsReflow(1920, 1080, 1280, 720)) throw new Error("16:9 stays on KV_Trail");
-  if (needsReflow(1080, 1920, 2160, 3840)) throw new Error("9:16 stays on KV_Trail1");
+test("every resize including 16:9 is rebuilt on the brand grid", () => {
+  if (!needsReflow(1920, 1080, 1280, 720)) throw new Error("16:9 must not copy the loose master");
+  if (!needsReflow(1080, 1920, 2160, 3840)) throw new Error("9:16 must not copy the loose master");
   if (!needsReflow(1920, 1080, 1440, 720)) throw new Error("2:1 is rebuilt, not stretched");
   if (!needsReflow(1080, 1920, 3402, 4989)) throw new Error("citylight is rebuilt from KV_Trail1");
   if (!needsReflow(1920, 1080, 728, 90)) throw new Error("strip follows the layout diagram");
+  if (needsReflow(0, 1080, 1280, 720)) throw new Error("empty master");
+  const filled = fillCluster([{ x: 0, y: 0, w: 400, h: 800 }], { x: 10, y: 20, w: 500, h: 400 });
+  if (filled[0].k < 500 / 400 - 1e-9) throw new Error(`visual did not cover the cell ${filled[0].k}`);
+  const coverW = 400 * filled[0].k;
+  const coverH = 800 * filled[0].k;
+  if (coverW < 500 - 0.1 || coverH < 400 - 0.1) throw new Error("cell stays empty");
   const zone = { x: 100, y: 40, w: 200, h: 200 };
   const fitted = fitCluster([{ x: 0, y: 0, w: 800, h: 400 }], zone, "center");
   if (Math.abs(fitted[0].k - 0.25) > 1e-9) throw new Error(String(fitted[0].k));
@@ -543,7 +550,7 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   for (const shot of AI_FILM.shots) {
     const layers = depthLayers(shot);
     if (shot.index === 5) {
-      if (layers.length !== 1 || layers[0].kind !== "plate") throw new Error("end card was split");
+      if (layers.length !== 2 || layers[0].kind !== "plate" || !layers[1].hero) throw new Error("end card lost the smile");
     } else if (layers.length < 3 || layers.length > 6) {
       throw new Error(`shot ${shot.index} has ${layers.length} layers`);
     }
@@ -574,7 +581,10 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   for (const name of needed) {
     if (!props.has(name)) throw new Error(`no ${name}`);
   }
-  if (props.has("ROTATION")) throw new Error("parallax stand-in does not spin the layer");
+  const wand = byRole.get("still-2-L3")?.tracks.find((item) => item.property === "ROTATION");
+  if (!wand || Math.abs(wand.keys[wand.keys.length - 1].value - wand.keys[0].value) < 20) throw new Error("wand does not swing");
+  const dome = byRole.get("still-3-L3")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!dome || !(dome.keys[dome.keys.length - 1].value > dome.keys[0].value + 0.15)) throw new Error("dome does not grow");
   const eases = clips.flatMap((clip) => clip.tracks.flatMap((item) => item.keys.map((key) => key.ease)));
   if (!eases.includes("LINEAR")) throw new Error("camera samples are not linear");
   if (eases.some((ease) => ease !== "HOLD" && ease !== "LINEAR" && ease !== "EASE_IN_AND_OUT")) throw new Error(`unexpected ease`);
@@ -731,12 +741,13 @@ test("limitations stay out of the remark list", () => {
   const font = "VK 1:1: шрифта мастера нет в этой Figma, заголовок набран Inter. Установите GT Eesti Pro Display и соберите заново.";
   const gemini = "Ключ Gemini не указан — далёкие пропорции собираются без дорисовки фона.";
   const stills = AI_STILL_NEED_KEY;
+  const stillsFailed = AI_STILL_FAILED;
   const video = "Видеослой в файл не вставлен: плагин может поставить только уже готовый MP4 или WebM, а закодировать его здесь нечем.";
   const narrow = "Узкий формат остаётся черновиком";
   const motion = "Таймлайн Motion не записался: у кадра нет таймлайна Motion. Кадры оставлены прототипом.";
   const dooh = "Таймлайн Motion на кадре DOOH не записался: у кадра нет таймлайна Motion";
   const real = "Слой «KV» не сдвинулся (ошибка)";
-  for (const text of [font, gemini, stills, video, narrow, motion, dooh]) {
+  for (const text of [font, gemini, stills, stillsFailed, video, narrow, motion, dooh]) {
     if (!isLimitationNotice(text)) throw new Error(text);
   }
   if (isLimitationNotice(real)) throw new Error("a failed layer is still a remark");
@@ -807,6 +818,23 @@ test("default formats settle without remarks", () => {
     const remarks = geometryRemarks(settled, format.widthPx, format.heightPx, pad, format.disclaimer === "required");
     if (remarks.length > 0) throw new Error(`${format.id}: ${remarks.join(" | ")}`);
   }
+});
+
+test("18+ stays on the right of the legal row, not the top-left corner", () => {
+  const blocks: LaidBlock[] = [
+    { slot: "logo", name: "ozon_bank_line", x: 420, y: 48, w: 360, h: 56 },
+    { slot: "headline", name: "Кредитная карта", x: 360, y: 130, w: 520, h: 110 },
+    { slot: "visual", name: "KV", x: 430, y: 280, w: 420, h: 260 },
+    { slot: "disclaimer", name: "disclaimer", x: 0, y: 640, w: 1280, h: 80 },
+    { slot: "age", name: "age-mark", x: 24, y: 16, w: 70, h: 36 },
+  ];
+  const settled = settleBlocks(blocks, 1280, 720, { top: 0, right: 0, bottom: 0, left: 0 });
+  const age = settled.find((block) => block.slot === "age");
+  if (!age) throw new Error("age missing");
+  if (age.y < 400) throw new Error(`age jumped back to the top at y=${age.y}`);
+  if (age.x < 1100) throw new Error(`age is not on the right at x=${age.x}`);
+  const legal = settled.find((block) => block.slot === "disclaimer");
+  if (!legal || age.y + age.h > legal.y + 0.5) throw new Error(`age overlaps the disclaimer y=${age.y}`);
 });
 
 test("disclaimer band grows until the text fits and the area is at least 5 percent", () => {
@@ -911,6 +939,127 @@ test("KV window reaches the frame edge where the master bled, but stops at text 
   eq(open.x, 100);
   eq(open.y, 370);
   eq(open.x + open.w, 1000);
+});
+
+test("an empty generate form keeps the gemini key already saved in the client", () => {
+  const saved = { ...DEFAULT_AI, apiKey: "stored-key" };
+  eq(withSavedApiKey({ ...DEFAULT_AI, apiKey: "  " }, saved).apiKey, "stored-key");
+  eq(withSavedApiKey({ ...DEFAULT_AI, apiKey: " typed " }, saved).apiKey, "typed");
+  eq(withSavedApiKey({ ...DEFAULT_AI, apiKey: "" }, DEFAULT_AI).apiKey, "");
+});
+
+test("the shot list asks for a nano banana key only when none is saved", () => {
+  const file = "1080x1920_film_mp4.mp4";
+  if (shotListText(file).includes(AI_STILL_NEED_KEY)) throw new Error("shot list nags without a missing key");
+  if (!shotListText(file, AI_FILM, true).includes(AI_STILL_NEED_KEY)) throw new Error("missing key is silent");
+});
+
+const QA_SIX = [
+  "ooh-cf-1200x1760",
+  "dooh-dbb-1440x720-5",
+  "dig-vk-1080x1350",
+  "dig-prg-300x250",
+  "dig-prg-720x1280",
+  "dig-scan-728x90",
+];
+
+function layoutOf(format: (typeof STARTER_FORMATS)[number]) {
+  const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+  const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+  const pad = safeInsets(format.widthPx, format.heightPx, format);
+  const row = compositionOf(format.widthPx, format.heightPx) === "row";
+  const short = Math.min(format.widthPx, format.heightPx);
+  const ageFont = Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03));
+  const ageW = Math.round(ageFont * 1.6);
+  const ageH = Math.round(ageFont * 1.15);
+  const copy = format.disclaimer === "omit" ? "" : disclaimerText(format.channel);
+  const fontPx = Math.max(legalFontFloor(format.legalLetterPx, 0.5), typeLimits(format.widthPx, format.heightPx).disclaimer.min);
+  const plan = planFrame({
+    width: format.widthPx,
+    height: format.heightPx,
+    safePx: format.safePx,
+    logoAspect: master.width > master.height ? 6.5 : 0.4,
+    stackedLogo: master.height > master.width,
+    ageW,
+    ageH,
+    legal: format.disclaimer === "required",
+    textShare: format.maxTextShare,
+    insets: custom ? pad : undefined,
+    legalFontPx: fontPx,
+    legalChars: copy.length,
+  }, format.disclaimerMinPx ?? 0);
+  if (!plan.legal) return null;
+  const textH = legalTextHeight(copy.length, fontPx, plan.legal.w);
+  const plannedH = plan.legal.fixedH ?? plan.legal.minH;
+  const bandH = Math.min(format.heightPx, Math.max(plannedH, textH));
+  const legalY = Math.max(0, (plan.legal.fixedY ?? plan.legal.bottom - bandH));
+  const headH = Math.min(plan.text.h, typeLimits(format.widthPx, format.heightPx).headline.max * 1.2);
+  const blocks = [
+    { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
+    { slot: "headline", x: plan.text.x, y: plan.text.y, w: Math.min(plan.text.w, plan.text.w * 0.85), h: headH },
+    { slot: "disclaimer", x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) },
+  ];
+  const cell = brandKvCell(format.widthPx, format.heightPx, blocks);
+  const age = ageBesideLegal(ageW, ageH, blocks[2].y, format.widthPx);
+  return {
+    textH,
+    bandH: blocks[2].h,
+    legalY: blocks[2].y,
+    fontPx,
+    cell,
+    fills: kvFillsCell(cell, cell),
+    cellShare: (cell.w * cell.h) / (format.widthPx * format.heightPx),
+    overflow: textH > blocks[2].h + 1,
+    age,
+    ageH,
+  };
+}
+
+test("the six Figma QA formats fit the disclaimer and fill the KV cell", () => {
+  const island = { x: 520, y: 320, w: 160, h: 120 };
+  const wideCell = { x: 80, y: 160, w: 1120, h: 400 };
+  if (kvFillsCell(island, wideCell)) throw new Error("a small card in an empty cell must fail");
+  if (!kvFillsCell(wideCell, wideCell)) throw new Error("a cell-sized KV must pass");
+  let checked = 0;
+  let passed = 0;
+  const ttOverflow: string[] = [];
+  const kvFail: string[] = [];
+  for (const format of STARTER_FORMATS) {
+    if (format.channel === "ai" || format.disclaimer !== "required") continue;
+    const laid = layoutOf(format);
+    if (!laid) throw new Error(`${format.id} lost the disclaimer`);
+    checked += 1;
+    if (laid.overflow) ttOverflow.push(`${format.id} font ${laid.fontPx}px text ${laid.textH}px band ${laid.bandH}px`);
+    else if (!laid.fills) kvFail.push(`${format.id} cell ${(laid.cellShare * 100).toFixed(1)}%`);
+    else passed += 1;
+    if (!QA_SIX.includes(format.id)) continue;
+    if (laid.overflow) throw new Error(`${format.id} disclaimer does not fit: text ${laid.textH} band ${laid.bandH}`);
+    if (!laid.fills) throw new Error(`${format.id} KV misses its cell`);
+    if (format.id === "dig-scan-728x90" || format.id === "dig-prg-300x250" || format.id === "dooh-dbb-1440x720-5") {
+      if (laid.cellShare >= 0.28) throw new Error(`${format.id} cell is no longer under 28%; the old check would not have failed`);
+    }
+    if (format.id === "ooh-cf-1200x1760" || format.id === "dig-vk-1080x1350" || format.id === "dig-prg-720x1280") {
+      if (laid.age.y + laid.ageH > laid.legalY + 0.5) throw new Error(`${format.id} 18+ overlaps the disclaimer`);
+      if (laid.age.x < format.widthPx * 0.7) throw new Error(`${format.id} 18+ is not on the right`);
+    }
+  }
+  if (kvFail.length > 0) throw new Error(`KV cell miss:\n${kvFail.join("\n")}`);
+  if (checked < 40) throw new Error(`only ${checked} formats checked`);
+  if (passed + ttOverflow.length !== checked) throw new Error("count");
+  if (ttOverflow.length > 12) throw new Error(`too many TT overflows:\n${ttOverflow.join("\n")}`);
+});
+
+test("gemini failure status keeps the HTTP reason and strips the key", () => {
+  const formatted = formatApiError(400, JSON.stringify({ error: { message: "API key not valid. Expected AIza or AQ." } }));
+  if (!formatted.startsWith("HTTP 400:")) throw new Error(formatted);
+  if (!formatted.includes("API key not valid")) throw new Error(formatted);
+  const secret = "AQ.not-a-real-key";
+  const dirty = formatApiError(403, `permission denied ${secret}`);
+  const shown = stillFailure(dirty.split(secret).join("…"));
+  if (shown.includes(secret)) throw new Error("status leaked the key");
+  if (!shown.startsWith(AI_STILL_FAILED)) throw new Error(shown);
+  if (!shown.includes("HTTP 403")) throw new Error(shown);
+  if (stillFailure("") !== AI_STILL_FAILED) throw new Error("empty reason");
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);
