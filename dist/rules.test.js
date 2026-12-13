@@ -1120,11 +1120,21 @@ function largestClearRect(width, height, obstacles) {
 }
 function brandKvCell(width, height, blocks, composition = compositionOf(width, height)) {
   const logo = blocks.find((block) => block.slot === "logo");
-  const head = blocks.find((block) => block.slot === "headline");
+  const texts = blocks.filter((block) => block.slot === "headline" || block.slot === "subhead" || block.slot === "cta");
+  const head = texts.length > 0 ? (() => {
+    const x = Math.min(...texts.map((block) => block.x));
+    const y = Math.min(...texts.map((block) => block.y));
+    return {
+      x,
+      y,
+      w: Math.max(...texts.map((block) => block.x + block.w)) - x,
+      h: Math.max(...texts.map((block) => block.y + block.h)) - y
+    };
+  })() : void 0;
   const legal = blocks.find((block) => block.slot === "disclaimer");
   const age = blocks.find((block) => block.slot === "age");
   const gap = 8;
-  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "disclaimer" || block.slot === "age");
+  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
   let cell;
   if (composition === "row") {
     const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
@@ -4038,5 +4048,17 @@ test("the key visual is not cut by an inner window and the geometry report runs 
   });
   if (report.masters.length !== 1 || report.masters[0].layers[0]?.name !== "card") throw new Error("stub report did not keep the layer");
   if (report.frames[0]?.id !== "dooh-dbs-2160x3840") throw new Error("stub frame id");
+});
+test("KV cell stays clear of the subhead and the button, not only the headline", () => {
+  const blocks = [
+    { slot: "logo", x: 60, y: 60, w: 300, h: 50 },
+    { slot: "headline", x: 60, y: 140, w: 700, h: 160 },
+    { slot: "subhead", x: 60, y: 320, w: 600, h: 60 },
+    { slot: "cta", x: 60, y: 400, w: 300, h: 70 },
+    { slot: "disclaimer", x: 60, y: 1700, w: 960, h: 160 }
+  ];
+  const cell = brandKvCell(1080, 1920, blocks, "stack");
+  if (cell.y < 470) throw new Error(`KV cell starts at ${cell.y}, on top of the CTA`);
+  if (cell.y + cell.h > 1700) throw new Error("KV cell runs into the disclaimer");
 });
 if (failed > 0) throw new Error(`${failed} failed`);

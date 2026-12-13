@@ -1219,8 +1219,16 @@ function applyBlock(frame: FrameNode, node: SceneNode, before: LaidBlock, after:
 function keepBadgesClear(frame: FrameNode): void {
   const avoid = frame.children.filter((child) => {
     const slot = child.getPluginData("slot");
-    return child.visible && (slot === "visual" || slot === "disclaimer" || slot === "logo" || slot === "headline");
-  }).map((child) => boxOf(child, frame));
+    return child.visible && (slot === "visual" || slot === "disclaimer" || slot === "logo" || slot === "headline" || slot === "subhead" || slot === "cta");
+  }).map((child) => {
+    // Окно KV растянуто на весь кадр: обходим саму картинку, а не окно, иначе свободного угла не бывает.
+    if (child.name === "KV-crop") {
+      const w = Number(child.getPluginData("kvW"));
+      const h = Number(child.getPluginData("kvH"));
+      if (w > 0 && h > 0) return { x: Number(child.getPluginData("kvX")) || 0, y: Number(child.getPluginData("kvY")) || 0, w, h };
+    }
+    return boxOf(child, frame);
+  });
   for (const node of [...frame.children]) {
     if (node.name !== "age-mark" && node.name !== "ad-label") continue;
     clampNode(node, frame.width, frame.height);

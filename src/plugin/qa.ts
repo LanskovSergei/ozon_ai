@@ -243,7 +243,7 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
       for (const other of frame.children) {
         if (other === visual || !other.visible) continue;
         const slot = other.getPluginData("slot");
-        if (slot !== "logo" && slot !== "headline" && slot !== "disclaimer" && slot !== "age") continue;
+        if (slot !== "logo" && slot !== "headline" && slot !== "subhead" && slot !== "cta" && slot !== "disclaimer" && slot !== "age") continue;
         const overlapW = Math.min(content.x + content.w, other.x + other.width) - Math.max(content.x, other.x);
         const overlapH = Math.min(content.y + content.h, other.y + other.height) - Math.max(content.y, other.y);
         if (overlapW > 1 && overlapH > 1) {
