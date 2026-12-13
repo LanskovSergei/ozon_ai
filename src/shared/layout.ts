@@ -450,6 +450,48 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
   };
 }
 
+/**
+ * Окно картинки: зона картинки, продлённая до края кадра там, где KV уходил за край
+ * в мастере, — но не дальше ближайшего текста, логотипа или дисклеймера.
+ * Так за окном остаётся только то, что и в мастере было за кадром.
+ */
+export function extendToEdges(
+  zone: RelBox,
+  bleed: { l: boolean; r: boolean; t: boolean; b: boolean },
+  obstacles: readonly RelBox[],
+  width: number,
+  height: number,
+  gap: number,
+): RelBox {
+  let left = zone.x;
+  let top = zone.y;
+  let right = zone.x + zone.w;
+  let bottom = zone.y + zone.h;
+  const spansY = (box: RelBox) => box.y < bottom && box.y + box.h > top;
+  const spansX = (box: RelBox) => box.x < right && box.x + box.w > left;
+  if (bleed.l) {
+    const stop = obstacles.filter((box) => spansY(box) && box.x + box.w <= left + 0.5).map((box) => box.x + box.w + gap);
+    left = Math.max(0, ...stop);
+  }
+  if (bleed.r) {
+    const stop = obstacles.filter((box) => spansY(box) && box.x >= right - 0.5).map((box) => box.x - gap);
+    right = Math.min(width, ...stop);
+  }
+  if (bleed.t) {
+    const stop = obstacles.filter((box) => spansX(box) && box.y + box.h <= top + 0.5).map((box) => box.y + box.h + gap);
+    top = Math.max(0, ...stop);
+  }
+  if (bleed.b) {
+    const stop = obstacles.filter((box) => spansX(box) && box.y >= bottom - 0.5).map((box) => box.y - gap);
+    bottom = Math.min(height, ...stop);
+  }
+  left = Math.min(left, zone.x);
+  top = Math.min(top, zone.y);
+  right = Math.max(right, zone.x + zone.w);
+  bottom = Math.max(bottom, zone.y + zone.h);
+  return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
+}
+
 export interface Sides {
   l: boolean;
   r: boolean;

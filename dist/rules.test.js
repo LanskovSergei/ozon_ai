@@ -733,6 +733,35 @@ function planFrame(input, statedLegalPx = 0) {
     legal: input.legal ? { x: marginL, w: textW, bottom: H - marginB, minH: Math.max(floor(textW), need(textW)), maxH: Math.max(H * 0.3, need(textW)) } : null
   };
 }
+function extendToEdges(zone, bleed, obstacles, width, height, gap) {
+  let left = zone.x;
+  let top = zone.y;
+  let right = zone.x + zone.w;
+  let bottom = zone.y + zone.h;
+  const spansY = (box) => box.y < bottom && box.y + box.h > top;
+  const spansX = (box) => box.x < right && box.x + box.w > left;
+  if (bleed.l) {
+    const stop = obstacles.filter((box) => spansY(box) && box.x + box.w <= left + 0.5).map((box) => box.x + box.w + gap);
+    left = Math.max(0, ...stop);
+  }
+  if (bleed.r) {
+    const stop = obstacles.filter((box) => spansY(box) && box.x >= right - 0.5).map((box) => box.x - gap);
+    right = Math.min(width, ...stop);
+  }
+  if (bleed.t) {
+    const stop = obstacles.filter((box) => spansX(box) && box.y + box.h <= top + 0.5).map((box) => box.y + box.h + gap);
+    top = Math.max(0, ...stop);
+  }
+  if (bleed.b) {
+    const stop = obstacles.filter((box) => spansX(box) && box.y >= bottom - 0.5).map((box) => box.y - gap);
+    bottom = Math.min(height, ...stop);
+  }
+  left = Math.min(left, zone.x);
+  top = Math.min(top, zone.y);
+  right = Math.max(right, zone.x + zone.w);
+  bottom = Math.max(bottom, zone.y + zone.h);
+  return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
+}
 function visualZone(plan, width, height, textBottom, textRight, legalTop, legalRight, topRightBottom) {
   const { margin, gap } = plan;
   const marginRight = plan.marginRight ?? margin;
@@ -2862,5 +2891,19 @@ test("static rows without dpi are built and every delivery file name is unique",
       names.set(key, format.id);
     }
   }
+});
+test("KV window reaches the frame edge where the master bled, but stops at text and legal", () => {
+  const zone = { x: 100, y: 400, w: 800, h: 500 };
+  const legal = { x: 60, y: 960, w: 880, h: 200 };
+  const headline = { x: 60, y: 150, w: 600, h: 200 };
+  const win = extendToEdges(zone, { l: true, r: true, t: false, b: true }, [legal, headline], 1e3, 1200, 20);
+  eq(win.x, 0);
+  eq(win.x + win.w, 1e3);
+  eq(win.y, 400);
+  eq(win.y + win.h, 940);
+  const open = extendToEdges(zone, { l: false, r: true, t: true, b: false }, [headline], 1e3, 1200, 20);
+  eq(open.x, 100);
+  eq(open.y, 370);
+  eq(open.x + open.w, 1e3);
 });
 if (failed > 0) throw new Error(`${failed} failed`);

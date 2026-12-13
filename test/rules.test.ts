@@ -2,7 +2,7 @@ import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch } from "..
 import { DISCLAIMER, disclaimerMatches, disclaimerText, legalBoldRanges } from "../src/shared/brand";
 import { countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, offerMissing, outsideSafe, readingOrderIssues, settleBlocks, type LaidBlock } from "../src/shared/checks";
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
-import { ageFontFloor, aspectOf, compositionOf, legalFontFloor, legalTextHeight, disclaimerBarBox, edgeMarginPx, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
+import { ageFontFloor, aspectOf, compositionOf, extendToEdges, legalFontFloor, legalTextHeight, disclaimerBarBox, edgeMarginPx, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, DOCUMENT_MASTER_SOURCE, isFallbackMasterName, isLayoutDiagram, masterPageNote, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason } from "../src/shared/masters";
 import { AI_FILM, AI_PLAYBACK, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, PARALLAX, PARALLAX_ALPHA, PARALLAX_BATCH, PARALLAX_LOCK, afterTimeoutMs, depthLayers, filmAnimClips, filmStillCacheKey, fullPrompt, layerPrompt, logoClearBox, parallaxFrame, parallaxPose, playableShotName, shotFrameName, shotOpacityKeys, shotSubtitle, stillRole, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
@@ -896,6 +896,21 @@ test("static rows without dpi are built and every delivery file name is unique",
       names.set(key, format.id);
     }
   }
+});
+
+test("KV window reaches the frame edge where the master bled, but stops at text and legal", () => {
+  const zone = { x: 100, y: 400, w: 800, h: 500 };
+  const legal = { x: 60, y: 960, w: 880, h: 200 };
+  const headline = { x: 60, y: 150, w: 600, h: 200 };
+  const win = extendToEdges(zone, { l: true, r: true, t: false, b: true }, [legal, headline], 1000, 1200, 20);
+  eq(win.x, 0);
+  eq(win.x + win.w, 1000);
+  eq(win.y, 400);
+  eq(win.y + win.h, 940);
+  const open = extendToEdges(zone, { l: false, r: true, t: true, b: false }, [headline], 1000, 1200, 20);
+  eq(open.x, 100);
+  eq(open.y, 370);
+  eq(open.x + open.w, 1000);
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);
