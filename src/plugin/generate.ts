@@ -1,7 +1,7 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch, type LayerFacts } from "../shared/adapt";
 import { AGE_MARK, BRAND_COLORS, disclaimerText, legalBoldRanges } from "../shared/brand";
 import { countedRemarks, isLimitationNotice, OVERLAP_SLOTS, settleBlocks, type LaidBlock } from "../shared/checks";
-import { compositionOf, disclaimerBarBox, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, visualZone, type LegalZone } from "../shared/layout";
+import { ageFontFloor, compositionOf, DIGIT_HEIGHT_SHARE, disclaimerBarBox, legalFontFloor, legalTextHeight, X_HEIGHT_SHARE, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, visualZone, type LegalZone } from "../shared/layout";
 import { boxOf, collapseDoubleSpaces, isLogoMark, moveBoxTo, prepareCopy, visualSize } from "./frameTools";
 import type { GenerateRequest } from "../shared/messages";
 import { NO_CONTRACTOR_MASTERS } from "../shared/masters";
@@ -28,6 +28,47 @@ const SECTION_TITLE: Record<Channel, string> = {
 };
 
 let cancelled = false;
+
+const glyphShares = new Map<string, number>();
+
+/** Доля кегля, которую занимают знаки по высоте: строчная «н» или цифры «18». */
+function glyphShare(font: FontName, chars: string, fallback: number): number {
+  const key = `${font.family}|${font.style}|${chars}`;
+  const known = glyphShares.get(key);
+  if (known != null) return known;
+  let share = fallback;
+  let probe: TextNode | null = null;
+  try {
+    probe = figma.createText();
+    probe.fontName = font;
+    probe.fontSize = 100;
+    probe.characters = chars;
+    const bounds = probe.absoluteRenderBounds;
+    if (bounds && bounds.height > 1) share = bounds.height / 100;
+  } catch {
+    share = fallback;
+  } finally {
+    probe?.remove();
+  }
+  glyphShares.set(key, share);
+  return share;
+}
+
+/** Кегль дисклеймера, ниже которого строчная буква меньше ТТ. 0 — ТТ без высоты. */
+function legalFloorOf(format: FormatSpec): number {
+  if (!format.legalLetterPx) return 0;
+  return legalFontFloor(format.legalLetterPx, glyphShare(uiFont("Regular"), "н", X_HEIGHT_SHARE));
+}
+
+function ageFloorOf(format: FormatSpec): number {
+  if (!format.ageDigitPx) return 0;
+  return ageFontFloor(format.ageDigitPx, glyphShare(uiFont("Bold"), "18", DIGIT_HEIGHT_SHARE));
+}
+
+function withLegalFloor(limit: { min: number; max: number }, format: FormatSpec): { min: number; max: number } {
+  const floor = legalFloorOf(format);
+  return { min: Math.max(limit.min, floor), max: Math.max(limit.max, floor) };
+}
 
 export function cancelGeneration(): void {
   cancelled = true;
@@ -415,6 +456,8 @@ export function buildFrame(
       sizeLabel: format.sizeLabel,
       maxTextShare: format.maxTextShare,
       ageMark: drawsAgeMark(format),
+      legalLetterPx: format.legalLetterPx,
+      ageDigitPx: format.ageDigitPx,
     }));
     frame.exportSettings = [{ format: exportKind(format), contentsOnly: true, suffix: "" }];
 
@@ -502,6 +545,8 @@ function composeFrame(
     legal: format.disclaimer === "required",
     textShare: format.maxTextShare,
     insets: customInsets(format),
+    legalFontPx: legalFloorOf(format),
+    legalChars: disclaimerText(format.channel).length,
   }, format.disclaimerMinPx ?? 0);
   const limits = typeLimits(W, H, plan.composition);
   const settled = new Set<SceneNode>();
@@ -555,7 +600,7 @@ function composeFrame(
 
   let legal: FrameNode | null = null;
   if (plan.legal) {
-    legal = createDisclaimer(plan.legal, format, limits.disclaimer, text.size, photo);
+    legal = createDisclaimer(plan.legal, format, withLegalFloor(limits.disclaimer, format), text.size, photo);
     frame.appendChild(legal);
   }
   let beforeVisual = legal ? legal.x + legal.width : text.right;
@@ -727,7 +772,10 @@ function adaptFrame(
   const W = format.widthPx;
   const H = format.heightPx;
   const safe = safeBounds(W, H, customInsets(format) ?? format.safePx);
-  const bar = format.disclaimer === "required" ? disclaimerBarBox(W, H, safe, format.disclaimerMinPx ?? 0) : null;
+  const legalNeed = legalTextHeight(disclaimerText(format.channel).length, legalFloorOf(format), safe.w);
+  const bar = format.disclaimer === "required"
+    ? disclaimerBarBox(W, H, safe, Math.max(format.disclaimerMinPx ?? 0, legalNeed))
+    : null;
   const room = bar
     ? { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, Math.min(safe.y + safe.h, bar.y) - safe.y) }
     : safe;
@@ -767,7 +815,7 @@ function adaptFrame(
       maxH: Math.max(bar.h, safe.h),
       fixedY: bar.y,
       fixedH: bar.h,
-    }, format, limits.disclaimer, headlineSizeOf(pending), photo);
+    }, format, withLegalFloor(limits.disclaimer, format), headlineSizeOf(pending), photo);
     frame.appendChild(legal);
   }
   if (age) {
@@ -875,11 +923,14 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
     if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
   }
   const room = zone.fixedH != null ? zone.fixedH - pad * 2 : Math.max(floor, Math.min(zone.maxH - pad * 2, text.height));
-  while (text.height > room + 0.5 && size > 4) {
-    size = Math.max(4, size - 0.5);
+  // Ниже кегля из ТТ не уменьшаем: тогда растёт плашка, а не мельчает буква.
+  const ttFloor = Math.max(4, legalFloorOf(format));
+  while (text.height > room + 0.5 && size > ttFloor) {
+    size = Math.max(ttFloor, size - 0.5);
     text.fontSize = size;
   }
-  const band = Math.max(zone.fixedH ?? Math.max(zone.minH, Math.min(zone.maxH, text.height + pad * 2)), 4);
+  const fitted = zone.fixedH ?? Math.max(zone.minH, Math.min(zone.maxH, text.height + pad * 2));
+  const band = Math.max(fitted, text.height + pad * 2, 4);
   wrap.resize(Math.max(4, zone.w), band);
   text.x = pad;
   text.y = zone.fixedH != null ? Math.max(0, (band - text.height) / 2) : Math.max(0, band - pad - text.height);
@@ -901,10 +952,10 @@ function polishFrame(frame: FrameNode, format: FormatSpec): void {
   uniformLogoScale(frame);
   ensureAge(frame, format);
   if (format.maxTextShare && format.maxTextShare > 0) keepTextShare(frame, format.maxTextShare);
-  enforceTypeOrder(frame);
+  enforceTypeOrder(frame, format);
   polishLegal(frame, format);
   applySettle(frame, format);
-  enforceTypeOrder(frame);
+  enforceTypeOrder(frame, format);
   syncSlotBounds(frame);
   addAdLabel(frame, format);
   keepBadgesClear(frame);
@@ -916,10 +967,11 @@ function polishLegal(frame: FrameNode, format: FormatSpec): void {
   if (!wrap) return;
   const text = wrap.findOne((node) => node.type === "TEXT") as TextNode | null;
   const pad = text ? Math.max(0, text.x) : 0;
+  const ttFloor = Math.max(4, legalFloorOf(format));
   if (text && text.fontSize !== figma.mixed) {
     let size = text.fontSize;
-    while (text.height > frame.height * 0.5 && size > 4) {
-      size = Math.max(4, size - 0.5);
+    while (text.height > frame.height * 0.5 && size > ttFloor) {
+      size = Math.max(ttFloor, size - 0.5);
       text.fontSize = size;
     }
   }
@@ -935,8 +987,8 @@ function polishLegal(frame: FrameNode, format: FormatSpec): void {
   wrap.y = grown.y;
   if (text && text.fontSize !== figma.mixed) {
     let size = text.fontSize;
-    while (text.height > wrap.height - pad + 0.5 && size > 4) {
-      size = Math.max(4, size - 0.5);
+    while (text.height > wrap.height - pad + 0.5 && size > ttFloor) {
+      size = Math.max(ttFloor, size - 0.5);
       text.fontSize = size;
     }
   }
@@ -993,7 +1045,7 @@ function ensureAge(frame: FrameNode, format: FormatSpec): void {
   age.y = pad.top;
 }
 
-function enforceTypeOrder(frame: FrameNode): void {
+function enforceTypeOrder(frame: FrameNode, format: FormatSpec): void {
   const heads = slotTexts(frame, "headline");
   const subs = slotTexts(frame, "subhead");
   const legal = disclaimerTextNode(frame);
@@ -1001,7 +1053,8 @@ function enforceTypeOrder(frame: FrameNode): void {
   const subSize = maxTextSize(subs);
   if (headSize > 0 && subSize >= headSize) setTextSize(subs, headSize - 1);
   const top = headSize > 0 && subSize > 0 ? Math.min(maxTextSize(subs), headSize) : headSize || subSize;
-  if (legal && top > 0 && textSize(legal) >= top) setTextSize([legal], top - 1);
+  // Дисклеймер мельче заголовка, но не мельче ТТ: если ТТ требует больше, растёт заголовок.
+  if (legal && top > 0 && textSize(legal) >= top) setTextSize([legal], Math.max(legalFloorOf(format), top - 1));
   const legalSize = legal ? textSize(legal) : 0;
   const nextHead = maxTextSize(heads);
   if (nextHead > 0 && legalSize > 0 && nextHead <= legalSize) setTextSize(heads, legalSize + 1);
@@ -1144,7 +1197,7 @@ function createAgeMark(format: FormatSpec, photo: boolean): FrameNode {
   text.name = "age-mark";
   text.fontName = uiFont("Bold");
   text.characters = AGE_MARK;
-  text.fontSize = Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03));
+  text.fontSize = Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03), ageFloorOf(format));
   text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
   text.textAutoResize = "WIDTH_AND_HEIGHT";
   const pad = photo ? Math.max(3, Math.round(text.fontSize * 0.4)) : 0;

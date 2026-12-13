@@ -45,6 +45,9 @@
     return DISCLAIMER;
   }
 
+  // src/shared/layout.ts
+  var AGE_TO_LEGAL = 1.75;
+
   // src/shared/units.ts
   function mmToPx(mm, dpi) {
     return Math.round(mm / 25.4 * dpi);
@@ -80,11 +83,13 @@
       widthMm: args.printW,
       heightMm: args.printH,
       dpi: args.dpi,
-      disclaimerMinPx: disclaimerMinPx || void 0
+      disclaimerMinPx: disclaimerMinPx || void 0,
+      legalLetterPx: stated || void 0,
+      ageDigitPx: args.ageMm ? mmToPx(args.ageMm, args.dpi) : stated ? Math.round(stated * AGE_TO_LEGAL) : void 0
     };
   }
   function motion(args) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     const area = args.disclaimer === "required" ? Math.ceil(args.height * 0.05) : 0;
     const stated = (_a = args.disclaimerPx) != null ? _a : 0;
     const disclaimerMinPx = args.disclaimer === "required" ? Math.max(stated, area) : void 0;
@@ -106,7 +111,9 @@
       hint: args.hint,
       durationSec: args.durationSec,
       maxKb: args.maxKb,
-      disclaimerMinPx
+      disclaimerMinPx,
+      legalLetterPx: args.disclaimer === "required" && stated > 0 ? stated : void 0,
+      ageDigitPx: (_e = args.agePx) != null ? _e : stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0
     };
   }
   function banner(args) {
@@ -156,8 +163,9 @@
       infoH: 2800,
       dpi: 60,
       disclaimerMm: 35,
+      ageMm: 105,
       sizeLabel: "5700x2900",
-      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 5700\xD72900 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5600\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 35 \u043C\u043C, 60 dpi, TIFF."
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 5700\xD72900 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5600\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 35 \u043C\u043C (\u0432\u044B\u0441\u043E\u0442\u0430 \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u044B), 18+ 105 \u043C\u043C (\u0432\u044B\u0441\u043E\u0442\u0430 \u0446\u0438\u0444\u0440\u044B, \u0422\u0422-135 Russ), 60 dpi, TIFF."
     }),
     printFormat({
       id: "ooh-bb-6000x3000-60-29",
@@ -230,20 +238,56 @@
       disclaimerMm: 29,
       sizeLabel: "6150x3000",
       hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6150\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 29 \u043C\u043C, 60 dpi, TIF."
+    }),
+    printFormat({
+      id: "ooh-prism-5800x3000",
+      title: "BB 6\xD73 \u043F\u0440\u0438\u0437\u043C\u0430 5800\xD73000",
+      printW: 5800,
+      printH: 3e3,
+      infoW: 5600,
+      infoH: 2800,
+      dpi: 60,
+      areaDisclaimer: true,
+      sizeLabel: "5800x3000",
+      hint: "\u041F\u0440\u0438\u0437\u043C\u0430\u0442\u0440\u043E\u043D 5,8\xD73,0 \u043C, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043D\u0435 \u0431\u043B\u0438\u0436\u0435 10 \u0441\u043C \u043E\u0442 \u043A\u0440\u0430\u044F. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438. \u0412 \u0422\u0422 \u043D\u0435\u0442 dpi \u2014 \u0432\u0437\u044F\u0442\u043E 60, \u043A\u0430\u043A \u0443 \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0445 BB, \u0443\u0442\u043E\u0447\u043D\u0438\u0442\u0435 \u0443 \u043E\u043F\u0435\u0440\u0430\u0442\u043E\u0440\u0430. TIFF."
+    }),
+    printFormat({
+      id: "ooh-bb-6000x3000-nodpi",
+      title: "BB 6\xD73 6000\xD73000 \xB7 \u0431\u0435\u0437 dpi",
+      printW: 6e3,
+      printH: 3e3,
+      infoW: 5800,
+      infoH: 2800,
+      dpi: 60,
+      areaDisclaimer: true,
+      sizeLabel: "6000x3000",
+      hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6000\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, TIFF. \u0412 \u0422\u0422 \u043D\u0435\u0442 dpi \u0438 \u0432\u044B\u0441\u043E\u0442\u044B \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u2014 \u0432\u0437\u044F\u0442\u043E 60 dpi \u0438 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438, \u0443\u0442\u043E\u0447\u043D\u0438\u0442\u0435 \u0443 \u043E\u043F\u0435\u0440\u0430\u0442\u043E\u0440\u0430."
+    }),
+    printFormat({
+      id: "ooh-prism-6000x2800",
+      title: "BB 6\xD73 \u043F\u0440\u0438\u0437\u043C\u0430 6000\xD72800",
+      printW: 6e3,
+      printH: 2800,
+      infoW: 5800,
+      infoH: 2600,
+      dpi: 60,
+      areaDisclaimer: true,
+      sizeLabel: "6000x2800",
+      hint: "\u041F\u0440\u0438\u0437\u043C\u0430\u0442\u0440\u043E\u043D 6\xD72,8 \u043C (\u0440\u0430\u0437\u043C\u0435\u0440 \u0438\u0437 \u0422\u0422 \u043F\u043E \u0441\u0441\u044B\u043B\u043A\u0435, \u0432 \u0442\u0430\u0431\u043B\u0438\u0446\u0435 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u0430\u044F), \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043D\u0435 \u0431\u043B\u0438\u0436\u0435 10 \u0441\u043C \u043E\u0442 \u043A\u0440\u0430\u044F. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438. \u0412 \u0422\u0422 \u043D\u0435\u0442 dpi \u2014 \u0432\u0437\u044F\u0442\u043E 60. TIFF."
     })
   ];
   var DOOH = [
     motion({ channel: "dooh", id: "dooh-dbs-2160x3840", title: "DBS 0,81\xD71,44", width: 2160, height: 3840, durationSec: 5, disclaimer: "required", disclaimerPx: 25, defaultOn: true, hint: "2160\xD73840, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 25 px." }),
     motion({ channel: "dooh", id: "dooh-dcf-416x572", title: "DCF 1,2\xD71,8 416\xD7572", width: 416, height: 572, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "416\xD7572, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px." }),
     motion({ channel: "dooh", id: "dooh-dcf-512x704", title: "DCF 1,2\xD71,8 512\xD7704", width: 512, height: 704, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "512\xD7704, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 8 px." }),
-    motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15\xD75 1248\xD7416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "1248\xD7416, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px." }),
+    motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15\xD75 1248\xD7416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, agePx: 27, hint: "1248\xD7416, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px \u043F\u043E \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u0435, 18+ 27 px \u043F\u043E \u0446\u0438\u0444\u0440\u0435 (\u0422\u0422-10 Russ)." }),
     motion({ channel: "dooh", id: "dooh-dss-900x300", title: "DSS 15\xD75 900\xD7300", width: 900, height: 300, durationSec: 5, disclaimer: "required", hint: "900\xD7300, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438." }),
     motion({ channel: "dooh", id: "dooh-dcb-440x320", title: "DCB 3,7\xD72,7 440\xD7320", width: 440, height: 320, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "440\xD7320, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
     motion({ channel: "dooh", id: "dooh-dcb-770x562", title: "DCB 3,7\xD72,7 770\xD7562", width: 770, height: 562, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "770\xD7562, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
     motion({ channel: "dooh", id: "dooh-dcb-960x720", title: "DCB 3,7\xD72,7 960\xD7720", width: 960, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "960\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
     motion({ channel: "dooh", id: "dooh-dcb-768x544", title: "DCB 4\xD73 768\xD7544", width: 768, height: 544, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "768\xD7544, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 8 px." }),
     motion({ channel: "dooh", id: "dooh-dbb-1152x576", title: "DBB 6\xD73 1152\xD7576", width: 1152, height: 576, durationSec: 5, disclaimer: "required", hint: "1152\xD7576, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438." }),
-    motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, agePx: 35, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px \u043F\u043E \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u0435, 18+ 35 px \u043F\u043E \u0446\u0438\u0444\u0440\u0435, \u043F\u043E\u043B\u0443\u0436\u0438\u0440\u043D\u044B\u0439 (\u0422\u0422-1 Russ)." }),
     motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6\xD73 540\xD7270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540\xD7270, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
     motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6\xD73 592\xD7304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592\xD7304, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
     motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
