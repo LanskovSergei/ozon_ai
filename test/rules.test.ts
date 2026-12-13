@@ -2,7 +2,7 @@ import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch } from "..
 import { DISCLAIMER, disclaimerMatches, disclaimerText, legalBoldRanges } from "../src/shared/brand";
 import { countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, offerMissing, outsideSafe, readingOrderIssues, settleBlocks, type LaidBlock } from "../src/shared/checks";
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
-import { aspectOf, compositionOf, disclaimerBarBox, edgeMarginPx, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
+import { ageFontFloor, aspectOf, compositionOf, legalFontFloor, legalTextHeight, disclaimerBarBox, edgeMarginPx, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, DOCUMENT_MASTER_SOURCE, isFallbackMasterName, isLayoutDiagram, masterPageNote, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason } from "../src/shared/masters";
 import { AI_FILM, AI_PLAYBACK, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, afterTimeoutMs, filmAnimClips, filmStillCacheKey, fullPrompt, logoClearBox, playableShotName, shotFrameName, shotOpacityKeys, shotSubtitle, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
@@ -79,14 +79,17 @@ test("ai file carries no disclaimer", () => {
 
 test("starter list follows the TT sheets", () => {
   const count = (channel: string) => STARTER_FORMATS.filter((format) => format.channel === channel).length;
-  eq(count("ooh"), 8);
+  eq(count("ooh"), 11);
   eq(count("dooh"), 18);
   eq(count("digital"), 44);
   eq(count("ai"), 1);
   const ids = new Set(STARTER_FORMATS.map((format) => format.id));
   eq(ids.size, STARTER_FORMATS.length);
-  if (STARTER_FORMATS.some((format) => format.widthMm === 5800)) throw new Error("row without dpi must stay out");
-  if (STARTER_FORMATS.some((format) => format.widthMm === 6000 && !format.dpi)) throw new Error("6000x3000 without dpi must stay out");
+  // Строки без dpi собираются при 60 dpi и говорят об этом в подсказке.
+  for (const format of STARTER_FORMATS.filter((item) => item.id.includes("prism") || item.id.endsWith("nodpi"))) {
+    eq(format.dpi, 60);
+    if (!format.hint?.includes("60")) throw new Error(`${format.id}: hint must name the assumed dpi`);
+  }
   if (STARTER_FORMATS.some((format) => format.title.startsWith("MF"))) throw new Error("DOOH MF has no pixels");
   const rent = STARTER_FORMATS.find((format) => format.id === "dig-rent-400x300");
   if (!rent || rent.disclaimer !== "omit") throw new Error("native rent disclaimer cell is a dash");
@@ -793,6 +796,54 @@ test("scanners export svg and gnezdo keeps a webp name", () => {
   const gifNote = filesFor(gif, "кампания", "Банкирос")[0].note ?? "";
   if (!webp.includes("convert-delivery.mjs") || !webp.includes("200")) throw new Error(webp);
   if (!gifNote.includes("convert-delivery.mjs") || !gifNote.includes("150")) throw new Error(gifNote);
+});
+
+test("operator TT sizes: disclaimer letter and 18+ digit come through to the formats", () => {
+  const dbb = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-5");
+  const dss = STARTER_FORMATS.find((format) => format.id === "dooh-dss-1248x416");
+  const bb = STARTER_FORMATS.find((format) => format.id === "ooh-bb-5700x2900-60");
+  const dcf = STARTER_FORMATS.find((format) => format.id === "dooh-dcf-416x572");
+  if (!dbb || !dss || !bb || !dcf) throw new Error("missing TT format");
+  eq(dbb.legalLetterPx, 20);
+  eq(dbb.ageDigitPx, 35);
+  eq(dss.ageDigitPx, 27);
+  eq(bb.legalLetterPx, mmToPx(35, 60));
+  eq(bb.ageDigitPx, mmToPx(105, 60));
+  eq(dcf.ageDigitPx, Math.round(10 * 1.75));
+  // 20 px по строчной букве при x-height 0,5 — кегль не меньше 40.
+  eq(legalFontFloor(20, 0.5), 40);
+  eq(ageFontFloor(35, 0.7), 50);
+  eq(legalFontFloor(undefined), 0);
+});
+
+test("a TT-sized disclaimer that does not fit the column goes full width under the text", () => {
+  const chars = disclaimerText("dooh").length;
+  const plan = planFrame({
+    width: 1440, height: 720, safePx: 20, logoAspect: 6, stackedLogo: false, ageW: 60, ageH: 60, legal: true,
+    legalFontPx: 40, legalChars: chars,
+  }, 36);
+  if (!plan.legal) throw new Error("no legal");
+  eq(plan.composition, "split");
+  if (plan.legal.w < 1440 * 0.9) throw new Error(`legal stays in the column: ${plan.legal.w}`);
+  if (plan.legal.minH < legalTextHeight(chars, 40, plan.legal.w)) throw new Error("legal band too low for the TT size");
+  if (plan.text.y + plan.text.h > plan.legal.bottom - plan.legal.minH + 1) throw new Error("text zone runs into the legal");
+  const small = planFrame({ width: 1440, height: 720, safePx: 20, logoAspect: 6, stackedLogo: false, ageW: 60, ageH: 60, legal: true }, 36);
+  if (!small.legal || small.legal.w > 1440 * 0.6) throw new Error("without a TT size the legal keeps the column");
+});
+
+test("static rows without dpi are built and every delivery file name is unique", () => {
+  for (const id of ["ooh-prism-5800x3000", "ooh-bb-6000x3000-nodpi", "ooh-prism-6000x2800"]) {
+    if (!STARTER_FORMATS.some((format) => format.id === id)) throw new Error(`missing ${id}`);
+  }
+  const names = new Map<string, string>();
+  for (const format of STARTER_FORMATS) {
+    for (const file of filesFor(format, "Кредитная карта", "Агентство")) {
+      const key = `${file.folder}/${file.filename}`;
+      const other = names.get(key);
+      if (other) throw new Error(`${key}: ${other} и ${format.id}`);
+      names.set(key, format.id);
+    }
+  }
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);

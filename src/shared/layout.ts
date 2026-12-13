@@ -252,6 +252,37 @@ export function compositionOf(width: number, height: number): Composition {
   return "stack";
 }
 
+/** Запасные доли кегля, если шрифт не измерить: строчная «н» и цифра. */
+export const X_HEIGHT_SHARE = 0.5;
+export const DIGIT_HEIGHT_SHARE = 0.7;
+/**
+ * Если в ТТ есть высота дисклеймера, но нет высоты 18+, цифра не ниже 1,75 буквы
+ * дисклеймера: меньшее отношение из ТТ Russ (20/35 px DBB, 10/27 px DSS, 35/105 мм BB).
+ */
+export const AGE_TO_LEGAL = 1.75;
+
+/** Наименьший кегль, при котором строчная буква не ниже ТТ. */
+export function legalFontFloor(letterPx: number | undefined, xShare = X_HEIGHT_SHARE): number {
+  if (!letterPx || letterPx <= 0) return 0;
+  return Math.ceil(letterPx / Math.max(0.2, xShare));
+}
+
+/** Наименьший кегль 18+, при котором цифра не ниже ТТ. */
+export function ageFontFloor(digitPx: number | undefined, digitShare = DIGIT_HEIGHT_SHARE): number {
+  if (!digitPx || digitPx <= 0) return 0;
+  return Math.ceil(digitPx / Math.max(0.3, digitShare));
+}
+
+/**
+ * Оценка высоты набивки дисклеймера: средняя ширина знака 0,6 кегля
+ * (две первые строки заглавными), интерлиньяж 110%, три абзаца.
+ */
+export function legalTextHeight(chars: number, fontPx: number, width: number): number {
+  if (chars <= 0 || fontPx <= 0) return 0;
+  const lines = Math.ceil((chars * fontPx * 0.6) / Math.max(1, width)) + 2;
+  return Math.ceil(lines * fontPx * 1.1);
+}
+
 export interface PlanInput {
   width: number;
   height: number;
@@ -267,6 +298,9 @@ export interface PlanInput {
   textShare?: number;
   /** Разные поля листа (Native Rent, DBB). Без них действует один safePx. */
   insets?: Insets;
+  /** Наименьший кегль дисклеймера по ТТ и длина его текста. */
+  legalFontPx?: number;
+  legalChars?: number;
 }
 
 export interface LegalZone {
@@ -362,9 +396,28 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
     };
   }
 
+  const need = (zoneW: number) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
+
   if (composition === "split") {
     const colW = (W - marginL - marginR - gap) * 0.46;
     const textY = logo.y + logo.h + gap;
+    if (input.legal && need(colW) > H * 0.45) {
+      // Кегль из ТТ не помещается в колонку: дисклеймер на всю ширину внизу.
+      const fullW = W - marginL - marginR;
+      const legalH = Math.max(floor(fullW), need(fullW));
+      const textH = Math.max(1, Math.min(H * (input.textShare ? 0.24 : 0.4), H - marginB - legalH - gap - textY));
+      return {
+        composition,
+        margin,
+        marginRight: marginR,
+        marginBottom: marginB,
+        gap,
+        logo,
+        age,
+        text: { x: marginL, y: textY, w: colW, h: textH },
+        legal: { x: marginL, w: fullW, bottom: H - marginB, minH: legalH, maxH: Math.max(H * 0.45, legalH) },
+      };
+    }
     return {
       composition,
       margin,
@@ -375,7 +428,7 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
       age,
       text: { x: marginL, y: textY, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
       legal: input.legal
-        ? { x: marginL, w: colW, bottom: H - marginB, minH: floor(colW), maxH: H * 0.45 }
+        ? { x: marginL, w: colW, bottom: H - marginB, minH: Math.max(floor(colW), need(colW)), maxH: H * 0.45 }
         : null,
     };
   }
@@ -392,7 +445,7 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
     age,
     text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
     legal: input.legal
-      ? { x: marginL, w: textW, bottom: H - marginB, minH: floor(textW), maxH: H * 0.3 }
+      ? { x: marginL, w: textW, bottom: H - marginB, minH: Math.max(floor(textW), need(textW)), maxH: Math.max(H * 0.3, need(textW)) }
       : null,
   };
 }

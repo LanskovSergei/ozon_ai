@@ -1,4 +1,5 @@
 import type { Channel, DisclaimerMode, FileKind, FormatSpec } from "./types";
+import { AGE_TO_LEGAL } from "./layout";
 import { mmToPx } from "./units";
 
 /**
@@ -6,9 +7,9 @@ import { mmToPx } from "./units";
  * Мастера KV_Trail 1920×1080 и KV_Trail1 1080×1920 в таблицу носителей не входят.
  * Слайды 16:9 дизайн-системы тоже не носители.
  *
- * Не попали в список, потому что из строки нельзя собрать кадр:
- * статика 5800×3000 без dpi, 6000×3000 без dpi, строка BB без размера;
- * DOOH MF без размера в пикселях.
+ * Строки статики без dpi (призма 5,8×3, BB 6000×3000, призма 6×2,8 — размер
+ * из её ТТ) собираются при 60 dpi, как остальные BB листа; дисклеймер — 5% площади.
+ * DOOH MF без размера в пикселях в список не попал.
  */
 
 const AD_LABEL = "Реклама. Рекламодатель: ООО «ОЗОН Банк», ИНН 9703077050";
@@ -22,6 +23,8 @@ function printFormat(args: {
   infoH: number;
   dpi: number;
   disclaimerMm?: number;
+  /** Высота цифры 18+ из ТТ оператора, мм. */
+  ageMm?: number;
   areaDisclaimer?: boolean;
   sizeLabel: string;
   defaultOn?: boolean;
@@ -54,6 +57,8 @@ function printFormat(args: {
     heightMm: args.printH,
     dpi: args.dpi,
     disclaimerMinPx: disclaimerMinPx || undefined,
+    legalLetterPx: stated || undefined,
+    ageDigitPx: args.ageMm ? mmToPx(args.ageMm, args.dpi) : stated ? Math.round(stated * AGE_TO_LEGAL) : undefined,
   };
 }
 
@@ -67,6 +72,8 @@ function motion(args: {
   maxKb?: number;
   disclaimer: DisclaimerMode;
   disclaimerPx?: number;
+  /** Высота цифры 18+ из ТТ оператора, px. */
+  agePx?: number;
   safePx?: number;
   safeTopPx?: number;
   safeRightPx?: number;
@@ -98,6 +105,8 @@ function motion(args: {
     durationSec: args.durationSec,
     maxKb: args.maxKb,
     disclaimerMinPx,
+    legalLetterPx: args.disclaimer === "required" && stated > 0 ? stated : undefined,
+    ageDigitPx: args.agePx ?? (stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : undefined),
   };
 }
 
@@ -167,8 +176,9 @@ const OOH: FormatSpec[] = [
     infoH: 2800,
     dpi: 60,
     disclaimerMm: 35,
+    ageMm: 105,
     sizeLabel: "5700x2900",
-    hint: "Запечатка 5700×2900 мм, инфополе 5600×2800 мм, дисклеймер 35 мм, 60 dpi, TIFF.",
+    hint: "Запечатка 5700×2900 мм, инфополе 5600×2800 мм, дисклеймер 35 мм (высота строчной буквы), 18+ 105 мм (высота цифры, ТТ-135 Russ), 60 dpi, TIFF.",
   }),
   printFormat({
     id: "ooh-bb-6000x3000-60-29",
@@ -242,20 +252,56 @@ const OOH: FormatSpec[] = [
     sizeLabel: "6150x3000",
     hint: "Запечатка 6150×3000 мм, инфополе 5800×2800 мм, дисклеймер 29 мм, 60 dpi, TIF.",
   }),
+  printFormat({
+    id: "ooh-prism-5800x3000",
+    title: "BB 6×3 призма 5800×3000",
+    printW: 5800,
+    printH: 3000,
+    infoW: 5600,
+    infoH: 2800,
+    dpi: 60,
+    areaDisclaimer: true,
+    sizeLabel: "5800x3000",
+    hint: "Призматрон 5,8×3,0 м, значимое не ближе 10 см от края. Дисклеймер не меньше 5% площади. В ТТ нет dpi — взято 60, как у остальных BB, уточните у оператора. TIFF.",
+  }),
+  printFormat({
+    id: "ooh-bb-6000x3000-nodpi",
+    title: "BB 6×3 6000×3000 · без dpi",
+    printW: 6000,
+    printH: 3000,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 60,
+    areaDisclaimer: true,
+    sizeLabel: "6000x3000",
+    hint: "Запечатка 6000×3000 мм, инфополе 5800×2800 мм, TIFF. В ТТ нет dpi и высоты дисклеймера — взято 60 dpi и 5% площади, уточните у оператора.",
+  }),
+  printFormat({
+    id: "ooh-prism-6000x2800",
+    title: "BB 6×3 призма 6000×2800",
+    printW: 6000,
+    printH: 2800,
+    infoW: 5800,
+    infoH: 2600,
+    dpi: 60,
+    areaDisclaimer: true,
+    sizeLabel: "6000x2800",
+    hint: "Призматрон 6×2,8 м (размер из ТТ по ссылке, в таблице строка пустая), значимое не ближе 10 см от края. Дисклеймер не меньше 5% площади. В ТТ нет dpi — взято 60. TIFF.",
+  }),
 ];
 
 const DOOH: FormatSpec[] = [
   motion({ channel: "dooh", id: "dooh-dbs-2160x3840", title: "DBS 0,81×1,44", width: 2160, height: 3840, durationSec: 5, disclaimer: "required", disclaimerPx: 25, defaultOn: true, hint: "2160×3840, 5 с, H.264. Дисклеймер 25 px." }),
   motion({ channel: "dooh", id: "dooh-dcf-416x572", title: "DCF 1,2×1,8 416×572", width: 416, height: 572, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "416×572, 5 с, H.264. Дисклеймер 10 px." }),
   motion({ channel: "dooh", id: "dooh-dcf-512x704", title: "DCF 1,2×1,8 512×704", width: 512, height: 704, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "512×704, 5 с, H.264. Дисклеймер 8 px." }),
-  motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15×5 1248×416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "1248×416, 5 с, H.264. Дисклеймер 10 px." }),
+  motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15×5 1248×416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, agePx: 27, hint: "1248×416, 5 с, H.264. Дисклеймер 10 px по строчной букве, 18+ 27 px по цифре (ТТ-10 Russ)." }),
   motion({ channel: "dooh", id: "dooh-dss-900x300", title: "DSS 15×5 900×300", width: 900, height: 300, durationSec: 5, disclaimer: "required", hint: "900×300, 5 с, H.264. Дисклеймер не меньше 5% площади." }),
   motion({ channel: "dooh", id: "dooh-dcb-440x320", title: "DCB 3,7×2,7 440×320", width: 440, height: 320, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "440×320, 5 с, H.264. Дисклеймер 7 px." }),
   motion({ channel: "dooh", id: "dooh-dcb-770x562", title: "DCB 3,7×2,7 770×562", width: 770, height: 562, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "770×562, 5 с, H.264. Дисклеймер 9 px." }),
   motion({ channel: "dooh", id: "dooh-dcb-960x720", title: "DCB 3,7×2,7 960×720", width: 960, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "960×720, 5 с, H.264. Дисклеймер 9 px." }),
   motion({ channel: "dooh", id: "dooh-dcb-768x544", title: "DCB 4×3 768×544", width: 768, height: 544, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "768×544, 5 с, H.264. Дисклеймер 8 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-1152x576", title: "DBB 6×3 1152×576", width: 1152, height: 576, durationSec: 5, disclaimer: "required", hint: "1152×576, 5 с, H.264. Дисклеймер не меньше 5% площади." }),
-  motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6×3 1440×720 · 5 с", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440×720, 5 с, H.264. Дисклеймер 20 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6×3 1440×720 · 5 с", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, agePx: 35, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440×720, 5 с, H.264. Дисклеймер 20 px по строчной букве, 18+ 35 px по цифре, полужирный (ТТ-1 Russ)." }),
   motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6×3 540×270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540×270, 5 с, H.264. Дисклеймер 7 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6×3 592×304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592×304, 5 с, H.264. Дисклеймер 9 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6×3 720×360 · 5 с", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720×360, 5 с. В ТТ также AVI. Дисклеймер 30 px." }),

@@ -468,6 +468,336 @@ function geometryRemarks(blocks, frameW, frameH, pad, disclaimerRequired) {
   return issues;
 }
 
+// src/shared/layout.ts
+function aspectOf(width, height) {
+  const ratio = width / height;
+  if (height <= 120 || height <= 250 && ratio >= 4) return "strip";
+  if (ratio <= 0.45) return "skyscraper";
+  if (ratio >= 1.2) return "landscape";
+  if (ratio <= 0.85) return "portrait";
+  return "square";
+}
+var SAME_RATIO_GAP = 0.04;
+function needsReflow(masterW, masterH, targetW, targetH) {
+  if (masterW <= 0 || masterH <= 0 || targetW <= 0 || targetH <= 0) return false;
+  return Math.abs(Math.log(targetW / targetH / (masterW / masterH))) > SAME_RATIO_GAP;
+}
+function fitCluster(items, zone, anchor) {
+  if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
+    return items.map((item) => ({ k: 1, x: item.x, y: item.y }));
+  }
+  const minX = Math.min(...items.map((item) => item.x));
+  const minY = Math.min(...items.map((item) => item.y));
+  const maxX = Math.max(...items.map((item) => item.x + item.w));
+  const maxY = Math.max(...items.map((item) => item.y + item.h));
+  const blockW = Math.max(1, maxX - minX);
+  const blockH = Math.max(1, maxY - minY);
+  const fitted = Math.min(zone.w / blockW, zone.h / blockH);
+  const k = fitted > 0 ? fitted : 1;
+  const usedW = blockW * k;
+  const usedH = blockH * k;
+  const originX = anchor === "center" ? zone.x + (zone.w - usedW) / 2 : zone.x;
+  const originY = anchor === "center" ? zone.y + (zone.h - usedH) / 2 : zone.y;
+  return items.map((item) => ({
+    k,
+    x: originX + (item.x - minX) * k,
+    y: originY + (item.y - minY) * k
+  }));
+}
+function edgeMarginPx(logoHeight, stacked) {
+  if (!(logoHeight > 0)) return 0;
+  return Math.round(logoHeight * (stacked ? 1 / 3 : 1));
+}
+function shiftLogoBlock(boxes, frameW, frameH, safePx) {
+  if (boxes.length === 0 || frameW <= 0 || frameH <= 0) return boxes.map((box) => ({ x: box.x, y: box.y }));
+  const safeX = typeof safePx === "number" ? safePx : safePx.x;
+  const safeY = typeof safePx === "number" ? safePx : safePx.y;
+  const primary = boxes.reduce((best, box) => box.w * box.h > best.w * best.h ? box : best);
+  const mark = edgeMarginPx(primary.h, primary.h > primary.w);
+  const insetX = Math.max(0, safeX, mark);
+  const insetY = Math.max(0, safeY, mark);
+  const minX = Math.min(...boxes.map((box) => box.x));
+  const minY = Math.min(...boxes.map((box) => box.y));
+  const maxR = Math.max(...boxes.map((box) => box.x + box.w));
+  const maxB = Math.max(...boxes.map((box) => box.y + box.h));
+  let dx = insetX - minX;
+  if (maxR + dx > frameW) dx -= maxR + dx - frameW;
+  if (minX + dx < 0) dx = -minX;
+  let dy = minY < insetY ? insetY - minY : 0;
+  if (maxB + dy > frameH) dy -= maxB + dy - frameH;
+  if (minY + dy < 0) dy = -minY;
+  return boxes.map((box) => ({ x: box.x + dx, y: box.y + dy }));
+}
+function disclaimerBandPx(width, height, safeH, statedPx = 0) {
+  const areaFloor = Math.ceil(Math.max(0, height) * DISCLAIMER_MIN_AREA);
+  const aspect = aspectOf(width, height);
+  const ratio = aspect === "strip" ? 0.36 : aspect === "skyscraper" ? 0.2 : 0.16;
+  const designed = Math.max(20, Math.round(Math.max(0, height) * ratio));
+  const room = Math.max(4, Math.round(Math.max(0, safeH)));
+  const band = Math.max(areaFloor, statedPx, Math.min(designed, Math.round(room * 0.42)));
+  return Math.max(4, Math.min(band, room));
+}
+function uniformInset(width, height, inset) {
+  const safe = Math.max(0, Math.min(inset, Math.floor(width / 4), Math.floor(height / 4)));
+  return { top: safe, right: safe, bottom: safe, left: safe };
+}
+function safeInsets(width, height, format) {
+  const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+  if (!custom) return uniformInset(width, height, format.safePx);
+  return {
+    top: Math.max(0, format.safeTopPx ?? 0),
+    right: Math.max(0, format.safeRightPx ?? 0),
+    bottom: Math.max(0, format.safeBottomPx ?? 0),
+    left: Math.max(0, format.safeLeftPx ?? 0)
+  };
+}
+function safeBounds(width, height, inset) {
+  const pad = typeof inset === "number" ? uniformInset(width, height, inset) : inset;
+  return {
+    x: pad.left,
+    y: pad.top,
+    w: Math.max(1, width - pad.left - pad.right),
+    h: Math.max(1, height - pad.top - pad.bottom)
+  };
+}
+function disclaimerBarBox(frameW, frameH, safe, statedPx = 0) {
+  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+  const designed = disclaimerBandPx(frameW, frameH, safe.h, statedPx);
+  const width = Math.max(1, Math.round(Math.min(frameW, safe.w)));
+  const room = Math.max(1, Math.round(Math.min(safe.h, frameH)));
+  const needed = Math.ceil(minArea / width);
+  if (needed <= room) {
+    const height2 = Math.min(room, Math.max(designed, needed, 4));
+    const y = Math.round(safe.y + safe.h - height2);
+    return {
+      x: Math.round(safe.x),
+      y: Math.max(0, Math.min(y, frameH - height2)),
+      w: width,
+      h: height2
+    };
+  }
+  const fullW = Math.max(1, Math.round(frameW));
+  const height = Math.min(frameH, Math.max(4, designed, Math.ceil(minArea / fullW)));
+  return { x: 0, y: Math.max(0, frameH - height), w: fullW, h: height };
+}
+function growDisclaimerBox(frameW, frameH, band, textH, pad) {
+  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+  let w = Math.max(1, band.w);
+  let h = Math.max(4, band.h, textH + pad * 2);
+  let x = band.x;
+  let y = band.y + band.h - h;
+  if (w * h < minArea) {
+    const taller = Math.ceil(minArea / w);
+    if (taller <= frameH) {
+      y -= taller - h;
+      h = taller;
+    } else {
+      x = 0;
+      w = Math.max(1, frameW);
+      h = Math.min(frameH, Math.max(h, Math.ceil(minArea / w)));
+      y = frameH - h;
+    }
+  }
+  if (y < 0) {
+    h += y;
+    y = 0;
+  }
+  if (y + h > frameH) h = frameH - y;
+  if (x < 0) x = 0;
+  if (x + w > frameW) w = frameW - x;
+  return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
+}
+var SPLIT_RATIO = 1.4;
+function compositionOf(width, height) {
+  if (aspectOf(width, height) === "strip") return "row";
+  if (width / height > SPLIT_RATIO) return "split";
+  return "stack";
+}
+var X_HEIGHT_SHARE = 0.5;
+var DIGIT_HEIGHT_SHARE = 0.7;
+var AGE_TO_LEGAL = 1.75;
+function legalFontFloor(letterPx, xShare = X_HEIGHT_SHARE) {
+  if (!letterPx || letterPx <= 0) return 0;
+  return Math.ceil(letterPx / Math.max(0.2, xShare));
+}
+function ageFontFloor(digitPx, digitShare = DIGIT_HEIGHT_SHARE) {
+  if (!digitPx || digitPx <= 0) return 0;
+  return Math.ceil(digitPx / Math.max(0.3, digitShare));
+}
+function legalTextHeight(chars, fontPx, width) {
+  if (chars <= 0 || fontPx <= 0) return 0;
+  const lines = Math.ceil(chars * fontPx * 0.6 / Math.max(1, width)) + 2;
+  return Math.ceil(lines * fontPx * 1.1);
+}
+function planFrame(input, statedLegalPx = 0) {
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  const composition = compositionOf(W, H);
+  const aspect = Math.max(0.3, Math.min(12, input.logoAspect > 0 ? input.logoAspect : 4));
+  const marginShare = input.stackedLogo ? 1 / 3 : 1;
+  const safe = Math.max(0, input.safePx);
+  let logoH;
+  if (composition === "row") {
+    logoH = input.stackedLogo ? H * 0.6 : H / 3;
+    logoH = Math.min(logoH, W * 0.18 / aspect);
+  } else if (composition === "split") {
+    logoH = Math.min(W * (input.stackedLogo ? 0.1 : 0.2) / aspect, H * (input.stackedLogo ? 0.2 : 0.1));
+  } else {
+    logoH = Math.min(W * (input.stackedLogo ? 0.22 : 0.36) / aspect, H * (input.stackedLogo ? 0.12 : 0.07));
+    logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+  }
+  logoH = Math.max(4, logoH);
+  const logoW = logoH * aspect;
+  const short = Math.min(W, H);
+  const brandCap = Math.min(logoH * marginShare, short * 0.14);
+  const pad = input.insets ?? { top: safe, right: safe, bottom: safe, left: safe };
+  const marginL = Math.round(Math.max(pad.left, brandCap));
+  const marginR = Math.round(Math.max(pad.right, brandCap));
+  const marginT = Math.round(Math.max(pad.top, brandCap));
+  const marginB = Math.round(Math.max(pad.bottom, brandCap));
+  const margin = marginL;
+  const gap = Math.max(4, Math.round(composition === "row" ? logoH * 0.5 : Math.max(margin * 0.5, logoH * 0.5)));
+  const marginV = composition === "row" ? Math.round(Math.max(pad.top, H * 0.08, 2)) : marginT;
+  const logo = {
+    x: marginL,
+    y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : marginT,
+    w: logoW,
+    h: logoH
+  };
+  const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
+  const floor = (zoneW) => Math.max(
+    Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
+    Math.round(statedLegalPx)
+  );
+  if (composition === "row") {
+    const textX = logo.x + logo.w + gap * 1.5;
+    const rest = Math.max(10, W - marginR - textX);
+    const textW2 = rest * (input.legal ? 0.32 : 0.5);
+    const legalW = input.legal ? rest * 0.36 : 0;
+    const fixedH = H - marginV * 2;
+    return {
+      composition,
+      margin,
+      marginRight: marginR,
+      marginBottom: marginB,
+      gap,
+      logo,
+      age,
+      text: { x: textX, y: marginV, w: textW2, h: fixedH },
+      legal: input.legal ? { x: textX + textW2 + gap, w: legalW, bottom: marginV + fixedH, minH: fixedH, maxH: fixedH, fixedY: marginV, fixedH } : null
+    };
+  }
+  const need = (zoneW) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
+  if (composition === "split") {
+    const colW = (W - marginL - marginR - gap) * 0.46;
+    const textY2 = logo.y + logo.h + gap;
+    if (input.legal && need(colW) > H * 0.45) {
+      const fullW = W - marginL - marginR;
+      const legalH = Math.max(floor(fullW), need(fullW));
+      const textH = Math.max(1, Math.min(H * (input.textShare ? 0.24 : 0.4), H - marginB - legalH - gap - textY2));
+      return {
+        composition,
+        margin,
+        marginRight: marginR,
+        marginBottom: marginB,
+        gap,
+        logo,
+        age,
+        text: { x: marginL, y: textY2, w: colW, h: textH },
+        legal: { x: marginL, w: fullW, bottom: H - marginB, minH: legalH, maxH: Math.max(H * 0.45, legalH) }
+      };
+    }
+    return {
+      composition,
+      margin,
+      marginRight: marginR,
+      marginBottom: marginB,
+      gap,
+      logo,
+      age,
+      text: { x: marginL, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
+      legal: input.legal ? { x: marginL, w: colW, bottom: H - marginB, minH: Math.max(floor(colW), need(colW)), maxH: H * 0.45 } : null
+    };
+  }
+  const textY = logo.y + logo.h + gap;
+  const textW = W - marginL - marginR;
+  return {
+    composition,
+    margin,
+    marginRight: marginR,
+    marginBottom: marginB,
+    gap,
+    logo,
+    age,
+    text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
+    legal: input.legal ? { x: marginL, w: textW, bottom: H - marginB, minH: Math.max(floor(textW), need(textW)), maxH: Math.max(H * 0.3, need(textW)) } : null
+  };
+}
+function visualZone(plan, width, height, textBottom, textRight, legalTop, legalRight, topRightBottom) {
+  const { margin, gap } = plan;
+  const marginRight = plan.marginRight ?? margin;
+  const marginBottom = plan.marginBottom ?? margin;
+  if (plan.composition === "row") {
+    const x = Math.max(textRight, legalRight ?? textRight) + gap;
+    return { zone: { x, y: plan.text.y, w: Math.max(1, width - marginRight - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
+  }
+  if (plan.composition === "split") {
+    const x = plan.text.x + plan.text.w + gap * 2;
+    const y2 = topRightBottom + gap;
+    return {
+      zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y2) },
+      open: { l: false, r: true, t: true, b: true }
+    };
+  }
+  const y = textBottom + gap;
+  const bottom = (legalTop ?? height - marginBottom) - gap;
+  return {
+    zone: { x: margin, y, w: Math.max(1, width - margin - marginRight), h: Math.max(1, bottom - y) },
+    open: { l: true, r: true, t: false, b: true }
+  };
+}
+function placeVisual(visible, bleed, zone, open, frameW, frameH) {
+  const left = Math.max(0, Math.min(zone.x, Math.max(0, frameW - 1)));
+  const top = Math.max(0, Math.min(zone.y, Math.max(0, frameH - 1)));
+  const right = Math.max(left + 1, Math.min(frameW, zone.x + zone.w));
+  const bottom = Math.max(top + 1, Math.min(frameH, zone.y + zone.h));
+  const zw = right - left;
+  const zh = bottom - top;
+  const vw = Math.max(1, visible.w);
+  const vh = Math.max(1, visible.h);
+  const fitted = Math.min(zw / vw, zh / vh);
+  const k = fitted > 0 ? fitted : 1;
+  const w = vw * k;
+  const h = vh * k;
+  const eff = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
+  const along = (start, size, used, lead, trail) => {
+    if (lead && !trail) return start;
+    if (trail && !lead) return start + Math.max(0, size - used);
+    return start + Math.max(0, size - used) / 2;
+  };
+  const x = along(left, zw, w, eff.l, eff.r);
+  const y = along(top, zh, h, eff.t, eff.b);
+  return { k, x, y, clip: { x, y, w, h } };
+}
+function typeLimits(width, height, composition = compositionOf(width, height)) {
+  const short = Math.min(width, height);
+  const clamp = (value, min) => Math.max(min, Math.round(value));
+  if (composition === "row") {
+    return {
+      headline: { max: clamp(height * 0.36, 12), min: clamp(height * 0.16, 9) },
+      subhead: { max: clamp(height * 0.2, 9), min: clamp(height * 0.11, 7) },
+      cta: { max: clamp(height * 0.18, 9), min: clamp(height * 0.1, 7) },
+      disclaimer: { max: clamp(height * 0.09, 6), min: 6 }
+    };
+  }
+  return {
+    headline: { max: clamp(short * 0.11, 14), min: clamp(short * 0.045, 10) },
+    subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
+    cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
+    disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
+  };
+}
+
 // src/shared/units.ts
 function mmToPx(mm, dpi) {
   return Math.round(mm / 25.4 * dpi);
@@ -502,7 +832,9 @@ function printFormat(args) {
     widthMm: args.printW,
     heightMm: args.printH,
     dpi: args.dpi,
-    disclaimerMinPx: disclaimerMinPx || void 0
+    disclaimerMinPx: disclaimerMinPx || void 0,
+    legalLetterPx: stated || void 0,
+    ageDigitPx: args.ageMm ? mmToPx(args.ageMm, args.dpi) : stated ? Math.round(stated * AGE_TO_LEGAL) : void 0
   };
 }
 function motion(args) {
@@ -527,7 +859,9 @@ function motion(args) {
     hint: args.hint,
     durationSec: args.durationSec,
     maxKb: args.maxKb,
-    disclaimerMinPx
+    disclaimerMinPx,
+    legalLetterPx: args.disclaimer === "required" && stated > 0 ? stated : void 0,
+    ageDigitPx: args.agePx ?? (stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0)
   };
 }
 function banner(args) {
@@ -576,8 +910,9 @@ var OOH = [
     infoH: 2800,
     dpi: 60,
     disclaimerMm: 35,
+    ageMm: 105,
     sizeLabel: "5700x2900",
-    hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 5700\xD72900 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5600\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 35 \u043C\u043C, 60 dpi, TIFF."
+    hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 5700\xD72900 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5600\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 35 \u043C\u043C (\u0432\u044B\u0441\u043E\u0442\u0430 \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u044B), 18+ 105 \u043C\u043C (\u0432\u044B\u0441\u043E\u0442\u0430 \u0446\u0438\u0444\u0440\u044B, \u0422\u0422-135 Russ), 60 dpi, TIFF."
   }),
   printFormat({
     id: "ooh-bb-6000x3000-60-29",
@@ -650,20 +985,56 @@ var OOH = [
     disclaimerMm: 29,
     sizeLabel: "6150x3000",
     hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6150\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 29 \u043C\u043C, 60 dpi, TIF."
+  }),
+  printFormat({
+    id: "ooh-prism-5800x3000",
+    title: "BB 6\xD73 \u043F\u0440\u0438\u0437\u043C\u0430 5800\xD73000",
+    printW: 5800,
+    printH: 3e3,
+    infoW: 5600,
+    infoH: 2800,
+    dpi: 60,
+    areaDisclaimer: true,
+    sizeLabel: "5800x3000",
+    hint: "\u041F\u0440\u0438\u0437\u043C\u0430\u0442\u0440\u043E\u043D 5,8\xD73,0 \u043C, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043D\u0435 \u0431\u043B\u0438\u0436\u0435 10 \u0441\u043C \u043E\u0442 \u043A\u0440\u0430\u044F. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438. \u0412 \u0422\u0422 \u043D\u0435\u0442 dpi \u2014 \u0432\u0437\u044F\u0442\u043E 60, \u043A\u0430\u043A \u0443 \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0445 BB, \u0443\u0442\u043E\u0447\u043D\u0438\u0442\u0435 \u0443 \u043E\u043F\u0435\u0440\u0430\u0442\u043E\u0440\u0430. TIFF."
+  }),
+  printFormat({
+    id: "ooh-bb-6000x3000-nodpi",
+    title: "BB 6\xD73 6000\xD73000 \xB7 \u0431\u0435\u0437 dpi",
+    printW: 6e3,
+    printH: 3e3,
+    infoW: 5800,
+    infoH: 2800,
+    dpi: 60,
+    areaDisclaimer: true,
+    sizeLabel: "6000x3000",
+    hint: "\u0417\u0430\u043F\u0435\u0447\u0430\u0442\u043A\u0430 6000\xD73000 \u043C\u043C, \u0438\u043D\u0444\u043E\u043F\u043E\u043B\u0435 5800\xD72800 \u043C\u043C, TIFF. \u0412 \u0422\u0422 \u043D\u0435\u0442 dpi \u0438 \u0432\u044B\u0441\u043E\u0442\u044B \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u2014 \u0432\u0437\u044F\u0442\u043E 60 dpi \u0438 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438, \u0443\u0442\u043E\u0447\u043D\u0438\u0442\u0435 \u0443 \u043E\u043F\u0435\u0440\u0430\u0442\u043E\u0440\u0430."
+  }),
+  printFormat({
+    id: "ooh-prism-6000x2800",
+    title: "BB 6\xD73 \u043F\u0440\u0438\u0437\u043C\u0430 6000\xD72800",
+    printW: 6e3,
+    printH: 2800,
+    infoW: 5800,
+    infoH: 2600,
+    dpi: 60,
+    areaDisclaimer: true,
+    sizeLabel: "6000x2800",
+    hint: "\u041F\u0440\u0438\u0437\u043C\u0430\u0442\u0440\u043E\u043D 6\xD72,8 \u043C (\u0440\u0430\u0437\u043C\u0435\u0440 \u0438\u0437 \u0422\u0422 \u043F\u043E \u0441\u0441\u044B\u043B\u043A\u0435, \u0432 \u0442\u0430\u0431\u043B\u0438\u0446\u0435 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u0443\u0441\u0442\u0430\u044F), \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043D\u0435 \u0431\u043B\u0438\u0436\u0435 10 \u0441\u043C \u043E\u0442 \u043A\u0440\u0430\u044F. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438. \u0412 \u0422\u0422 \u043D\u0435\u0442 dpi \u2014 \u0432\u0437\u044F\u0442\u043E 60. TIFF."
   })
 ];
 var DOOH = [
   motion({ channel: "dooh", id: "dooh-dbs-2160x3840", title: "DBS 0,81\xD71,44", width: 2160, height: 3840, durationSec: 5, disclaimer: "required", disclaimerPx: 25, defaultOn: true, hint: "2160\xD73840, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 25 px." }),
   motion({ channel: "dooh", id: "dooh-dcf-416x572", title: "DCF 1,2\xD71,8 416\xD7572", width: 416, height: 572, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "416\xD7572, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px." }),
   motion({ channel: "dooh", id: "dooh-dcf-512x704", title: "DCF 1,2\xD71,8 512\xD7704", width: 512, height: 704, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "512\xD7704, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 8 px." }),
-  motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15\xD75 1248\xD7416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, hint: "1248\xD7416, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px." }),
+  motion({ channel: "dooh", id: "dooh-dss-1248x416", title: "DSS 15\xD75 1248\xD7416", width: 1248, height: 416, durationSec: 5, disclaimer: "required", disclaimerPx: 10, agePx: 27, hint: "1248\xD7416, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 10 px \u043F\u043E \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u0435, 18+ 27 px \u043F\u043E \u0446\u0438\u0444\u0440\u0435 (\u0422\u0422-10 Russ)." }),
   motion({ channel: "dooh", id: "dooh-dss-900x300", title: "DSS 15\xD75 900\xD7300", width: 900, height: 300, durationSec: 5, disclaimer: "required", hint: "900\xD7300, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438." }),
   motion({ channel: "dooh", id: "dooh-dcb-440x320", title: "DCB 3,7\xD72,7 440\xD7320", width: 440, height: 320, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "440\xD7320, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
   motion({ channel: "dooh", id: "dooh-dcb-770x562", title: "DCB 3,7\xD72,7 770\xD7562", width: 770, height: 562, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "770\xD7562, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
   motion({ channel: "dooh", id: "dooh-dcb-960x720", title: "DCB 3,7\xD72,7 960\xD7720", width: 960, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "960\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
   motion({ channel: "dooh", id: "dooh-dcb-768x544", title: "DCB 4\xD73 768\xD7544", width: 768, height: 544, durationSec: 5, disclaimer: "required", disclaimerPx: 8, hint: "768\xD7544, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 8 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-1152x576", title: "DBB 6\xD73 1152\xD7576", width: 1152, height: 576, durationSec: 5, disclaimer: "required", hint: "1152\xD7576, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438." }),
-  motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, agePx: 35, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px \u043F\u043E \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u0435, 18+ 35 px \u043F\u043E \u0446\u0438\u0444\u0440\u0435, \u043F\u043E\u043B\u0443\u0436\u0438\u0440\u043D\u044B\u0439 (\u0422\u0422-1 Russ)." }),
   motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6\xD73 540\xD7270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540\xD7270, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6\xD73 592\xD7304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592\xD7304, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
@@ -959,303 +1330,6 @@ function blank(value) {
 function truthy(value) {
   const key = String(value).trim().toLowerCase();
   return key === "1" || key === "true" || key === "\u0434\u0430" || key === "yes";
-}
-
-// src/shared/layout.ts
-function aspectOf(width, height) {
-  const ratio = width / height;
-  if (height <= 120 || height <= 250 && ratio >= 4) return "strip";
-  if (ratio <= 0.45) return "skyscraper";
-  if (ratio >= 1.2) return "landscape";
-  if (ratio <= 0.85) return "portrait";
-  return "square";
-}
-var SAME_RATIO_GAP = 0.04;
-function needsReflow(masterW, masterH, targetW, targetH) {
-  if (masterW <= 0 || masterH <= 0 || targetW <= 0 || targetH <= 0) return false;
-  return Math.abs(Math.log(targetW / targetH / (masterW / masterH))) > SAME_RATIO_GAP;
-}
-function fitCluster(items, zone, anchor) {
-  if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
-    return items.map((item) => ({ k: 1, x: item.x, y: item.y }));
-  }
-  const minX = Math.min(...items.map((item) => item.x));
-  const minY = Math.min(...items.map((item) => item.y));
-  const maxX = Math.max(...items.map((item) => item.x + item.w));
-  const maxY = Math.max(...items.map((item) => item.y + item.h));
-  const blockW = Math.max(1, maxX - minX);
-  const blockH = Math.max(1, maxY - minY);
-  const fitted = Math.min(zone.w / blockW, zone.h / blockH);
-  const k = fitted > 0 ? fitted : 1;
-  const usedW = blockW * k;
-  const usedH = blockH * k;
-  const originX = anchor === "center" ? zone.x + (zone.w - usedW) / 2 : zone.x;
-  const originY = anchor === "center" ? zone.y + (zone.h - usedH) / 2 : zone.y;
-  return items.map((item) => ({
-    k,
-    x: originX + (item.x - minX) * k,
-    y: originY + (item.y - minY) * k
-  }));
-}
-function edgeMarginPx(logoHeight, stacked) {
-  if (!(logoHeight > 0)) return 0;
-  return Math.round(logoHeight * (stacked ? 1 / 3 : 1));
-}
-function shiftLogoBlock(boxes, frameW, frameH, safePx) {
-  if (boxes.length === 0 || frameW <= 0 || frameH <= 0) return boxes.map((box) => ({ x: box.x, y: box.y }));
-  const safeX = typeof safePx === "number" ? safePx : safePx.x;
-  const safeY = typeof safePx === "number" ? safePx : safePx.y;
-  const primary = boxes.reduce((best, box) => box.w * box.h > best.w * best.h ? box : best);
-  const mark = edgeMarginPx(primary.h, primary.h > primary.w);
-  const insetX = Math.max(0, safeX, mark);
-  const insetY = Math.max(0, safeY, mark);
-  const minX = Math.min(...boxes.map((box) => box.x));
-  const minY = Math.min(...boxes.map((box) => box.y));
-  const maxR = Math.max(...boxes.map((box) => box.x + box.w));
-  const maxB = Math.max(...boxes.map((box) => box.y + box.h));
-  let dx = insetX - minX;
-  if (maxR + dx > frameW) dx -= maxR + dx - frameW;
-  if (minX + dx < 0) dx = -minX;
-  let dy = minY < insetY ? insetY - minY : 0;
-  if (maxB + dy > frameH) dy -= maxB + dy - frameH;
-  if (minY + dy < 0) dy = -minY;
-  return boxes.map((box) => ({ x: box.x + dx, y: box.y + dy }));
-}
-function disclaimerBandPx(width, height, safeH, statedPx = 0) {
-  const areaFloor = Math.ceil(Math.max(0, height) * DISCLAIMER_MIN_AREA);
-  const aspect = aspectOf(width, height);
-  const ratio = aspect === "strip" ? 0.36 : aspect === "skyscraper" ? 0.2 : 0.16;
-  const designed = Math.max(20, Math.round(Math.max(0, height) * ratio));
-  const room = Math.max(4, Math.round(Math.max(0, safeH)));
-  const band = Math.max(areaFloor, statedPx, Math.min(designed, Math.round(room * 0.42)));
-  return Math.max(4, Math.min(band, room));
-}
-function uniformInset(width, height, inset) {
-  const safe = Math.max(0, Math.min(inset, Math.floor(width / 4), Math.floor(height / 4)));
-  return { top: safe, right: safe, bottom: safe, left: safe };
-}
-function safeInsets(width, height, format) {
-  const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
-  if (!custom) return uniformInset(width, height, format.safePx);
-  return {
-    top: Math.max(0, format.safeTopPx ?? 0),
-    right: Math.max(0, format.safeRightPx ?? 0),
-    bottom: Math.max(0, format.safeBottomPx ?? 0),
-    left: Math.max(0, format.safeLeftPx ?? 0)
-  };
-}
-function safeBounds(width, height, inset) {
-  const pad = typeof inset === "number" ? uniformInset(width, height, inset) : inset;
-  return {
-    x: pad.left,
-    y: pad.top,
-    w: Math.max(1, width - pad.left - pad.right),
-    h: Math.max(1, height - pad.top - pad.bottom)
-  };
-}
-function disclaimerBarBox(frameW, frameH, safe, statedPx = 0) {
-  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
-  const designed = disclaimerBandPx(frameW, frameH, safe.h, statedPx);
-  const width = Math.max(1, Math.round(Math.min(frameW, safe.w)));
-  const room = Math.max(1, Math.round(Math.min(safe.h, frameH)));
-  const needed = Math.ceil(minArea / width);
-  if (needed <= room) {
-    const height2 = Math.min(room, Math.max(designed, needed, 4));
-    const y = Math.round(safe.y + safe.h - height2);
-    return {
-      x: Math.round(safe.x),
-      y: Math.max(0, Math.min(y, frameH - height2)),
-      w: width,
-      h: height2
-    };
-  }
-  const fullW = Math.max(1, Math.round(frameW));
-  const height = Math.min(frameH, Math.max(4, designed, Math.ceil(minArea / fullW)));
-  return { x: 0, y: Math.max(0, frameH - height), w: fullW, h: height };
-}
-function growDisclaimerBox(frameW, frameH, band, textH, pad) {
-  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
-  let w = Math.max(1, band.w);
-  let h = Math.max(4, band.h, textH + pad * 2);
-  let x = band.x;
-  let y = band.y + band.h - h;
-  if (w * h < minArea) {
-    const taller = Math.ceil(minArea / w);
-    if (taller <= frameH) {
-      y -= taller - h;
-      h = taller;
-    } else {
-      x = 0;
-      w = Math.max(1, frameW);
-      h = Math.min(frameH, Math.max(h, Math.ceil(minArea / w)));
-      y = frameH - h;
-    }
-  }
-  if (y < 0) {
-    h += y;
-    y = 0;
-  }
-  if (y + h > frameH) h = frameH - y;
-  if (x < 0) x = 0;
-  if (x + w > frameW) w = frameW - x;
-  return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
-}
-var SPLIT_RATIO = 1.4;
-function compositionOf(width, height) {
-  if (aspectOf(width, height) === "strip") return "row";
-  if (width / height > SPLIT_RATIO) return "split";
-  return "stack";
-}
-function planFrame(input, statedLegalPx = 0) {
-  const W = Math.max(1, input.width);
-  const H = Math.max(1, input.height);
-  const composition = compositionOf(W, H);
-  const aspect = Math.max(0.3, Math.min(12, input.logoAspect > 0 ? input.logoAspect : 4));
-  const marginShare = input.stackedLogo ? 1 / 3 : 1;
-  const safe = Math.max(0, input.safePx);
-  let logoH;
-  if (composition === "row") {
-    logoH = input.stackedLogo ? H * 0.6 : H / 3;
-    logoH = Math.min(logoH, W * 0.18 / aspect);
-  } else if (composition === "split") {
-    logoH = Math.min(W * (input.stackedLogo ? 0.1 : 0.2) / aspect, H * (input.stackedLogo ? 0.2 : 0.1));
-  } else {
-    logoH = Math.min(W * (input.stackedLogo ? 0.22 : 0.36) / aspect, H * (input.stackedLogo ? 0.12 : 0.07));
-    logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
-  }
-  logoH = Math.max(4, logoH);
-  const logoW = logoH * aspect;
-  const short = Math.min(W, H);
-  const brandCap = Math.min(logoH * marginShare, short * 0.14);
-  const pad = input.insets ?? { top: safe, right: safe, bottom: safe, left: safe };
-  const marginL = Math.round(Math.max(pad.left, brandCap));
-  const marginR = Math.round(Math.max(pad.right, brandCap));
-  const marginT = Math.round(Math.max(pad.top, brandCap));
-  const marginB = Math.round(Math.max(pad.bottom, brandCap));
-  const margin = marginL;
-  const gap = Math.max(4, Math.round(composition === "row" ? logoH * 0.5 : Math.max(margin * 0.5, logoH * 0.5)));
-  const marginV = composition === "row" ? Math.round(Math.max(pad.top, H * 0.08, 2)) : marginT;
-  const logo = {
-    x: marginL,
-    y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : marginT,
-    w: logoW,
-    h: logoH
-  };
-  const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
-  const floor = (zoneW) => Math.max(
-    Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
-    Math.round(statedLegalPx)
-  );
-  if (composition === "row") {
-    const textX = logo.x + logo.w + gap * 1.5;
-    const rest = Math.max(10, W - marginR - textX);
-    const textW2 = rest * (input.legal ? 0.32 : 0.5);
-    const legalW = input.legal ? rest * 0.36 : 0;
-    const fixedH = H - marginV * 2;
-    return {
-      composition,
-      margin,
-      marginRight: marginR,
-      marginBottom: marginB,
-      gap,
-      logo,
-      age,
-      text: { x: textX, y: marginV, w: textW2, h: fixedH },
-      legal: input.legal ? { x: textX + textW2 + gap, w: legalW, bottom: marginV + fixedH, minH: fixedH, maxH: fixedH, fixedY: marginV, fixedH } : null
-    };
-  }
-  if (composition === "split") {
-    const colW = (W - marginL - marginR - gap) * 0.46;
-    const textY2 = logo.y + logo.h + gap;
-    return {
-      composition,
-      margin,
-      marginRight: marginR,
-      marginBottom: marginB,
-      gap,
-      logo,
-      age,
-      text: { x: marginL, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
-      legal: input.legal ? { x: marginL, w: colW, bottom: H - marginB, minH: floor(colW), maxH: H * 0.45 } : null
-    };
-  }
-  const textY = logo.y + logo.h + gap;
-  const textW = W - marginL - marginR;
-  return {
-    composition,
-    margin,
-    marginRight: marginR,
-    marginBottom: marginB,
-    gap,
-    logo,
-    age,
-    text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
-    legal: input.legal ? { x: marginL, w: textW, bottom: H - marginB, minH: floor(textW), maxH: H * 0.3 } : null
-  };
-}
-function visualZone(plan, width, height, textBottom, textRight, legalTop, legalRight, topRightBottom) {
-  const { margin, gap } = plan;
-  const marginRight = plan.marginRight ?? margin;
-  const marginBottom = plan.marginBottom ?? margin;
-  if (plan.composition === "row") {
-    const x = Math.max(textRight, legalRight ?? textRight) + gap;
-    return { zone: { x, y: plan.text.y, w: Math.max(1, width - marginRight - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
-  }
-  if (plan.composition === "split") {
-    const x = plan.text.x + plan.text.w + gap * 2;
-    const y2 = topRightBottom + gap;
-    return {
-      zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y2) },
-      open: { l: false, r: true, t: true, b: true }
-    };
-  }
-  const y = textBottom + gap;
-  const bottom = (legalTop ?? height - marginBottom) - gap;
-  return {
-    zone: { x: margin, y, w: Math.max(1, width - margin - marginRight), h: Math.max(1, bottom - y) },
-    open: { l: true, r: true, t: false, b: true }
-  };
-}
-function placeVisual(visible, bleed, zone, open, frameW, frameH) {
-  const left = Math.max(0, Math.min(zone.x, Math.max(0, frameW - 1)));
-  const top = Math.max(0, Math.min(zone.y, Math.max(0, frameH - 1)));
-  const right = Math.max(left + 1, Math.min(frameW, zone.x + zone.w));
-  const bottom = Math.max(top + 1, Math.min(frameH, zone.y + zone.h));
-  const zw = right - left;
-  const zh = bottom - top;
-  const vw = Math.max(1, visible.w);
-  const vh = Math.max(1, visible.h);
-  const fitted = Math.min(zw / vw, zh / vh);
-  const k = fitted > 0 ? fitted : 1;
-  const w = vw * k;
-  const h = vh * k;
-  const eff = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
-  const along = (start, size, used, lead, trail) => {
-    if (lead && !trail) return start;
-    if (trail && !lead) return start + Math.max(0, size - used);
-    return start + Math.max(0, size - used) / 2;
-  };
-  const x = along(left, zw, w, eff.l, eff.r);
-  const y = along(top, zh, h, eff.t, eff.b);
-  return { k, x, y, clip: { x, y, w, h } };
-}
-function typeLimits(width, height, composition = compositionOf(width, height)) {
-  const short = Math.min(width, height);
-  const clamp = (value, min) => Math.max(min, Math.round(value));
-  if (composition === "row") {
-    return {
-      headline: { max: clamp(height * 0.36, 12), min: clamp(height * 0.16, 9) },
-      subhead: { max: clamp(height * 0.2, 9), min: clamp(height * 0.11, 7) },
-      cta: { max: clamp(height * 0.18, 9), min: clamp(height * 0.1, 7) },
-      disclaimer: { max: clamp(height * 0.09, 6), min: 6 }
-    };
-  }
-  return {
-    headline: { max: clamp(short * 0.11, 14), min: clamp(short * 0.045, 10) },
-    subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
-    cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
-    disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
-  };
 }
 
 // src/shared/masters.ts
@@ -1795,14 +1869,16 @@ test("ai file carries no disclaimer", () => {
 });
 test("starter list follows the TT sheets", () => {
   const count = (channel) => STARTER_FORMATS.filter((format) => format.channel === channel).length;
-  eq(count("ooh"), 8);
+  eq(count("ooh"), 11);
   eq(count("dooh"), 18);
   eq(count("digital"), 44);
   eq(count("ai"), 1);
   const ids = new Set(STARTER_FORMATS.map((format) => format.id));
   eq(ids.size, STARTER_FORMATS.length);
-  if (STARTER_FORMATS.some((format) => format.widthMm === 5800)) throw new Error("row without dpi must stay out");
-  if (STARTER_FORMATS.some((format) => format.widthMm === 6e3 && !format.dpi)) throw new Error("6000x3000 without dpi must stay out");
+  for (const format of STARTER_FORMATS.filter((item) => item.id.includes("prism") || item.id.endsWith("nodpi"))) {
+    eq(format.dpi, 60);
+    if (!format.hint?.includes("60")) throw new Error(`${format.id}: hint must name the assumed dpi`);
+  }
   if (STARTER_FORMATS.some((format) => format.title.startsWith("MF"))) throw new Error("DOOH MF has no pixels");
   const rent = STARTER_FORMATS.find((format) => format.id === "dig-rent-400x300");
   if (!rent || rent.disclaimer !== "omit") throw new Error("native rent disclaimer cell is a dash");
@@ -2476,5 +2552,57 @@ test("scanners export svg and gnezdo keeps a webp name", () => {
   const gifNote = filesFor(gif, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441")[0].note ?? "";
   if (!webp.includes("convert-delivery.mjs") || !webp.includes("200")) throw new Error(webp);
   if (!gifNote.includes("convert-delivery.mjs") || !gifNote.includes("150")) throw new Error(gifNote);
+});
+test("operator TT sizes: disclaimer letter and 18+ digit come through to the formats", () => {
+  const dbb = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-5");
+  const dss = STARTER_FORMATS.find((format) => format.id === "dooh-dss-1248x416");
+  const bb = STARTER_FORMATS.find((format) => format.id === "ooh-bb-5700x2900-60");
+  const dcf = STARTER_FORMATS.find((format) => format.id === "dooh-dcf-416x572");
+  if (!dbb || !dss || !bb || !dcf) throw new Error("missing TT format");
+  eq(dbb.legalLetterPx, 20);
+  eq(dbb.ageDigitPx, 35);
+  eq(dss.ageDigitPx, 27);
+  eq(bb.legalLetterPx, mmToPx(35, 60));
+  eq(bb.ageDigitPx, mmToPx(105, 60));
+  eq(dcf.ageDigitPx, Math.round(10 * 1.75));
+  eq(legalFontFloor(20, 0.5), 40);
+  eq(ageFontFloor(35, 0.7), 50);
+  eq(legalFontFloor(void 0), 0);
+});
+test("a TT-sized disclaimer that does not fit the column goes full width under the text", () => {
+  const chars = disclaimerText("dooh").length;
+  const plan = planFrame({
+    width: 1440,
+    height: 720,
+    safePx: 20,
+    logoAspect: 6,
+    stackedLogo: false,
+    ageW: 60,
+    ageH: 60,
+    legal: true,
+    legalFontPx: 40,
+    legalChars: chars
+  }, 36);
+  if (!plan.legal) throw new Error("no legal");
+  eq(plan.composition, "split");
+  if (plan.legal.w < 1440 * 0.9) throw new Error(`legal stays in the column: ${plan.legal.w}`);
+  if (plan.legal.minH < legalTextHeight(chars, 40, plan.legal.w)) throw new Error("legal band too low for the TT size");
+  if (plan.text.y + plan.text.h > plan.legal.bottom - plan.legal.minH + 1) throw new Error("text zone runs into the legal");
+  const small = planFrame({ width: 1440, height: 720, safePx: 20, logoAspect: 6, stackedLogo: false, ageW: 60, ageH: 60, legal: true }, 36);
+  if (!small.legal || small.legal.w > 1440 * 0.6) throw new Error("without a TT size the legal keeps the column");
+});
+test("static rows without dpi are built and every delivery file name is unique", () => {
+  for (const id of ["ooh-prism-5800x3000", "ooh-bb-6000x3000-nodpi", "ooh-prism-6000x2800"]) {
+    if (!STARTER_FORMATS.some((format) => format.id === id)) throw new Error(`missing ${id}`);
+  }
+  const names = /* @__PURE__ */ new Map();
+  for (const format of STARTER_FORMATS) {
+    for (const file of filesFor(format, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "\u0410\u0433\u0435\u043D\u0442\u0441\u0442\u0432\u043E")) {
+      const key = `${file.folder}/${file.filename}`;
+      const other = names.get(key);
+      if (other) throw new Error(`${key}: ${other} \u0438 ${format.id}`);
+      names.set(key, format.id);
+    }
+  }
 });
 if (failed > 0) throw new Error(`${failed} failed`);

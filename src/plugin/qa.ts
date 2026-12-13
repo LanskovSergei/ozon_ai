@@ -4,6 +4,7 @@ import type { QaIssue } from "../shared/messages";
 import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode } from "../shared/types";
 import { PAGE_NAME } from "./generate";
+import { loadTreeFonts } from "./fonts";
 import { textShareOf } from "./measure";
 
 interface StoredSpec {
@@ -21,6 +22,8 @@ interface StoredSpec {
   sizeLabel: string;
   maxTextShare?: number;
   ageMark?: boolean;
+  legalLetterPx?: number;
+  ageDigitPx?: number;
 }
 
 const SAFE_SLOTS = new Set(["logo", "headline", "subhead", "cta", "disclaimer"]);
@@ -35,6 +38,8 @@ export async function auditPack(): Promise<{ issues: QaIssue[]; frames: number }
   }
   await page.loadAsync();
   const frames = page.findAll((node) => node.type === "FRAME" && node.getPluginData("pack") === "frame") as FrameNode[];
+  // Шрифты нужны, чтобы измерить высоту буквы дисклеймера и цифры 18+.
+  await loadTreeFonts(frames);
   const issues: QaIssue[] = [];
   const seen = new Set<string>();
   for (const frame of frames) {
@@ -107,6 +112,19 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
     const bar = childBySlot(frame, "disclaimer") ?? legalNodes[0];
     if (bar && bar.width * bar.height < frame.width * frame.height * 0.05 - 1) {
       fail("Дисклеймер занимает меньше 5% площади кадра", bar);
+    }
+  }
+  if (legalText && spec.legalLetterPx) {
+    const letter = smallestGlyph(legalText, "н");
+    if (letter > 0 && letter < spec.legalLetterPx - 0.5) {
+      fail(`Строчная буква дисклеймера ${Math.round(letter)} px, по ТТ не меньше ${spec.legalLetterPx} px`, legalText);
+    }
+  }
+  if (spec.ageDigitPx) {
+    const ageText = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark") as TextNode | null;
+    const digit = ageText ? smallestGlyph(ageText, "18") : 0;
+    if (ageText && digit > 0 && digit < spec.ageDigitPx - 0.5) {
+      fail(`Цифра 18+ ${Math.round(digit)} px, по ТТ не меньше ${spec.ageDigitPx} px`, ageText);
     }
   }
   if (legalText) {
@@ -247,6 +265,33 @@ function insetsOf(spec: StoredSpec): Insets {
     bottom: spec.safeBottom ?? 0,
     left: spec.safeLeft ?? 0,
   };
+}
+
+/** Высота знаков chars при самом мелком кегле текста, по реальному начертанию. */
+function smallestGlyph(node: TextNode, chars: string): number {
+  let size = Infinity;
+  let font: FontName | null = null;
+  for (let i = 0; i < node.characters.length; i += 1) {
+    const value = node.getRangeFontSize(i, i + 1);
+    if (typeof value === "number" && value < size) {
+      size = value;
+      const name = node.getRangeFontName(i, i + 1);
+      font = name === figma.mixed ? null : name;
+    }
+  }
+  if (!font || !Number.isFinite(size)) return 0;
+  let probe: TextNode | null = null;
+  try {
+    probe = figma.createText();
+    probe.fontName = font;
+    probe.fontSize = size;
+    probe.characters = chars;
+    return probe.absoluteRenderBounds?.height ?? 0;
+  } catch {
+    return 0;
+  } finally {
+    probe?.remove();
+  }
 }
 
 function readSpec(frame: FrameNode): StoredSpec | null {
