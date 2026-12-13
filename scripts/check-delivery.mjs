@@ -71,4 +71,26 @@ check("delivery converter writes a real file or names the missing tool", () => {
   }
 });
 
+check("gemini fetch runs in the plugin bundle, not the ui iframe", () => {
+  const ui = readFileSync("dist/ui.js", "utf8");
+  const code = readFileSync("dist/code.js", "utf8");
+  if (/\bfetch\s*\(/.test(ui)) throw new Error("ui bundle still calls fetch");
+  if (!/\bfetch\s*\(/.test(code)) throw new Error("plugin bundle does not call fetch");
+  if (!code.includes("x-goog-api-key")) throw new Error("plugin does not send the api key header");
+  if (ui.includes("x-goog-api-key")) throw new Error("ui bundle still builds the api key header");
+});
+
+check("film stills go to gemini with CORS-safe headers and report progress and reasons", () => {
+  const ui = readFileSync("dist/ui.js", "utf8");
+  const code = readFileSync("dist/code.js", "utf8");
+  // Google's preflight refuses any request header beyond Content-Type and x-goog-api-key.
+  if (/["']api-revision["']\s*:/i.test(code)) throw new Error("plugin bundle sends the Api-Revision header again");
+  if (!code.includes("figma.base64Decode")) throw new Error("plugin does not decode the still itself");
+  if (!code.includes("film-progress") || !ui.includes("film-progress")) throw new Error("still progress does not reach the status");
+  // esbuild writes Cyrillic as \uXXXX escapes, so the guard text is looked up in both spellings.
+  const guard = "Причина не записана";
+  const escaped = guard.replace(/[^\x00-\x7f]/g, (char) => `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+  if (!code.includes(guard) && !code.includes(escaped)) throw new Error("the empty-reason guard is gone from the plugin bundle");
+});
+
 if (process.exitCode) throw new Error("delivery checks failed");

@@ -134,24 +134,19 @@ function placeLayers(frame: FrameNode, placed: readonly PlacedLayer[], shot: AiS
   }
 }
 
+/** Причина на самом кадре. Текст с причиной длинный, поэтому идёт в колонку по ширине кадра, а не одной строкой за край. */
 function paintNeedKey(frame: FrameNode, missingKey: boolean, failure: string): void {
-  const text = figma.createText();
-  text.name = "still-status";
-  text.fontName = uiFont("Regular");
-  text.characters = missingKey ? AI_STILL_NEED_KEY : stillFailure(failure);
-  text.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueDark) }];
-  text.textAutoResize = "WIDTH_AND_HEIGHT";
-  text.textAlignHorizontal = "CENTER";
-  frame.appendChild(text);
-  const maxWidth = AI_FILM.width - 120;
-  let size = 28;
-  text.fontSize = size;
-  while (size > 16 && text.width > maxWidth) {
-    size -= 1;
-    text.fontSize = size;
-  }
-  text.x = Math.round((frame.width - text.width) / 2);
-  text.y = 720;
+  const margin = 60;
+  placeText(frame, "still-status", missingKey ? AI_STILL_NEED_KEY : stillFailure(failure), {
+    x: margin,
+    y: 720,
+    width: AI_FILM.width - margin * 2,
+    maxHeight: 760,
+    size: 28,
+    min: 16,
+    color: rgb(BRAND_COLORS.blueDark),
+    align: "CENTER",
+  });
 }
 
 function drawShotList(stem: string, deliveryFile: string, missingKey: boolean): FrameNode {

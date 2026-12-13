@@ -1,10 +1,12 @@
-import { readAiSettings, withSavedApiKey } from "./shared/ai";
+import { describeThrown, readAiSettings, withSavedApiKey } from "./shared/ai";
+import { fetchGemini } from "./plugin/geminiHttp";
 import { parseFormats } from "./shared/formats";
 import { chooseContractorMasters, contractorMasterKind, isLayoutDiagram, masterPageNote } from "./shared/masters";
 import type { MasterInfo, PluginToUi, UiToPlugin } from "./shared/messages";
 import { settleImage } from "./plugin/bridge";
 import { cancelGeneration, generatePack } from "./plugin/generate";
 import { findContractorMasters, pageOf } from "./plugin/masters";
+import { collectGeometry } from "./plugin/geometryReport";
 import { auditPack, setGuidesVisible } from "./plugin/qa";
 import { describeMaster, describeSelection } from "./plugin/slots";
 import { useContractorMasters } from "./plugin/template";
@@ -69,6 +71,17 @@ async function handle(message: UiToPlugin): Promise<void> {
       settleImage(message.id, message.error, message.bytes);
       return;
     }
+    if (message.type === "gemini-fetch") {
+      const id = message.id;
+      const apiKey = message.settings.apiKey;
+      try {
+        const image = await fetchGemini(message.settings, message.prompt, message.ratio, message.imageBase64);
+        post({ type: "gemini-image", id, data: image.data, mime: image.mime });
+      } catch (error) {
+        post({ type: "gemini-image", id, error: hideKey(describeThrown(error), apiKey) });
+      }
+      return;
+    }
     if (message.type === "cancel") {
       cancelGeneration();
       return;
@@ -80,6 +93,11 @@ async function handle(message: UiToPlugin): Promise<void> {
     if (message.type === "audit") {
       const qa = await auditPack();
       post({ type: "qa", issues: qa.issues, frames: qa.frames });
+      return;
+    }
+    if (message.type === "geometry") {
+      const report = await collectGeometry();
+      post({ type: "geometry", json: JSON.stringify(report) });
       return;
     }
     if (message.type === "template") {
@@ -162,4 +180,10 @@ async function scanDocumentMasters(): Promise<void> {
 
 function post(message: PluginToUi): void {
   figma.ui.postMessage(message);
+}
+
+function hideKey(text: string, apiKey: string): string {
+  const secret = apiKey.trim();
+  const clean = secret ? text.split(secret).join("…") : text;
+  return clean.replace(/\s+/g, " ").slice(0, 240);
 }

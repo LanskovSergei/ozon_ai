@@ -1,14 +1,14 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch, type LayerFacts } from "../shared/adapt";
 import { AGE_MARK, BRAND_COLORS, disclaimerText, legalBoldRanges } from "../shared/brand";
-import { ageBesideLegal, countedRemarks, isLimitationNotice, OVERLAP_SLOTS, settleBlocks, type LaidBlock } from "../shared/checks";
-import { ageFontFloor, compositionOf, extendToEdges, trimUnderText, DIGIT_HEIGHT_SHARE, disclaimerBarBox, legalFontFloor, legalTextHeight, X_HEIGHT_SHARE, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, visualZone, type LegalZone } from "../shared/layout";
+import { countedRemarks, isLimitationNotice, OVERLAP_SLOTS, settleBlocks, type LaidBlock } from "../shared/checks";
+import { ageFontFloor, ageSeat, brandKvCell, compositionOf, DIGIT_HEIGHT_SHARE, disclaimerBarBox, legalFontFloor, legalTextHeight, placeKv, X_HEIGHT_SHARE, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, type Composition, type LegalZone } from "../shared/layout";
 import { boxOf, collapseDoubleSpaces, isLogoMark, moveBoxTo, prepareCopy, visualSize } from "./frameTools";
 import type { GenerateRequest } from "../shared/messages";
 import { NO_CONTRACTOR_MASTERS } from "../shared/masters";
 import { filesFor, layerNameFor } from "../shared/naming";
 import { isProtectedVisual, roleFromName, roleOf, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
-import { AI_FILM, AI_FILM_SECTION, AI_MOTION_FRAME, AI_PLAYBACK, AI_PLAY_GESTURE, AI_PROTOTYPE_GESTURE, AI_STILL_NEED_KEY, stillFailure } from "../shared/aiFilm";
+import { AI_FILM, AI_FILM_SECTION, AI_MOTION_FRAME, AI_PROTOTYPE_GESTURE, AI_STILL_NEED_KEY, filmStatus } from "../shared/aiFilm";
 import { buildAiStoryboard } from "./aiStoryboard";
 import { loadFilmStills } from "./filmStills";
 import { applyFilmMotion, applyHoldTimeline, linkFilmPrototype, markFilmStart, placeClosingLogo, releaseFilmStage } from "./filmPlayback";
@@ -122,7 +122,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
   let notedAi = false;
   let notedFilmKey = false;
   let filmMissingKey = false;
-  let filmReady = false;
+  let filmReadyShots = 0;
   let filmFailure = "";
   let playback = "";
   let gesture = "";
@@ -150,7 +150,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
         postLog(AI_STILL_NEED_KEY);
         if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
       }
-      if (stillRun.ready > 0) filmReady = true;
+      filmReadyShots = Math.max(filmReadyShots, stillRun.ready);
       const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes, stillRun.needKey, stillRun.failure);
       const stage = board.find((node) => node.getPluginData("pack") === "motion");
       const shots = (stage ? stage.children : board).filter(
@@ -268,16 +268,17 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       const startError = await markFilmStart(page, first);
       if (startError) warnings.push(`Стартовая точка Prototype не встала: ${startError}. ${AI_PROTOTYPE_GESTURE}`);
     }
-    const stillGap = filmMissingKey ? AI_STILL_NEED_KEY : stillFailure(filmFailure);
-    if (motionOk) {
-      playback = filmReady ? AI_PLAYBACK : `${stillGap} ${AI_PLAY_GESTURE}`;
-      gesture = AI_PLAY_GESTURE;
-      playHead = filmRuns[0].stage;
-    } else {
-      const head = filmReady ? "Кадры ролика — стиллы Nano Banana. " : `${stillGap} `;
-      playback = `${head}AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PROTOTYPE_GESTURE}`;
-      gesture = AI_PROTOTYPE_GESTURE;
-    }
+    // Итог по кадрам ролика: причина отказа Gemini доходит до статуса и при полном, и при частичном провале.
+    const film = filmStatus({
+      missingKey: filmMissingKey,
+      ready: filmReadyShots,
+      total: AI_FILM.shots.length,
+      failure: filmFailure,
+      motionOk,
+    });
+    playback = film.playback;
+    gesture = film.gesture;
+    if (motionOk) playHead = filmRuns[0].stage;
   }
 
   const doohFrames = grouped.get("dooh") ?? [];
@@ -554,6 +555,7 @@ function composeFrame(
     legalFontPx: legalFloorOf(format),
     legalChars: disclaimerText(format.channel).length,
   }, format.disclaimerMinPx ?? 0);
+  frame.setPluginData("composition", plan.composition);
   const limits = typeLimits(W, H, plan.composition);
   const settled = new Set<SceneNode>();
   const fail = (item: Item, error: unknown) => {
@@ -605,82 +607,59 @@ function composeFrame(
     }
   }
   const ageOnTop = age != null && !(plan.composition === "split" && marks.length === 0);
-  const topRightBottom = Math.max(ageOnTop && age ? age.y + age.height : plan.logo.y + plan.logo.h, ...marks.map((item) => item.node.y + item.node.height));
   const legalZone = plan.legal && age && !ageOnTop && plan.legal.w > plan.text.w * 1.5
     ? { ...plan.legal, w: Math.max(4, plan.legal.w - age.width - plan.gap) }
     : plan.legal;
 
-  const text = placeTexts(pending, plan.text, limits, plan.composition === "row", settled, format, warnings);
+  const text = placeTexts(pending, plan.text, limits, false, settled, format, warnings);
 
   let legal: FrameNode | null = null;
   if (legalZone) {
     legal = createDisclaimer(legalZone, format, withLegalFloor(limits.disclaimer, format), text.size, photo);
     frame.appendChild(legal);
   }
-  let beforeVisual = legal ? legal.x + legal.width : text.right;
-  if (age && plan.composition === "row" && marks.length === 0) {
-    // В полосе 18+ стоит между дисклеймером и картинкой, а не поверх карты.
-    age.x = beforeVisual + plan.gap * 0.6;
-    age.y = plan.text.y;
-    beforeVisual = age.x + age.width;
-  } else if (age && legal && marks.length === 0 && plan.composition !== "split") {
-    const spot = ageBesideLegal(age.width, age.height, legal.y, W);
+  if (age && plan.composition === "row" && marks.length === 0 && legal) {
+    // В полосе 18+ стоит в правом конце нижней строки дисклеймера, перед карточкой.
+    const spot = ageSeat(plan.composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, W, legal.y, plan.gap, H);
+    age.x = spot.x;
+    age.y = spot.y;
+  } else if (age && marks.length === 0) {
+    const spot = ageSeat(
+      plan.composition,
+      age.width,
+      age.height,
+      legal ? { x: legal.x, y: legal.y, w: legal.width } : null,
+      W,
+      plan.text.y,
+      plan.gap,
+      H,
+    );
     age.x = spot.x;
     age.y = spot.y;
   }
 
-  const { zone } = visualZone(
-    plan,
-    W,
-    H,
-    text.bottom,
-    text.right,
-    legal ? legal.y : null,
-    plan.composition === "row" ? beforeVisual : legal ? legal.x + legal.width : null,
-    topRightBottom,
-  );
   const visuals = pending.filter((item) => item.role === "visual" && !settled.has(item.node));
   if (visuals.length > 0) {
-    const room = zoneInside(zone, legal, W, H);
-    // Вписываем то, что было видно в мастере, а не всю группу KV: её края за кадром мастера
-    // (подложка-скругление) иначе встают в кадр рамкой, а картинка мельчает.
-    const group = unionBox(visuals.map((item) => item.box));
-    const shown = intersectBox(group, { x: 0, y: 0, w: masterW, h: masterH }) ?? group;
-    const textBoxes = pending
-      .filter((item) => item.role === "headline" || item.role === "subhead" || item.role === "cta" || (item.role === "logo" && !isLogoMark(item.node.name)))
-      .map((item) => item.box);
-    const seen = trimUnderText(shown, textBoxes.length > 0 ? unionBox(textBoxes) : null);
-    const bleed = {
-      l: group.x < -1 && shown.x <= 1,
-      r: group.x + group.w > masterW + 1 && shown.x + shown.w >= masterW - 1,
-      t: group.y < -1 && shown.y <= 1,
-      b: group.y + group.h > masterH + 1 && shown.y + shown.h >= masterH - 1,
-    };
-    const k = Math.max(0.0001, Math.min(room.w / Math.max(1, seen.w), room.h / Math.max(1, seen.h)));
-    const w = seen.w * k;
-    const h = seen.h * k;
-    const along = (start: number, size: number, used: number, lead: boolean, tail: boolean) =>
-      lead && !tail ? start : tail && !lead ? start + size - used : start + (size - used) / 2;
-    const x = along(room.x, room.w, w, bleed.l, bleed.r);
-    const y = along(room.y, room.h, h, bleed.t, bleed.b);
-    const obstacles = [...settled]
-      .filter((node) => node.parent === frame && !isLogoMark(node.name))
-      .map((node) => boxOf(node, frame));
-    if (legal) obstacles.push({ x: legal.x, y: legal.y, w: legal.width, h: legal.height });
-    const clip = extendToEdges(room, bleed, obstacles, W, H, plan.gap);
+    // Карточка с выступами остаётся целиком. Подложка и спираль не режутся окном внутри кадра:
+    // их обрывает только край кадра, как в мастере, либо они уходят под дисклеймер.
+    const cell = brandKvCell(W, H, kvBlocks(frame, legal), plan.composition);
+    const placed = placeKv(masterW, masterH, cell, W, H);
     const crop = figma.createFrame();
     crop.name = "KV-crop";
     crop.fills = [];
-    crop.clipsContent = true;
+    crop.clipsContent = false;
     frame.insertChild(firstContentIndex(frame), crop);
-    crop.x = clip.x;
-    crop.y = clip.y;
-    crop.resizeWithoutConstraints(Math.max(1, clip.w), Math.max(1, clip.h));
+    markKv(crop, placed.content, { x: 0, y: 0, w: W, h: H });
+    crop.setPluginData("kvK", String(placed.k));
+    crop.setPluginData("masterW", String(masterW));
+    crop.setPluginData("masterH", String(masterH));
     for (const item of visuals) {
       try {
-        scaleLayer(item.node, k);
+        scaleLayer(item.node, placed.k);
         crop.appendChild(item.node);
-        moveBoxTo(item.node, frame, x + (item.box.x - seen.x) * k, y + (item.box.y - seen.y) * k);
+        item.node.setPluginData("mx", String(item.box.x));
+        item.node.setPluginData("my", String(item.box.y));
+        moveBoxTo(item.node, frame, placed.originX + item.box.x * placed.k, placed.originY + item.box.y * placed.k);
         settled.add(item.node);
       } catch (error) {
         fail(item, error);
@@ -714,38 +693,33 @@ function placeScaled(item: Item, frame: FrameNode, placed: { k: number; x: numbe
   moveBoxTo(item.node, frame, placed.x, placed.y);
 }
 
-/** Зона картинки не выходит за кадр и не залезает на плашку дисклеймера. */
-function zoneInside(
-  zone: { x: number; y: number; w: number; h: number },
-  legal: FrameNode | null,
-  frameW: number,
-  frameH: number,
-): { x: number; y: number; w: number; h: number } {
-  let x = Math.max(0, zone.x);
-  let y = Math.max(0, zone.y);
-  let right = Math.min(frameW, zone.x + zone.w);
-  let bottom = Math.min(frameH, zone.y + zone.h);
-  if (legal) {
-    const overlapsX = legal.x < right && legal.x + legal.width > x;
-    const overlapsY = legal.y < bottom && legal.y + legal.height > y;
-    if (overlapsX && overlapsY) {
-      if (legal.width >= (right - x) * 0.6 && legal.y > y) bottom = Math.min(bottom, legal.y);
-      else if (legal.x <= x + (right - x) * 0.5) x = Math.max(x, legal.x + legal.width);
-      else right = Math.min(right, legal.x);
-    }
+function kvBlocks(frame: FrameNode, legal: FrameNode | null): Array<{ slot: string; x: number; y: number; w: number; h: number }> {
+  const blocks = frame.children.filter((child) => child.visible && child.name !== "KV-crop").map((child) => ({
+    slot: child.getPluginData("slot"),
+    x: child.x,
+    y: child.y,
+    w: child.width,
+    h: child.height,
+  }));
+  if (legal && !blocks.some((block) => block.slot === "disclaimer")) {
+    blocks.push({ slot: "disclaimer", x: legal.x, y: legal.y, w: legal.width, h: legal.height });
   }
-  return { x, y, w: Math.max(1, right - x), h: Math.max(1, bottom - y) };
+  return blocks;
 }
 
-function intersectBox(
-  a: { x: number; y: number; w: number; h: number },
-  b: { x: number; y: number; w: number; h: number },
-): { x: number; y: number; w: number; h: number } | null {
-  const x = Math.max(a.x, b.x);
-  const y = Math.max(a.y, b.y);
-  const right = Math.min(a.x + a.w, b.x + b.w);
-  const bottom = Math.min(a.y + a.h, b.y + b.h);
-  return right <= x || bottom <= y ? null : { x, y, w: right - x, h: bottom - y };
+function markKv(
+  crop: FrameNode,
+  content: { x: number; y: number; w: number; h: number },
+  window: { x: number; y: number; w: number; h: number },
+): void {
+  crop.x = window.x;
+  crop.y = window.y;
+  crop.resizeWithoutConstraints(Math.max(1, window.w), Math.max(1, window.h));
+  crop.clipsContent = false;
+  crop.setPluginData("kvX", String(content.x));
+  crop.setPluginData("kvY", String(content.y));
+  crop.setPluginData("kvW", String(content.w));
+  crop.setPluginData("kvH", String(content.h));
 }
 
 /** Первый слой над подложками: окно KV встаёт под тексты, но над фоном. */
@@ -996,6 +970,8 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
   text.fontName = uiFont("Regular");
   text.characters = disclaimerText(format.channel);
   text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+  text.textAlignHorizontal = "LEFT";
+  text.textAlignVertical = "TOP";
   wrap.appendChild(text);
   const innerW = Math.max(4, zone.w - pad * 2);
   const max = Math.max(limit.min, headlineSize > 0 ? Math.min(limit.max, Math.floor(headlineSize * 0.45)) : limit.max);
@@ -1019,9 +995,9 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
   const band = Math.max(fitted, text.height + pad * 2, 4);
   wrap.resize(Math.max(4, zone.w), band);
   text.x = pad;
-  text.y = zone.fixedH != null ? Math.max(0, (band - text.height) / 2) : Math.max(0, band - pad - text.height);
+  text.y = pad;
   wrap.x = zone.x;
-  wrap.y = zone.fixedY ?? zone.bottom - band;
+  wrap.y = Math.max(0, zone.bottom - band);
   tag(wrap, "disclaimer", zone.w, band);
   return wrap;
 }
@@ -1046,6 +1022,7 @@ function polishFrame(frame: FrameNode, format: FormatSpec): void {
   addAdLabel(frame, format);
   keepBadgesClear(frame);
   seatAgeOnLegal(frame);
+  containCropInCell(frame);
 }
 
 /**
@@ -1053,14 +1030,44 @@ function polishFrame(frame: FrameNode, format: FormatSpec): void {
  * Плашку не сужаем: знак стоит выше текста, ширина остаётся той, в которую уже уложен кегль.
  * Сужение справа растило высоту ради 5% площади и оставляло старый slotH — проверка писала «не помещается».
  */
+function storedComposition(frame: FrameNode): Composition {
+  const stored = frame.getPluginData("composition");
+  if (stored === "stack" || stored === "split" || stored === "row") return stored;
+  return compositionOf(frame.width, frame.height);
+}
+
 function seatAgeOnLegal(frame: FrameNode): void {
   const age = frame.children.find((child) => child.name === "age-mark");
   const legal = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME") as FrameNode | undefined;
   if (!age || !legal) return;
-  const composition = compositionOf(frame.width, frame.height);
-  if (composition === "row" || composition === "split") return;
-  const spot = ageBesideLegal(age.width, age.height, legal.y, frame.width);
+  const composition = storedComposition(frame);
+  const spot = ageSeat(composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, frame.width, legal.y, 8, frame.height);
   moveBoxTo(age, frame, spot.x, spot.y);
+}
+
+/** После сдвига дисклеймера картинка снова встаёт целиком, без внутреннего окна обрезки. */
+function containCropInCell(frame: FrameNode): void {
+  const crop = frame.children.find((child) => child.name === "KV-crop" && child.type === "FRAME") as FrameNode | undefined;
+  if (!crop || crop.width < 1 || crop.height < 1) return;
+  const masterW = Number(crop.getPluginData("masterW"));
+  const masterH = Number(crop.getPluginData("masterH"));
+  const storedK = Number(crop.getPluginData("kvK"));
+  if (!(masterW > 0) || !(masterH > 0) || !(storedK > 0)) return;
+  const cell = brandKvCell(frame.width, frame.height, kvBlocks(frame, null), storedComposition(frame));
+  const placed = placeKv(masterW, masterH, cell, frame.width, frame.height);
+  const scale = placed.k / storedK;
+  if (Math.abs(scale - 1) > 0.001) {
+    for (const child of [...crop.children]) scaleLayer(child, scale);
+  }
+  for (const child of [...crop.children]) {
+    if (child.getPluginData("mx") === "" && child.getPluginData("my") === "") continue;
+    const mx = Number(child.getPluginData("mx"));
+    const my = Number(child.getPluginData("my"));
+    moveBoxTo(child, frame, placed.originX + mx * placed.k, placed.originY + my * placed.k);
+  }
+  markKv(crop, placed.content, { x: 0, y: 0, w: frame.width, h: frame.height });
+  crop.setPluginData("kvK", String(placed.k));
+  tag(crop, "visual", crop.width, crop.height);
 }
 
 function polishLegal(frame: FrameNode, format: FormatSpec): void {

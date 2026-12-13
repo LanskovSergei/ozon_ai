@@ -1,4 +1,4 @@
-import { formatApiError, type AiSettings } from "../shared/ai";
+import type { AiSettings } from "../shared/ai";
 
 const PROMPT = [
   "This image is an advertising key visual placed on a larger canvas. The sharp region is the original artwork;",
@@ -123,29 +123,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function findImage(node: unknown): FoundImage | null {
-  let found: FoundImage | null = null;
-  const walk = (value: unknown) => {
-    if (!value || typeof value !== "object") return;
-    if (Array.isArray(value)) {
-      value.forEach(walk);
-      return;
-    }
-    const record = value as Record<string, unknown>;
-    const mime = typeof record.mime_type === "string"
-      ? record.mime_type
-      : typeof record.mimeType === "string"
-        ? record.mimeType
-        : "";
-    if (typeof record.data === "string" && record.data.length > 500 && (record.type === "image" || mime.startsWith("image/"))) {
-      found = { data: record.data, mime: mime || "image/png" };
-    }
-    Object.keys(record).forEach((key) => walk(record[key]));
-  };
-  walk(node);
-  return found;
-}
-
 /** Текстовый кадр 9:16. reference — плоский оригинал, с которого модель снимает один план. */
 export async function generateStill(
   prompt: string,
@@ -166,12 +143,6 @@ function bytesToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
   }
   return btoa(binary);
-}
-
-function imageMime(data: string): string {
-  if (data.startsWith("/9j/")) return "image/jpeg";
-  if (data.startsWith("iVBORw0KGgo")) return "image/png";
-  return "image/png";
 }
 
 async function rasterize(image: FoundImage): Promise<Uint8Array> {
@@ -196,85 +167,35 @@ function decodeBase64(data: string): Uint8Array {
   return bytes;
 }
 
-async function callModel(settings: AiSettings, prompt: string, ratio: string, imageBase64?: string): Promise<FoundImage> {
-  try {
-    return await postModel(settings, prompt, ratio, settings.apiMode, imageBase64);
-  } catch (error) {
-    if (imageBase64 || settings.apiMode !== "interactions") throw error;
-    const message = error instanceof Error ? error.message : String(error);
-    const status = /^HTTP (\d{3})\b/.exec(message);
-    const code = status ? Number(status[1]) : 0;
-    const otherHttp = code >= 400 && code !== 401 && code !== 403 && code !== 429;
-    if (!otherHttp && !message.includes("в ответе нет изображения")) throw error;
-    return await postModel(settings, prompt, ratio, "generateContent");
-  }
+const waiting = new Map<number, { resolve: (image: FoundImage) => void; reject: (error: Error) => void }>();
+let fetchSeq = 0;
+
+/** Ответ основного потока. Ключ в этот текст не попадает: его вырезает code.ts до отправки. */
+export function settleGeminiFetch(id: number, error?: string, data?: string, mime?: string): void {
+  const pending = waiting.get(id);
+  if (!pending) return;
+  waiting.delete(id);
+  if (error || !data) pending.reject(new Error(error || "пустой ответ модели"));
+  else pending.resolve({ data, mime: mime || "image/png" });
 }
 
-async function postModel(
-  settings: AiSettings,
-  prompt: string,
-  ratio: string,
-  apiMode: AiSettings["apiMode"],
-  imageBase64?: string,
-): Promise<FoundImage> {
-  const base = settings.baseUrl.replace(/\/+$/, "");
-  let url: string;
-  let body: unknown;
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "x-goog-api-key": settings.apiKey,
-  };
-  if (apiMode === "generateContent") {
-    url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
-    const parts: unknown[] = [{ text: prompt }];
-    if (imageBase64) parts.push({ inlineData: { mimeType: imageMime(imageBase64), data: imageBase64 } });
-    body = {
-      contents: [{ parts }],
-      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } },
-    };
-  } else {
-    url = `${base}/v1beta/interactions`;
-    headers["Api-Revision"] = "2026-05-20";
-    const input: unknown[] = [{ type: "text", text: prompt }];
-    if (imageBase64) input.push({ type: "image", mime_type: imageMime(imageBase64), data: imageBase64 });
-    body = {
-      model: settings.model,
-      input,
-      response_format: { type: "image", mime_type: "image/png", aspect_ratio: ratio, image_size: settings.size },
-    };
-  }
-
-  for (let attempt = 0; ; attempt += 1) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 240000);
-    let response: Response;
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        headers,
-        body: JSON.stringify(body),
-        signal: controller.signal,
-      });
-    } catch (error) {
-      const name = error instanceof Error ? error.name : "";
-      throw new Error(name === "AbortError" ? "таймаут запроса" : `сеть: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      clearTimeout(timer);
-    }
-    if ((response.status === 429 || response.status >= 500) && attempt < 1) {
-      await new Promise((resolve) => setTimeout(resolve, 4000));
-      continue;
-    }
-    const text = await response.text();
-    if (!response.ok) throw new Error(formatApiError(response.status, text));
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      throw new Error(`ответ не JSON: ${text.slice(0, 200)}`);
-    }
-    const image = findImage(parsed);
-    if (!image) throw new Error(`в ответе нет изображения: ${text.slice(0, 200)}`);
-    return image;
-  }
+function callModel(settings: AiSettings, prompt: string, ratio: string, imageBase64?: string): Promise<FoundImage> {
+  const id = ++fetchSeq;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      waiting.delete(id);
+      reject(new Error("таймаут запроса"));
+    }, 250000);
+    waiting.set(id, {
+      resolve: (image) => {
+        clearTimeout(timer);
+        resolve(image);
+      },
+      reject: (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    });
+    parent.postMessage({ pluginMessage: { type: "gemini-fetch", id, prompt, ratio, settings, imageBase64 } }, "*");
+  });
 }

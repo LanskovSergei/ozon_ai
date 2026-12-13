@@ -1,4 +1,5 @@
-import { DEFAULT_AI, type AiSettings, type GeminiApiMode, type ImageSize, type OutpaintAnchor } from "../shared/ai";
+import { AI_SETTINGS_REV, DEFAULT_AI, type AiSettings, type GeminiApiMode, type ImageSize, type OutpaintAnchor } from "../shared/ai";
+import { filmProgressText } from "../shared/aiFilm";
 import { AGE_MARK, DISCLAIMER, disclaimerText, OFFER_TITLE } from "../shared/brand";
 import { parseFormats, STARTER_FORMATS } from "../shared/formats";
 import { buildManifest, deliveryTree } from "../shared/naming";
@@ -6,7 +7,7 @@ import { diagramRefusal, isLayoutDiagram, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_
 import { ROLE_LABEL } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
 import type { MasterInfo, PluginToUi, QaIssue, UiToPlugin } from "../shared/messages";
-import { generateStill, outpaintImage } from "./gemini";
+import { generateStill, outpaintImage, settleGeminiFetch } from "./gemini";
 
 const GROUPS: { channel: Channel; title: string; meta: string }[] = [
   { channel: "ooh", title: "OOH · статика", meta: "TIFF и JPG-превью, лист «ТТ_Статика»" },
@@ -33,6 +34,7 @@ let qaRan = false;
 let statusCore = "";
 let statusTail = "";
 let statusWarnings = 0;
+let buildProgress = "";
 
 const selection = must<HTMLDivElement>("selection");
 const slots = must<HTMLDivElement>("slots");
@@ -78,6 +80,7 @@ aiKey.addEventListener("input", () => {
 });
 must<HTMLButtonElement>("template").addEventListener("click", () => send({ type: "template" }));
 must<HTMLButtonElement>("copy").addEventListener("click", copyManifest);
+must<HTMLButtonElement>("geometry").addEventListener("click", () => send({ type: "geometry" }));
 must<HTMLButtonElement>("apply-formats").addEventListener("click", applyCustom);
 must<HTMLButtonElement>("reset-formats").addEventListener("click", () => send({ type: "reset-formats" }));
 guides.addEventListener("change", () => send({ type: "guides", visible: guides.checked }));
@@ -109,7 +112,14 @@ window.onmessage = (event: MessageEvent) => {
     return;
   }
   if (message.type === "progress") {
-    setStatus(`Сборка ${message.done} из ${message.total}`);
+    buildProgress = `Сборка ${message.done} из ${message.total}`;
+    setStatus(buildProgress);
+    return;
+  }
+  if (message.type === "film-progress") {
+    // Пока Nano Banana рисует, статус говорит, что кадры в работе, а не что они «не пришли».
+    const film = filmProgressText(message.done, message.total);
+    setStatus(buildProgress ? `${buildProgress}. ${film}` : film);
     return;
   }
   if (message.type === "log") {
@@ -142,11 +152,19 @@ window.onmessage = (event: MessageEvent) => {
     void replyStill(message);
     return;
   }
+  if (message.type === "gemini-image") {
+    settleGeminiFetch(message.id, message.error, message.data, message.mime);
+    return;
+  }
+  if (message.type === "geometry") {
+    void copyText(message.json, `Отчёт о геометрии скопирован, ${Math.ceil(message.json.length / 1024)} КБ`);
+    return;
+  }
   if (message.type === "qa") {
     issues = message.issues;
     qaRan = true;
     renderQa();
-    publishPackStatus(statusWarnings + issues.length);
+    publishPackStatus(statusWarnings + issues.filter((item) => !item.text.startsWith("Формат вмещает карточку")).length);
     showTab(issues.length > 0 ? "qa" : "ship");
     return;
   }
@@ -207,6 +225,7 @@ function onGenerate(): void {
     return;
   }
   logBox.textContent = "";
+  buildProgress = "";
   const ai = readAi();
   setStatus("Собираю кадры…");
   setBusy(true);
@@ -352,8 +371,10 @@ function renderQa(): void {
     return;
   }
   qaList.innerHTML = issues.map((item, index) => {
-    const tag = item.level === "error" ? "Ошибка" : "Замечание";
-    return `<button class="issue ${item.level}" type="button" data-index="${index}">
+    const info = item.text.startsWith("Формат вмещает карточку");
+    const tag = item.level === "error" ? "Ошибка" : info ? "Справка" : "Замечание";
+    const tone = info ? "info" : item.level;
+    return `<button class="issue ${tone}" type="button" data-index="${index}">
       <span>${tag} · ${escapeHtml(item.frameName)}</span>
       <span>${escapeHtml(item.text)}</span>
     </button>`;
@@ -376,15 +397,18 @@ function applyCustom(): void {
   }
 }
 
-async function copyManifest(): Promise<void> {
-  const manifest = buildManifest(chosenFormats(), campaign.value, contractor.value);
-  const text = JSON.stringify(manifest, null, 2);
+async function copyText(text: string, ok: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    setStatus("Манифест скопирован");
+    setStatus(ok);
   } catch {
-    setStatus("Не удалось скопировать. Выделите список папок и скопируйте его вручную.", true);
+    setStatus("Не удалось скопировать. Выделите текст и скопируйте его вручную.", true);
   }
+}
+
+async function copyManifest(): Promise<void> {
+  const manifest = buildManifest(chosenFormats(), campaign.value, contractor.value);
+  await copyText(JSON.stringify(manifest, null, 2), "Манифест скопирован");
 }
 
 function showTab(name: string): void {
@@ -438,6 +462,7 @@ function readAi(): AiSettings {
     extra: aiExtra.value.trim(),
     apiMode,
     baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl,
+    rev: AI_SETTINGS_REV,
   };
 }
 

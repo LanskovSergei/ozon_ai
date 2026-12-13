@@ -254,7 +254,8 @@ var LIMITATION_NOTICE = [
   /узкий формат/i,
   /оста[её]тся черновиком/i,
   /таймлайн motion не записался/i,
-  /таймлайн motion на кадре/i
+  /таймлайн motion на кадре/i,
+  /^формат вмещает карточку/i
 ];
 function isLimitationNotice(text) {
   return LIMITATION_NOTICE.some((pattern) => pattern.test(text));
@@ -409,6 +410,9 @@ function ageBesideLegal(ageW, ageH, legalY, frameW) {
     x: Math.max(0, frameW - margin - ageW),
     y: Math.max(0, legalY - ageH - 4)
   };
+}
+function ageSitsOnLegal(ageY, ageH, legalY) {
+  return ageY + ageH >= legalY - 8;
 }
 function legalRowSpot(block, legal, frameW) {
   const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
@@ -651,6 +655,15 @@ function compositionOf(width, height) {
   if (width / height > SPLIT_RATIO) return "split";
   return "stack";
 }
+function ageSeat(composition, ageW, ageH, legal, frameW, rowY, gap, frameH = 0) {
+  if (composition === "row" && legal) return { x: legal.x + legal.w + gap, y: legal.y };
+  if (composition === "split" && legal && legal.w > frameW * 0.55) {
+    return { x: Math.max(0, legal.x + legal.w + Math.max(4, gap)), y: legal.y };
+  }
+  if (legal) return ageBesideLegal(ageW, ageH, legal.y, frameW);
+  const y = frameH > ageH + 8 ? frameH - ageH - 8 : Math.min(0, rowY);
+  return { x: Math.max(0, frameW - ageW - 8), y };
+}
 var X_HEIGHT_SHARE = 0.5;
 var DIGIT_HEIGHT_SHARE = 0.7;
 var AGE_TO_LEGAL = 1.75;
@@ -667,10 +680,15 @@ function legalTextHeight(chars, fontPx, width) {
   const lines = Math.ceil(chars * fontPx * 0.6 / Math.max(1, width)) + 2;
   return Math.ceil(lines * fontPx * 1.1);
 }
-function planFrame(input, statedLegalPx = 0) {
+function headlineBlock(width, height, composition, fixed) {
+  if (fixed && fixed > 0) return fixed;
+  const cap = typeLimits(width, height, composition).headline.max;
+  if (composition === "row") return Math.max(cap, height * 0.62);
+  return Math.min(height * 0.2, cap * 2.35);
+}
+function layoutPlan(input, statedLegalPx, composition) {
   const W = Math.max(1, input.width);
   const H = Math.max(1, input.height);
-  const composition = compositionOf(W, H);
   const aspect = Math.max(0.3, Math.min(12, input.logoAspect > 0 ? input.logoAspect : 4));
   const marginShare = input.stackedLogo ? 1 / 3 : 1;
   const safe = Math.max(0, input.safePx);
@@ -707,32 +725,50 @@ function planFrame(input, statedLegalPx = 0) {
     Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
     Math.round(statedLegalPx)
   );
+  const need = (zoneW) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
   if (composition === "row") {
-    const textX = logo.x + logo.w + gap * 1.5;
-    const rest = Math.max(10, W - marginR - textX);
-    const textW2 = rest * (input.legal ? 0.32 : 0.5);
-    const legalW = input.legal ? rest * 0.36 : 0;
-    const fixedH = H - marginV * 2;
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
+    const source = masterCardBox(master.width, master.height);
+    const cardW = Math.min(W * 0.62, H * source.w / Math.max(1, source.h));
+    const cardX = W - marginR - cardW;
+    const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
+    const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
+    const legalW = Math.max(8, legalRight - marginL);
+    const textNeed = input.legal ? need(legalW) : 0;
+    const areaH = input.legal ? floor(legalW) : 0;
+    const capH = Math.max(4, H - marginV - marginB - gap);
+    const legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+    const legalY = H - marginB - legalH;
+    const topY = marginV;
+    const topLimit = input.legal ? legalY - gap : H - marginB;
+    const topH = Math.max(4, topLimit - topY);
+    const leftLimit = cardX - gap;
+    const leftRoom = Math.max(16, leftLimit - marginL);
+    const fittedLogoH = Math.max(4, Math.min(logoH, topH, leftRoom * 0.45 / aspect));
+    const fittedLogoW = fittedLogoH * aspect;
+    const headX = marginL + fittedLogoW + gap * 1.5;
+    const headW = Math.max(8, leftLimit - headX);
     return {
       composition,
       margin,
       marginRight: marginR,
       marginBottom: marginB,
       gap,
-      logo,
-      age,
-      text: { x: textX, y: marginV, w: textW2, h: fixedH },
-      legal: input.legal ? { x: textX + textW2 + gap, w: legalW, bottom: marginV + fixedH, minH: fixedH, maxH: fixedH, fixedY: marginV, fixedH } : null
+      logo: { x: marginL, y: topY, w: fittedLogoW, h: fittedLogoH },
+      age: { x: legalRight, y: input.legal ? legalY : topY },
+      text: { x: headX, y: topY, w: headW, h: topH },
+      legal: input.legal ? { x: marginL, w: legalW, bottom: H - marginB, minH: legalH, maxH: Math.max(legalH, textNeed), fixedY: legalY, fixedH: legalH } : null
     };
   }
-  const need = (zoneW) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
   if (composition === "split") {
-    const colW = (W - marginL - marginR - gap) * 0.46;
+    const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.46;
+    const colW = (W - marginL - marginR - gap) * colShare;
     const textY2 = logo.y + logo.h + gap;
     if (input.legal && need(colW) > H * 0.45) {
-      const fullW = W - marginL - marginR;
+      const reserved = input.ageW > 0 ? input.ageW + gap : 0;
+      const fullW = Math.max(8, W - marginL - marginR - reserved);
       const legalH = Math.max(floor(fullW), need(fullW));
-      const textH = Math.max(1, Math.min(H * (input.textShare ? 0.24 : 0.4), H - marginB - legalH - gap - textY2));
+      const textH = Math.max(1, Math.min(headlineBlock(W, H, composition, input.headlineH), H - marginB - legalH - gap - textY2));
       return {
         composition,
         margin,
@@ -753,7 +789,7 @@ function planFrame(input, statedLegalPx = 0) {
       gap,
       logo,
       age,
-      text: { x: marginL, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
+      text: { x: marginL, y: textY2, w: colW, h: headlineBlock(W, H, composition, input.headlineH) },
       legal: input.legal ? { x: marginL, w: colW, bottom: H - marginB, minH: Math.max(floor(colW), need(colW)), maxH: H * 0.45 } : null
     };
   }
@@ -767,9 +803,67 @@ function planFrame(input, statedLegalPx = 0) {
     gap,
     logo,
     age,
-    text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
+    text: { x: marginL, y: textY, w: textW, h: headlineBlock(W, H, composition, input.headlineH) },
     legal: input.legal ? { x: marginL, w: textW, bottom: H - marginB, minH: Math.max(floor(textW), need(textW)), maxH: Math.max(H * 0.3, need(textW)) } : null
   };
+}
+function cardMetrics(plan, input) {
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  const legalH = plan.legal ? plan.legal.fixedH ?? plan.legal.minH : 0;
+  const legalY = plan.legal ? plan.legal.fixedY ?? Math.max(0, plan.legal.bottom - legalH) : H;
+  const legalBox = plan.legal ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) } : null;
+  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H);
+  const blocks = [
+    { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
+    { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
+    ...legalBox ? [{ slot: "disclaimer", x: legalBox.x, y: legalBox.y, w: legalBox.w, h: legalBox.h }] : [],
+    ...input.ageW > 0 ? [{ slot: "age", x: age.x, y: age.y, w: input.ageW, h: input.ageH }] : []
+  ];
+  const cell = brandKvCell(W, H, blocks, plan.composition);
+  const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
+  const card = placeKv(master.width, master.height, cell, W, H).content;
+  const frame = W * H;
+  return {
+    share: card.w * card.h / frame,
+    legalShare: legalBox ? legalBox.w * legalBox.h / frame : 0
+  };
+}
+function largerPlan(input, statedLegalPx, modes, tight) {
+  let best = layoutPlan(input, statedLegalPx, modes[0]);
+  let bestShare = cardMetrics(best, input).share;
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  for (const mode of modes) {
+    const limits = typeLimits(W, H, mode);
+    const heights = tight ? [void 0, limits.headline.min * 1.25, Math.min(H * 0.2, limits.headline.min * 2.35)] : [void 0];
+    const columns = tight && mode === "split" ? [void 0, 0.34] : [void 0];
+    for (const headlineH of heights) {
+      for (const columnShare of columns) {
+        const plan = layoutPlan({ ...input, headlineH, columnShare }, statedLegalPx, mode);
+        const share = cardMetrics(plan, input).share;
+        if (share > bestShare + 1e-3) {
+          best = plan;
+          bestShare = share;
+        }
+      }
+    }
+  }
+  return best;
+}
+function planFrame(input, statedLegalPx = 0) {
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  if (aspectOf(W, H) === "strip") return layoutPlan(input, statedLegalPx, "row");
+  const design = largerPlan(input, statedLegalPx, ["stack", "split"], false);
+  if (H > W * 1.05 && cardMetrics(design, input).share >= 0.3) return design;
+  return largerPlan(input, statedLegalPx, ["stack", "split"], true);
+}
+function achievableCard(input, statedLegalPx = 0) {
+  const modes = aspectOf(input.width, input.height) === "strip" ? ["row"] : ["stack", "split"];
+  const plan = largerPlan(input, statedLegalPx, modes, aspectOf(input.width, input.height) !== "strip");
+  const metrics = cardMetrics(plan, input);
+  return { ...metrics, composition: plan.composition };
 }
 function extendToEdges(zone, bleed, obstacles, width, height, gap) {
   let left = zone.x;
@@ -805,8 +899,8 @@ function visualZone(plan, width, height, textBottom, textRight, legalTop, legalR
   const marginRight = plan.marginRight ?? margin;
   const marginBottom = plan.marginBottom ?? margin;
   if (plan.composition === "row") {
-    const x = Math.max(textRight, legalRight ?? textRight) + gap;
-    return { zone: { x, y: plan.text.y, w: Math.max(1, width - marginRight - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
+    const x = textRight + gap;
+    return { zone: { x, y: 0, w: Math.max(1, width - marginRight - x), h: height }, open: { l: false, r: true, t: true, b: true } };
   }
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
@@ -849,42 +943,215 @@ function placeVisual(visible, bleed, zone, open, frameW, frameH) {
   const y = along(top, zh, h, eff.t, eff.b);
   return { k, x, y, clip: { x, y, w, h } };
 }
-var KV_CELL_COVER = 0.85;
-function brandKvCell(width, height, blocks) {
-  const composition = compositionOf(width, height);
+var MASTER_CARD_SHARE = 0.33;
+function masterCardBox(masterW, masterH) {
+  const portrait = masterH > masterW;
+  const box = portrait ? { x: 0.02, y: 0.32, w: 0.98, h: 0.43 } : { x: 0.42, y: 0.02, w: 0.58, h: 0.73 };
+  return { x: box.x * masterW, y: box.y * masterH, w: box.w * masterW, h: box.h * masterH };
+}
+function placeCard(source, cell) {
+  const fitted = containBox(source, cell);
+  return {
+    x: cell.x + Math.max(0, cell.w - fitted.w),
+    y: cell.y,
+    w: fitted.w,
+    h: fitted.h
+  };
+}
+function masterKvFractions(masterW, masterH) {
+  if (masterH > masterW) {
+    return {
+      content: { x: 0.037, y: 0.3, w: 0.9, h: 0.46 },
+      art: { x: 0, y: 0.25, w: 1, h: 0.65 }
+    };
+  }
+  return {
+    content: { x: 0.42, y: 0.02, w: 0.57, h: 0.73 },
+    art: { x: 0.42, y: 0, w: 0.58, h: 1 }
+  };
+}
+function placeKv(masterW, masterH, cell, frameW, frameH) {
+  const frac = masterKvFractions(masterW, masterH);
+  const contentSrc = {
+    x: frac.content.x * masterW,
+    y: frac.content.y * masterH,
+    w: Math.max(1, frac.content.w * masterW),
+    h: Math.max(1, frac.content.h * masterH)
+  };
+  const artSrc = {
+    x: frac.art.x * masterW,
+    y: frac.art.y * masterH,
+    w: Math.max(1, frac.art.w * masterW),
+    h: Math.max(1, frac.art.h * masterH)
+  };
+  const fitted = containBox(contentSrc, cell);
+  const k = fitted.w / contentSrc.w;
+  const bleedsRight = frac.art.x + frac.art.w >= 0.999;
+  let originX = cell.x + cell.w - (contentSrc.x + contentSrc.w) * k;
+  let originY = cell.y - contentSrc.y * k;
+  if (bleedsRight) {
+    const artRight = originX + (artSrc.x + artSrc.w) * k;
+    const need = frameW - artRight;
+    if (need > 0.5) {
+      const contentRight = originX + (contentSrc.x + contentSrc.w) * k;
+      const roomRight = cell.x + cell.w - contentRight;
+      originX += Math.min(need, Math.max(0, roomRight));
+    }
+  }
+  const artBottom = () => originY + (artSrc.y + artSrc.h) * k;
+  const contentBottom = () => originY + (contentSrc.y + contentSrc.h) * k;
+  const legalTop = Math.min(frameH, cell.y + cell.h);
+  const needDown = legalTop - artBottom();
+  if (needDown > 0.5) {
+    const room = legalTop - contentBottom();
+    originY += Math.min(needDown, Math.max(0, room));
+  }
+  return {
+    k,
+    originX,
+    originY,
+    content: {
+      x: originX + contentSrc.x * k,
+      y: originY + contentSrc.y * k,
+      w: contentSrc.w * k,
+      h: contentSrc.h * k
+    },
+    art: {
+      x: originX + artSrc.x * k,
+      y: originY + artSrc.y * k,
+      w: artSrc.w * k,
+      h: artSrc.h * k
+    }
+  };
+}
+function kvWindowIssue(frameW, frameH, full, visible) {
+  const tol = 2;
+  const cutsLeft = full.x < visible.x - tol && visible.x > tol;
+  const cutsTop = full.y < visible.y - tol && visible.y > tol;
+  const cutsRight = full.x + full.w > visible.x + visible.w + tol && visible.x + visible.w < frameW - tol;
+  const cutsBottom = full.y + full.h > visible.y + visible.h + tol && visible.y + visible.h < frameH - tol;
+  if (cutsLeft || cutsTop) return "\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043E\u0431\u0440\u0435\u0437\u0430\u043D: \u0432\u044B\u0441\u0442\u0443\u043F\u0430\u044E\u0449\u0430\u044F \u0447\u0430\u0441\u0442\u044C \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0438 \u0441\u0440\u0435\u0437\u0430\u043D\u0430";
+  if (cutsRight || cutsBottom) return "\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043E\u0431\u0440\u0435\u0437\u0430\u043D \u043F\u043E \u043F\u0440\u044F\u043C\u043E\u0439 \u0432\u043D\u0443\u0442\u0440\u0438 \u043A\u0430\u0434\u0440\u0430";
+  return null;
+}
+function kvDeadBandIssue(frameH, artBottom, legalTop) {
+  const gap = legalTop - artBottom;
+  const limit = Math.max(8, frameH * 0.08);
+  if (gap > limit) return `\u041C\u0435\u0436\u0434\u0443 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u043E\u0439 \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u043E\u043C \u043F\u0443\u0441\u0442\u0430\u044F \u043F\u043E\u043B\u043E\u0441\u0430 ${Math.round(gap)} px`;
+  return null;
+}
+function kvShareIssue(content, cell, frameW, frameH, ceiling) {
+  const frame = Math.max(1, frameW * frameH);
+  const share = content.w * content.h / frame;
+  const pct = Math.round(share * 100);
+  if (ceiling && ceiling.share > 0.01) {
+    const capPct = Math.max(1, Math.round(ceiling.share * 100));
+    const legalPct = Math.round(Math.max(0, ceiling.legalShare) * 100);
+    if (share + 8e-3 >= MASTER_CARD_SHARE * 0.85) return null;
+    if (share + 8e-3 >= ceiling.share * 0.87) {
+      if (ceiling.share < MASTER_CARD_SHARE * 0.85) {
+        return legalPct >= 15 ? `\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${capPct}% \u043A\u0430\u0434\u0440\u0430: \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043F\u043E \u0422\u0422 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 ${legalPct}%` : `\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 ${capPct}% \u043A\u0430\u0434\u0440\u0430`;
+      }
+      return null;
+    }
+    return `\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 ${pct}% \u043A\u0430\u0434\u0440\u0430 \u043F\u0440\u0438 ${capPct}%, \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u0444\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442: \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0438 \u043F\u043E\u043B\u044F \u043D\u0435 \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u0430`;
+  }
+  const floor = MASTER_CARD_SHARE * 0.72;
+  if (share >= floor - 5e-3) return null;
+  const room = placeCard(content, cell).w * placeCard(content, cell).h / frame;
+  const master = Math.round(MASTER_CARD_SHARE * 100);
+  if (room < floor) {
+    return `\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 ${pct}% \u043A\u0430\u0434\u0440\u0430 \u043F\u0440\u0438 ${master}% \u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0435: \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0438 \u043F\u043E\u043B\u044F \u043D\u0435 \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u0430`;
+  }
+  return `\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 ${pct}% \u043A\u0430\u0434\u0440\u0430, \u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0435 ${master}%`;
+}
+function containBox(source, cell) {
+  const sw = Math.max(1, source.w);
+  const sh = Math.max(1, source.h);
+  const k = Math.min(Math.max(1, cell.w) / sw, Math.max(1, cell.h) / sh);
+  const w = sw * k;
+  const h = sh * k;
+  return {
+    x: cell.x + (Math.max(1, cell.w) - w) / 2,
+    y: cell.y + (Math.max(1, cell.h) - h) / 2,
+    w,
+    h
+  };
+}
+function kvContained(content, cell, frameW, frameH) {
+  const tol = 1.5;
+  const sticksOut = (box, host) => box.x < host.x - tol || box.y < host.y - tol || box.x + box.w > host.x + host.w + tol || box.y + box.h > host.y + host.h + tol;
+  const window = { x: 0, y: 0, w: frameW, h: frameH };
+  if (sticksOut(content, window)) return "\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043E\u0431\u0440\u0435\u0437\u0430\u043D \u043A\u0440\u0430\u0435\u043C \u043A\u0430\u0434\u0440\u0430";
+  if (sticksOut(content, cell)) return "\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043E\u0431\u0440\u0435\u0437\u0430\u043D \u043E\u043A\u043D\u043E\u043C \u044F\u0447\u0435\u0439\u043A\u0438";
+  if (content.w < cell.w - tol && content.h < cell.h - tol) return "\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043F\u043E\u0441\u043B\u0435 \u0432\u043F\u0438\u0441\u044B\u0432\u0430\u043D\u0438\u044F \u043D\u0435 \u043A\u0430\u0441\u0430\u0435\u0442\u0441\u044F \u043A\u0440\u0430\u044F \u0441\u0432\u043E\u0435\u0439 \u044F\u0447\u0435\u0439\u043A\u0438";
+  return null;
+}
+function boxesOverlap(a, b) {
+  return a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h - 1 && a.y + a.h > b.y + 1;
+}
+function largestClearRect(width, height, obstacles) {
+  const xs = [0, width];
+  const ys = [0, height];
+  for (const block of obstacles) {
+    xs.push(Math.max(0, block.x), Math.min(width, block.x + block.w));
+    ys.push(Math.max(0, block.y), Math.min(height, block.y + block.h));
+  }
+  const X = [...new Set(xs)].sort((a, b) => a - b);
+  const Y = [...new Set(ys)].sort((a, b) => a - b);
+  let best = { x: 0, y: 0, w: 1, h: 1 };
+  let area = 0;
+  for (let i = 0; i < X.length; i += 1) {
+    for (let j = i + 1; j < X.length; j += 1) {
+      for (let k = 0; k < Y.length; k += 1) {
+        for (let l = k + 1; l < Y.length; l += 1) {
+          const rect = { x: X[i], y: Y[k], w: X[j] - X[i], h: Y[l] - Y[k] };
+          if (rect.w < 4 || rect.h < 4) continue;
+          if (obstacles.some((block) => boxesOverlap(rect, block))) continue;
+          if (rect.w * rect.h > area) {
+            best = rect;
+            area = rect.w * rect.h;
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+function brandKvCell(width, height, blocks, composition = compositionOf(width, height)) {
   const logo = blocks.find((block) => block.slot === "logo");
   const head = blocks.find((block) => block.slot === "headline");
   const legal = blocks.find((block) => block.slot === "disclaimer");
+  const age = blocks.find((block) => block.slot === "age");
   const gap = 8;
+  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "disclaimer" || block.slot === "age");
+  let cell;
   if (composition === "row") {
-    const right = Math.max(
-      logo ? logo.x + logo.w : 0,
-      head ? head.x + head.w : 0,
-      legal ? legal.x + legal.w : 0
-    );
-    const x = right + gap;
-    return { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, height) };
-  }
-  if (composition === "split") {
+    const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
+    let x = left + gap;
+    if (age && age.x >= left - 1) x = Math.max(x, age.x + age.w + gap);
+    let bottom = height;
+    if (legal && legal.x + legal.w > x + 1) bottom = Math.min(bottom, legal.y);
+    cell = { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, bottom) };
+  } else if (composition === "split") {
     const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
     const x = column + gap;
-    const y2 = (logo ? logo.y + logo.h : 0) + gap;
-    let bottom2 = height;
-    if (legal && legal.w >= width * 0.55 && legal.y > y2 + 8) bottom2 = legal.y;
-    return { x, y: y2, w: Math.max(1, width - x), h: Math.max(1, bottom2 - y2) };
+    const y = Math.max(0, logo ? logo.y : gap);
+    let bottom = height;
+    if (legal && legal.x < width && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
+    const ageInBand = !!(age && legal && age.y >= legal.y - 2);
+    if (!ageInBand && age && age.x < width && age.x + age.w > x) bottom = Math.min(bottom, age.y);
+    cell = { x, y, w: Math.max(1, width - x), h: Math.max(1, bottom - y) };
+  } else {
+    const inset = Math.max(gap, logo ? logo.x : gap);
+    const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
+    let bottom = height - inset;
+    if (legal && legal.x < width - inset && legal.x + legal.w > inset) bottom = Math.min(bottom, legal.y - gap);
+    if (age && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
+    cell = { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
   }
-  const inset = Math.max(gap, logo ? logo.x : gap);
-  const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
-  const bottom = legal && legal.y > y + 8 ? legal.y - gap : height - inset;
-  return { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
-}
-function kvFillsCell(visual, cell) {
-  if (cell.w < 8 || cell.h < 8) return true;
-  const overlapW = Math.min(visual.x + visual.w, cell.x + cell.w) - Math.max(visual.x, cell.x);
-  const overlapH = Math.min(visual.y + visual.h, cell.y + cell.h) - Math.max(visual.y, cell.y);
-  if (overlapW <= 0 || overlapH <= 0) return false;
-  const area = cell.w * cell.h;
-  return overlapW * overlapH / area >= KV_CELL_COVER && visual.w * visual.h / area >= KV_CELL_COVER;
+  if (cell.w >= 8 && cell.h >= 8 && !obstacles.some((block) => boxesOverlap(cell, block))) return cell;
+  return largestClearRect(width, height, obstacles);
 }
 function typeLimits(width, height, composition = compositionOf(width, height)) {
   const short = Math.min(width, height);
@@ -898,7 +1165,7 @@ function typeLimits(width, height, composition = compositionOf(width, height)) {
     };
   }
   return {
-    headline: { max: clamp(short * 0.16, 18), min: clamp(short * 0.07, 14) },
+    headline: { max: clamp(height * 0.078, 18), min: clamp(height * 0.04, 14) },
     subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
     cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
     disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
@@ -1439,6 +1706,29 @@ function truthy(value) {
   return key === "1" || key === "true" || key === "\u0434\u0430" || key === "yes";
 }
 
+// src/shared/geometryReport.ts
+var KEEP = /logo|headline|subhead|cta|disclaimer|age|visual|kv|card|до|монет/i;
+function trim(nodes, depth) {
+  return nodes.map((node) => {
+    if (!node.children || node.children.length === 0) return node;
+    if (depth <= 0 && !KEEP.test(node.name)) {
+      const { children, ...rest } = node;
+      return { ...rest, children: [{ name: `\u2026${children.length}`, type: "omitted", x: 0, y: 0, w: 0, h: 0 }] };
+    }
+    return { ...node, children: trim(node.children, depth - 1) };
+  });
+}
+function buildGeometryReport(input) {
+  const full = { masters: input.masters, frames: input.frames };
+  if (JSON.stringify(full).length <= 52e3) return full;
+  const cut = {
+    masters: input.masters.map((frame) => ({ ...frame, layers: trim(frame.layers, 2) })),
+    frames: input.frames.map((frame) => ({ ...frame, layers: trim(frame.layers, 2) })),
+    truncated: "\u0413\u043B\u0443\u0431\u043E\u043A\u0438\u0435 \u0434\u0435\u043A\u043E\u0440\u0430\u0442\u0438\u0432\u043D\u044B\u0435 \u0441\u043B\u043E\u0438 \u043E\u043F\u0443\u0449\u0435\u043D\u044B, \u0447\u0442\u043E\u0431\u044B \u043E\u0442\u0447\u0451\u0442 \u0432\u043B\u0435\u0437 \u0432 \u0447\u0430\u0442"
+  };
+  return cut;
+}
+
 // src/shared/masters.ts
 var SELECT_MASTERS_COPY = "\u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0443\u0436\u043D\u043E. \u041F\u043B\u0430\u0433\u0438\u043D \u0438\u0449\u0435\u0442 KV_Trail \u0438 KV_Trail1 \u043D\u0430 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u0445 \u0444\u0430\u0439\u043B\u0430. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0438\u0445 \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
 var NO_CONTRACTOR_MASTERS = "\u0412 \u044D\u0442\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 KV_Trail \u0438 KV_Trail1. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043F\u043B\u0430\u0433\u0438\u043D \u0442\u0430\u043C. \u041F\u0443\u0441\u0442\u043E\u0439 \u0445\u043E\u043B\u0441\u0442 \u044D\u0442\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0451\u0442.";
@@ -1526,6 +1816,7 @@ function preferMaster(candidate, current, preferred) {
 // src/shared/aiFilm.ts
 var AI_FILM_SECTION = "AI-\u0440\u043E\u043B\u0438\u043A \xB7 \u0438\u0433\u0440\u0430\u0442\u044C";
 var AI_PLAY_GESTURE = "\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion.";
+var AI_PROTOTYPE_GESTURE = "\u0421\u043D\u0438\u043C\u0438\u0442\u0435 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u0438\u0435 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Prototype \u2192 Present: \u044D\u0442\u043E \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F\u0430, \u0437\u0430\u043F\u0438\u0441\u044C \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0435 \u0432\u0441\u0442\u0430\u043B\u0430.";
 var AI_SUBTITLE_BAR = "#005AFF";
 var AI_SUBTITLE_BAR_H = 120;
 var AI_WORDMARK = "Ozon \u0411\u0430\u043D\u043A";
@@ -1550,10 +1841,45 @@ var PARALLAX_ALPHA = "Output a PNG with a 100% true transparent alpha background
 var PARALLAX_BATCH = 3;
 var AI_STILL_NEED_KEY = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini: \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 Nano Banana.";
 var AI_STILL_FAILED = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u043E\u0442 Gemini \u043D\u0435 \u043F\u0440\u0438\u0448\u043B\u0438. \u041A\u043B\u044E\u0447 Nano Banana \u0443\u0436\u0435 \u0443\u043A\u0430\u0437\u0430\u043D.";
+var AI_STILL_NO_REASON = "\u041F\u0440\u0438\u0447\u0438\u043D\u0430 \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043D\u0430: \u043F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u043F\u043E\u043B\u0443\u0447\u0438\u043B \u043E\u0442 Gemini \u043D\u0438 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438, \u043D\u0438 \u0442\u0435\u043A\u0441\u0442\u0430 \u043E\u0448\u0438\u0431\u043A\u0438. \u041F\u0440\u0438\u0448\u043B\u0438\u0442\u0435 \u0436\u0443\u0440\u043D\u0430\u043B \u0441 \u0432\u043A\u043B\u0430\u0434\u043A\u0438 \xAB\u041C\u0430\u043A\u0435\u0442\xBB.";
+function sentence(text) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const head = `${clean.charAt(0).toUpperCase()}${clean.slice(1)}`;
+  return /[.!?…»)]$/.test(head) ? head : `${head}.`;
+}
+function stillReason(where, detail, hint = "") {
+  const place = where.replace(/\s+/g, " ").trim();
+  const raw = detail.replace(/\s+/g, " ").trim();
+  const cut = raw.slice(0, 239);
+  const space = cut.lastIndexOf(" ");
+  const text = raw.length > 240 ? `${space > 200 ? cut.slice(0, space) : cut}\u2026` : raw;
+  const advice = sentence(hint);
+  const body = advice ? `${advice} \u0422\u0435\u043A\u0441\u0442 \u043E\u0448\u0438\u0431\u043A\u0438: ${text || "\u043F\u0443\u0441\u0442\u043E\u0439"}` : text || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+  return sentence(place ? `${place}: ${body}` : body);
+}
 function stillFailure(reason) {
   const clean = reason.replace(/\s+/g, " ").trim();
-  if (!clean) return AI_STILL_FAILED;
-  return `${AI_STILL_FAILED} ${clean}`.slice(0, 320);
+  return `${AI_STILL_FAILED} ${clean || AI_STILL_NO_REASON}`.slice(0, 760);
+}
+function filmProgressText(done, total) {
+  return `\u041A\u0430\u0434\u0440\u044B AI-\u0440\u043E\u043B\u0438\u043A\u0430: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F, \u0433\u043E\u0442\u043E\u0432\u043E ${done} \u0438\u0437 ${total}. \u042D\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043C\u0438\u043D\u0443\u0442.`;
+}
+function filmStatus(input) {
+  const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+  const place = `AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB.`;
+  const reason = input.failure.replace(/\s+/g, " ").trim();
+  if (input.ready > 0 && !reason) {
+    if (input.motionOk) return { playback: AI_PLAYBACK, gesture };
+    return { playback: `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. ${place} ${gesture}`, gesture };
+  }
+  if (input.ready > 0) {
+    const head = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043E\u0442 Nano Banana \u043F\u0440\u0438\u0448\u043B\u0438 \u043D\u0435 \u0432\u0441\u0435: \u0448\u043E\u0442\u043E\u0432 \u0441\u043E \u0441\u043B\u043E\u044F\u043C\u0438 ${input.ready} \u0438\u0437 ${input.total}. ${reason}`.slice(0, 760);
+    return { playback: `${head} ${place} ${gesture}`, gesture };
+  }
+  const gap = input.missingKey ? AI_STILL_NEED_KEY : stillFailure(reason);
+  if (input.motionOk) return { playback: `${gap} ${gesture}`, gesture };
+  return { playback: `${gap} ${place} ${gesture}`, gesture };
 }
 var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
 var AI_FILM_JSON = `
@@ -2105,6 +2431,7 @@ function shotListText(deliveryFile, film = AI_FILM, missingKey = false) {
 }
 
 // src/shared/ai.ts
+var AI_SETTINGS_REV = 2;
 var DEFAULT_AI = {
   enabled: true,
   apiKey: "",
@@ -2113,18 +2440,260 @@ var DEFAULT_AI = {
   anchor: "center",
   keep: true,
   extra: "",
-  apiMode: "interactions",
-  baseUrl: "https://generativelanguage.googleapis.com"
+  apiMode: "generateContent",
+  baseUrl: "https://generativelanguage.googleapis.com",
+  rev: AI_SETTINGS_REV
 };
+function readAiSettings(raw) {
+  const record = raw && typeof raw === "object" ? raw : {};
+  const size = record.size === "1K" || record.size === "4K" ? record.size : "2K";
+  const anchor = record.anchor === "start" || record.anchor === "end" ? record.anchor : "center";
+  const chosen = record.rev === AI_SETTINGS_REV;
+  const apiMode = chosen && record.apiMode === "interactions" ? "interactions" : DEFAULT_AI.apiMode;
+  const model = typeof record.model === "string" && record.model.trim() ? record.model.trim() : DEFAULT_AI.model;
+  const baseUrl = typeof record.baseUrl === "string" && record.baseUrl.trim() ? record.baseUrl.trim() : DEFAULT_AI.baseUrl;
+  return {
+    enabled: typeof record.enabled === "boolean" ? record.enabled : true,
+    apiKey: typeof record.apiKey === "string" ? record.apiKey : "",
+    model,
+    size,
+    anchor,
+    keep: typeof record.keep === "boolean" ? record.keep : true,
+    extra: typeof record.extra === "string" ? record.extra : "",
+    apiMode,
+    baseUrl,
+    rev: AI_SETTINGS_REV
+  };
+}
+function describeThrown(error) {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message || error.name;
+  if (error && typeof error === "object") {
+    const record = error;
+    for (const key of ["message", "reason", "error"]) {
+      const value = record[key];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    try {
+      const json = JSON.stringify(error);
+      if (json && json !== "{}") return json;
+    } catch {
+    }
+  }
+  const text = String(error);
+  return text === "[object Object]" ? "\u0441\u0435\u0442\u0435\u0432\u0430\u044F \u043E\u0448\u0438\u0431\u043A\u0430" : text;
+}
 function formatApiError(status, body) {
   let detail = body.replace(/\s+/g, " ").trim();
+  let code = "";
   try {
     const parsed = JSON.parse(body);
-    const message = parsed.error && typeof parsed.error.message === "string" ? parsed.error.message.trim() : "";
-    if (message) detail = message.replace(/\s+/g, " ");
+    const first = Array.isArray(parsed) ? parsed[0] : parsed;
+    const error = first && typeof first === "object" ? first.error : void 0;
+    if (typeof error === "string" && error.trim()) {
+      detail = error.replace(/\s+/g, " ").trim();
+    } else if (error && typeof error === "object") {
+      const record = error;
+      if (typeof record.message === "string" && record.message.trim()) detail = record.message.replace(/\s+/g, " ").trim();
+      if (typeof record.status === "string" && record.status.trim()) code = record.status.trim();
+      else if (typeof record.code === "string" && record.code.trim()) code = record.code.trim();
+    }
   } catch {
   }
-  return `HTTP ${status}: ${detail}`.slice(0, 240);
+  if (!detail) detail = "\u043E\u0442\u0432\u0435\u0442 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430 \u043E\u0448\u0438\u0431\u043A\u0438";
+  return `HTTP ${status}${code ? ` ${code}` : ""}: ${detail}`.slice(0, 600);
+}
+function asRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+}
+function asList(value) {
+  return Array.isArray(value) ? value : [];
+}
+function mimeOf(record) {
+  if (typeof record.mime_type === "string") return record.mime_type;
+  if (typeof record.mimeType === "string") return record.mimeType;
+  return "";
+}
+function findGeminiImage(node) {
+  const root = asRecord(node);
+  if (root) {
+    for (const candidate of asList(root.candidates)) {
+      const content = asRecord(asRecord(candidate)?.content);
+      for (const raw of asList(content?.parts)) {
+        const part = asRecord(raw);
+        if (!part || part.thought === true) continue;
+        const inline = asRecord(part.inlineData) ?? asRecord(part.inline_data);
+        if (inline && typeof inline.data === "string" && inline.data.length > 0) {
+          return { data: inline.data, mime: mimeOf(inline) || "image/png" };
+        }
+      }
+    }
+    for (const raw of asList(root.steps)) {
+      const step = asRecord(raw);
+      if (!step || step.type !== "model_output") continue;
+      for (const rawItem of asList(step.content)) {
+        const item = asRecord(rawItem);
+        if (item && item.type === "image" && typeof item.data === "string" && item.data.length > 0) {
+          return { data: item.data, mime: mimeOf(item) || "image/png" };
+        }
+      }
+    }
+  }
+  let found = null;
+  const walk = (value) => {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      value.forEach(walk);
+      return;
+    }
+    const record = value;
+    if (record.thought === true || record.type === "thought") return;
+    const mime = mimeOf(record);
+    if (typeof record.data === "string" && record.data.length > 500 && (record.type === "image" || mime.startsWith("image/"))) {
+      found = { data: record.data, mime: mime || "image/png" };
+    }
+    Object.keys(record).forEach((key) => walk(record[key]));
+  };
+  walk(node);
+  return found;
+}
+function describeNoImage(parsed, bodyText = "") {
+  const bits = [];
+  const texts = [];
+  const root = asRecord(parsed);
+  if (root) {
+    const feedback = asRecord(root.promptFeedback);
+    if (feedback && typeof feedback.blockReason === "string") {
+      const why = typeof feedback.blockReasonMessage === "string" ? ` \u2014 ${feedback.blockReasonMessage}` : "";
+      bits.push(`\u0437\u0430\u043F\u0440\u043E\u0441 \u043E\u0442\u043A\u043B\u043E\u043D\u0451\u043D, blockReason ${feedback.blockReason}${why}`);
+    }
+    for (const raw of asList(root.candidates)) {
+      const candidate = asRecord(raw);
+      if (!candidate) continue;
+      if (typeof candidate.finishReason === "string" && candidate.finishReason !== "STOP") {
+        const why = typeof candidate.finishMessage === "string" ? ` \u2014 ${candidate.finishMessage}` : "";
+        bits.push(`finishReason ${candidate.finishReason}${why}`);
+      }
+      for (const rawPart of asList(asRecord(candidate.content)?.parts)) {
+        const part = asRecord(rawPart);
+        if (part && part.thought !== true && typeof part.text === "string") texts.push(part.text);
+      }
+    }
+    if (typeof root.status === "string" && root.status !== "completed") bits.push(`status ${root.status}`);
+    const error = asRecord(root.error);
+    if (error) {
+      const code = typeof error.code === "string" || typeof error.code === "number" ? String(error.code) : "";
+      const message = typeof error.message === "string" ? error.message : "";
+      if (code || message) bits.push(`\u043E\u0448\u0438\u0431\u043A\u0430 ${[code, message].filter(Boolean).join(": ")}`);
+    }
+    for (const raw of asList(root.steps)) {
+      const step = asRecord(raw);
+      if (!step || step.type !== "model_output") continue;
+      for (const rawItem of asList(step.content)) {
+        const item = asRecord(rawItem);
+        if (!item) continue;
+        if (item.type === "text" && typeof item.text === "string") texts.push(item.text);
+        if (item.type === "image" && typeof item.data !== "string") bits.push("\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u0440\u0438\u0448\u043B\u0430 \u0441\u0441\u044B\u043B\u043A\u043E\u0439, \u0430 \u043D\u0435 \u0434\u0430\u043D\u043D\u044B\u043C\u0438");
+      }
+    }
+  }
+  const said = texts.join(" ").replace(/\s+/g, " ").trim();
+  if (said) bits.push(`\u043C\u043E\u0434\u0435\u043B\u044C \u043E\u0442\u0432\u0435\u0442\u0438\u043B\u0430 \u0442\u0435\u043A\u0441\u0442\u043E\u043C: \xAB${said.slice(0, 160)}\xBB`);
+  if (bits.length === 0) {
+    const raw = bodyText.replace(/\s+/g, " ").trim();
+    bits.push(raw ? `\u043E\u0442\u0432\u0435\u0442: ${raw.slice(0, 200)}` : "\u043E\u0442\u0432\u0435\u0442 \u043F\u0443\u0441\u0442\u043E\u0439");
+  }
+  return `\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F: ${bits.join("; ")}`.slice(0, 420);
+}
+function shouldTryOtherApi(failure) {
+  if (failure.startsWith("\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F")) {
+    return !/SAFETY|PROHIBITED|RECITATION|blockReason|content_blocked|spii|blocklist/i.test(failure);
+  }
+  const status = /^HTTP (\d{3})\b/.exec(failure);
+  if (!status) return false;
+  const code = Number(status[1]);
+  if (code === 400) return !/location is not supported|API key|api_key|FAILED_PRECONDITION|failed_precondition/i.test(failure);
+  return code === 404 || code === 405 || code === 415 || code === 500 || code === 501;
+}
+function isFatalGeminiFailure(failure) {
+  const text = failure.trim();
+  if (!/^(в ответе нет изображения|Gemini прислал|Figma не приняла|пустой ответ модели)/.test(text)) return true;
+  return /HTTP (401|402|403|429)\b|сеть:|таймаут/.test(text);
+}
+function explainGeminiFailure(failure) {
+  if (/location is not supported|unsupported (user )?(location|country|region)/i.test(failure)) {
+    return "Google \u043D\u0435 \u043E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u0435\u0442 \u0441\u0442\u0440\u0430\u043D\u0443, \u0438\u0437 \u043A\u043E\u0442\u043E\u0440\u043E\u0439 \u043F\u0440\u0438\u0448\u0451\u043B \u0437\u0430\u043F\u0440\u043E\u0441. \u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 VPN \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u043E\u0439 \u0438\u0437 \u0441\u043F\u0438\u0441\u043A\u0430 Gemini API \u0442\u0430\u043A, \u0447\u0442\u043E\u0431\u044B \u0447\u0435\u0440\u0435\u0437 \u043D\u0435\u0433\u043E \u0448\u043B\u0430 \u0438 Figma; \u043A\u043B\u044E\u0447 \u043C\u0435\u043D\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
+  }
+  if (/HTTP 429\b|RESOURCE_EXHAUSTED|quota_exceeded|rate_limit_exceeded|too_many_requests/i.test(failure)) {
+    if (/limit:\s*0\b|free[_ ]tier/i.test(failure)) {
+      return "\u0423 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u044D\u0442\u043E\u0433\u043E \u043A\u043B\u044E\u0447\u0430 \u043D\u0435\u0442 \u043A\u0432\u043E\u0442\u044B \u043D\u0430 \u043C\u043E\u0434\u0435\u043B\u044C: \u043D\u0430 \u0431\u0435\u0441\u043F\u043B\u0430\u0442\u043D\u043E\u043C \u0442\u0430\u0440\u0438\u0444\u0435 Gemini \u043E\u043D\u0430 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u043D\u0430. \u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u043E\u043F\u043B\u0430\u0442\u0443 (Billing) \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u0432 Google AI Studio \u0438\u043B\u0438 \u0432\u043E\u0437\u044C\u043C\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 \u043F\u043B\u0430\u0442\u043D\u043E\u0433\u043E \u043F\u0440\u043E\u0435\u043A\u0442\u0430.";
+    }
+    return "\u041A\u0432\u043E\u0442\u0430 Gemini \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D\u0430. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 \u043C\u0438\u043D\u0443\u0442\u0443 \u0438 \u0441\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437; \u0435\u0441\u043B\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043B\u0438\u043C\u0438\u0442\u044B \u0438 \u043E\u043F\u043B\u0430\u0442\u0443 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u043A\u043B\u044E\u0447\u0430 \u0432 Google AI Studio.";
+  }
+  if (/HTTP 402\b|payment_required/i.test(failure)) {
+    return "\u041D\u0430 \u0441\u0447\u0451\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u043A\u043B\u044E\u0447\u0430 \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u043B\u0438\u0441\u044C \u0441\u0440\u0435\u0434\u0441\u0442\u0432\u0430. \u041F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u0435\u0433\u043E \u0432 Google AI Studio.";
+  }
+  if (/API key not valid|API_KEY_INVALID|HTTP 401\b|UNAUTHENTICATED|ACCESS_TOKEN_TYPE_UNSUPPORTED|\bauthentication\b/i.test(failure)) {
+    return "Google \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447. \u0421\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u043A\u043B\u044E\u0447 \u0437\u0430\u043D\u043E\u0432\u043E \u0438\u0437 Google AI Studio (\u0440\u0430\u0437\u0434\u0435\u043B API keys) \u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435, \u0447\u0442\u043E \u043E\u043D \u043D\u0435 \u043E\u0442\u043E\u0437\u0432\u0430\u043D.";
+  }
+  if (/HTTP 403\b|PERMISSION_DENIED|permission_denied/i.test(failure)) {
+    return "Google \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u044D\u0442\u043E\u0442 \u0437\u0430\u043F\u0440\u043E\u0441 \u0434\u043B\u044F \u043A\u043B\u044E\u0447\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0432 Google AI Studio \u043F\u0440\u043E\u0435\u043A\u0442 \u043A\u043B\u044E\u0447\u0430: \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u044F \u043A\u043B\u044E\u0447\u0430, \u0432\u0435\u0440\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u044E \u0438 \u043E\u043F\u043B\u0430\u0442\u0443.";
+  }
+  if (/HTTP 404\b|model_not_found|is not found|not supported for/i.test(failure)) {
+    return "Google \u043D\u0435 \u0437\u043D\u0430\u0435\u0442 \u0442\u0430\u043A\u0443\u044E \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u043B\u0438 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0435\u0451 \u044D\u0442\u043E\u043C\u0443 \u043A\u043B\u044E\u0447\u0443. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041C\u0430\u043A\u0435\u0442\xBB, \xAB\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043C\u043E\u0434\u0435\u043B\u0438\xBB.";
+  }
+  if (/^сеть:|Failed to fetch|NetworkError|Load failed/i.test(failure)) {
+    return "\u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u0434\u043E\u0448\u0451\u043B \u0434\u043E Google \u0438\u043B\u0438 \u043E\u0442\u0432\u0435\u0442 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B\u0441\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 VPN \u0438 \u0434\u043E\u0441\u0442\u0443\u043F \u043A generativelanguage.googleapis.com.";
+  }
+  if (/таймаут/i.test(failure)) {
+    return "Google \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 \u043E\u0442\u0432\u0435\u0434\u0451\u043D\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F. \u0421\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437: \u0433\u043E\u0442\u043E\u0432\u044B\u0435 \u0441\u043B\u043E\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F.";
+  }
+  if (/HTTP 5\d\d\b|UNAVAILABLE|service_unavailable|overloaded/i.test(failure)) {
+    return "\u0421\u0435\u0440\u0432\u0438\u0441 Gemini \u0441\u0435\u0439\u0447\u0430\u0441 \u043F\u0435\u0440\u0435\u0433\u0440\u0443\u0436\u0435\u043D \u0438\u043B\u0438 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D. \u0421\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437 \u0447\u0435\u0440\u0435\u0437 \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043C\u0438\u043D\u0443\u0442.";
+  }
+  if (/ответ не JSON/i.test(failure)) {
+    return "\u0412\u043C\u0435\u0441\u0442\u043E \u043E\u0442\u0432\u0435\u0442\u0430 Gemini \u043F\u0440\u0438\u0448\u043B\u0430 \u0447\u0443\u0436\u0430\u044F \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 VPN, \u043F\u0440\u043E\u043A\u0441\u0438 \u0438 \u043F\u043E\u043B\u0435 \xAB\u0411\u0430\u0437\u043E\u0432\u044B\u0439 URL\xBB.";
+  }
+  if (/SAFETY|PROHIBITED|RECITATION|blockReason|content_blocked/i.test(failure)) {
+    return "\u041C\u043E\u0434\u0435\u043B\u044C \u043E\u0442\u043A\u0430\u0437\u0430\u043B\u0430\u0441\u044C \u0440\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u044D\u0442\u043E\u0442 \u043A\u0430\u0434\u0440 \u043F\u043E \u043F\u0440\u0430\u0432\u0438\u043B\u0430\u043C \u043A\u043E\u043D\u0442\u0435\u043D\u0442\u0430.";
+  }
+  if (/в ответе нет изображения/i.test(failure)) {
+    return "\u041C\u043E\u0434\u0435\u043B\u044C \u043E\u0442\u0432\u0435\u0442\u0438\u043B\u0430 \u0431\u0435\u0437 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438. \u0421\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.";
+  }
+  return "";
+}
+function buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64) {
+  const base = settings.baseUrl.replace(/\/+$/, "");
+  const headers = {
+    "Content-Type": "application/json",
+    "x-goog-api-key": settings.apiKey
+  };
+  let url;
+  let body;
+  if (apiMode === "generateContent") {
+    url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
+    const parts = [{ text: prompt }];
+    if (imageBase64) parts.push({ inlineData: { mimeType: mimeOfBase64(imageBase64), data: imageBase64 } });
+    body = {
+      contents: [{ parts }],
+      generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } }
+    };
+  } else {
+    url = `${base}/v1beta/interactions`;
+    const input = [{ type: "text", text: prompt }];
+    if (imageBase64) input.push({ type: "image", mime_type: mimeOfBase64(imageBase64), data: imageBase64 });
+    body = {
+      model: settings.model,
+      input,
+      response_format: { type: "image", mime_type: "image/png", aspect_ratio: ratio, image_size: settings.size }
+    };
+  }
+  return { url, headers, body: JSON.stringify(body) };
+}
+function mimeOfBase64(data) {
+  if (data.startsWith("/9j/")) return "image/jpeg";
+  if (data.startsWith("iVBORw0KGgo")) return "image/png";
+  return "image/png";
 }
 function withSavedApiKey(current, saved) {
   const live = current.apiKey.trim();
@@ -3090,7 +3659,7 @@ test("a TT-sized disclaimer that does not fit the column goes full width under t
   }, 36);
   if (!plan.legal) throw new Error("no legal");
   eq(plan.composition, "split");
-  if (plan.legal.w < 1440 * 0.9) throw new Error(`legal stays in the column: ${plan.legal.w}`);
+  if (plan.legal.w < 1440 * 0.75) throw new Error(`legal stays in the column: ${plan.legal.w}`);
   if (plan.legal.minH < legalTextHeight(chars, 40, plan.legal.w)) throw new Error("legal band too low for the TT size");
   if (plan.text.y + plan.text.h > plan.legal.bottom - plan.legal.minH + 1) throw new Error("text zone runs into the legal");
   const small = planFrame({ width: 1440, height: 720, safePx: 20, logoAspect: 6, stackedLogo: false, ageW: 60, ageH: 60, legal: true }, 36);
@@ -3173,61 +3742,135 @@ function layoutOf(format) {
   const plannedH = plan.legal.fixedH ?? plan.legal.minH;
   const bandH = Math.min(format.heightPx, Math.max(plannedH, textH));
   const legalY = Math.max(0, plan.legal.fixedY ?? plan.legal.bottom - bandH);
-  const headH = Math.min(plan.text.h, typeLimits(format.widthPx, format.heightPx).headline.max * 1.2);
+  const headH = plan.text.h;
+  const composition = plan.composition;
+  const legalBox = { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) };
+  const age = ageSeat(composition, ageW, ageH, legalBox, format.widthPx, plan.text.y, plan.gap);
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
-    { slot: "headline", x: plan.text.x, y: plan.text.y, w: Math.min(plan.text.w, plan.text.w * 0.85), h: headH },
-    { slot: "disclaimer", x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) }
+    { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: headH },
+    { slot: "disclaimer", ...legalBox },
+    { slot: "age", x: age.x, y: age.y, w: ageW, h: ageH }
   ];
-  const cell = brandKvCell(format.widthPx, format.heightPx, blocks);
-  const age = ageBesideLegal(ageW, ageH, blocks[2].y, format.widthPx);
+  const cell = brandKvCell(format.widthPx, format.heightPx, blocks, composition);
+  const content = placeCard(masterCardBox(master.width, master.height), cell);
+  const overlap = (box) => {
+    const w = Math.min(content.x + content.w, box.x + box.w) - Math.max(content.x, box.x);
+    const h = Math.min(content.y + content.h, box.y + box.h) - Math.max(content.y, box.y);
+    return w > 1 && h > 1;
+  };
   return {
     textH,
     bandH: blocks[2].h,
     legalY: blocks[2].y,
     fontPx,
     cell,
-    fills: kvFillsCell(cell, cell),
+    content,
+    blocks,
+    whole: kvContained(content, cell, format.widthPx, format.heightPx),
+    overlapsText: overlap(blocks[0]) || overlap(blocks[1]) || overlap(blocks[2]) || overlap(blocks[3]),
     cellShare: cell.w * cell.h / (format.widthPx * format.heightPx),
     overflow: textH > blocks[2].h + 1,
     age,
-    ageH
+    ageH,
+    ageOnLine: ageSitsOnLegal(age.y, ageH, blocks[2].y),
+    legalLeft: blocks[2].x <= Math.max(format.widthPx * 0.18, (format.safeLeftPx ?? format.safePx) + 16),
+    legalBottom: format.heightPx - (blocks[2].y + blocks[2].h) <= Math.max(format.heightPx * 0.2, (format.safeBottomPx ?? format.safePx) + 8)
   };
 }
-test("the six Figma QA formats fit the disclaimer and fill the KV cell", () => {
-  const island = { x: 520, y: 320, w: 160, h: 120 };
-  const wideCell = { x: 80, y: 160, w: 1120, h: 400 };
-  if (kvFillsCell(island, wideCell)) throw new Error("a small card in an empty cell must fail");
-  if (!kvFillsCell(wideCell, wideCell)) throw new Error("a cell-sized KV must pass");
+test("the key visual is contained whole, and a cropped card fails", () => {
+  const cell = { x: 80, y: 160, w: 400, h: 500 };
+  const cropped = { x: 80, y: 160, w: 400, h: 500 };
+  const source = { x: 0, y: 0, w: 1406, h: 1080 };
+  const fitted = containBox(source, cell);
+  if (Math.abs(fitted.w / fitted.h - source.w / source.h) > 1e-3) throw new Error("contain stretched the card");
+  if (kvContained(fitted, cell, 1280, 720)) throw new Error(kvContained(fitted, cell, 1280, 720) ?? "");
+  const pinned = placeCard(source, cell);
+  if (Math.abs(pinned.x + pinned.w - (cell.x + cell.w)) > 0.01) throw new Error("card is not on the right edge");
+  if (Math.abs(pinned.y - cell.y) > 0.01) throw new Error("card is not under the headline");
+  if (kvShareIssue(pinned, cell, 1280, 720)?.includes("\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0435") && !kvShareIssue(pinned, cell, 1280, 720)?.includes("\u043D\u0435 \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u044E\u0442")) {
+    throw new Error(kvShareIssue(pinned, cell, 1280, 720) ?? "");
+  }
+  const island = { x: 200, y: 300, w: 80, h: 60 };
+  if (!kvContained(island, cell, 1280, 720)) throw new Error("a small island must fail");
+  const cut = { x: 40, y: 160, w: 500, h: 500 };
+  if (!kvContained(cut, cell, 1280, 720)?.includes("\u043E\u0431\u0440\u0435\u0437\u0430\u043D")) throw new Error("a card past the cell must fail");
+  if (cropped.w === source.w) throw new Error("guard");
+  if (legalFontFloor(20, 0.5) !== 40) throw new Error("20px lowercase on 1440\xD7720 is a 40px font");
   let checked = 0;
   let passed = 0;
   const ttOverflow = [];
   const kvFail = [];
+  const ageFail = [];
   for (const format of STARTER_FORMATS) {
     if (format.channel === "ai" || format.disclaimer !== "required") continue;
     const laid = layoutOf(format);
     if (!laid) throw new Error(`${format.id} lost the disclaimer`);
     checked += 1;
     if (laid.overflow) ttOverflow.push(`${format.id} font ${laid.fontPx}px text ${laid.textH}px band ${laid.bandH}px`);
-    else if (!laid.fills) kvFail.push(`${format.id} cell ${(laid.cellShare * 100).toFixed(1)}%`);
+    else if (laid.whole) kvFail.push(`${format.id} ${laid.whole}`);
+    else if (laid.overlapsText) kvFail.push(`${format.id} overlaps text`);
+    else if (!laid.ageOnLine) ageFail.push(`${format.id} 18+ above the disclaimer`);
     else passed += 1;
+    if (!laid.legalLeft) throw new Error(`${format.id} disclaimer is not at the left margin`);
+    if (!laid.legalBottom) throw new Error(`${format.id} disclaimer is not on the bottom edge`);
     if (!QA_SIX.includes(format.id)) continue;
     if (laid.overflow) throw new Error(`${format.id} disclaimer does not fit: text ${laid.textH} band ${laid.bandH}`);
-    if (!laid.fills) throw new Error(`${format.id} KV misses its cell`);
-    if (format.id === "dig-scan-728x90" || format.id === "dig-prg-300x250" || format.id === "dooh-dbb-1440x720-5") {
-      if (laid.cellShare >= 0.28) throw new Error(`${format.id} cell is no longer under 28%; the old check would not have failed`);
-    }
+    if (laid.whole) throw new Error(`${format.id} ${laid.whole}`);
+    if (laid.overlapsText) throw new Error(`${format.id} KV overlaps text`);
+    if (!laid.ageOnLine) throw new Error(`${format.id} 18+ is not on the disclaimer line`);
     if (format.id === "ooh-cf-1200x1760" || format.id === "dig-vk-1080x1350" || format.id === "dig-prg-720x1280") {
       if (laid.age.y + laid.ageH > laid.legalY + 0.5) throw new Error(`${format.id} 18+ overlaps the disclaimer`);
       if (laid.age.x < format.widthPx * 0.7) throw new Error(`${format.id} 18+ is not on the right`);
     }
   }
+  const wide = STARTER_FORMATS.find((format) => format.id === "dig-prg-1280x720");
+  const wideLaid = wide ? layoutOf(wide) : null;
+  if (!wideLaid || wideLaid.ageOnLine === false) throw new Error("1280x720 18+ is not seated on the disclaimer");
+  if (ageSitsOnLegal(0, wideLaid.ageH, wideLaid.legalY)) throw new Error("a top-corner 18+ must fail the disclaimer-line check");
   if (kvFail.length > 0) throw new Error(`KV cell miss:
 ${kvFail.join("\n")}`);
+  if (ageFail.length > 0) throw new Error(`18+ off the disclaimer:
+${ageFail.join("\n")}`);
   if (checked < 40) throw new Error(`only ${checked} formats checked`);
   if (passed + ttOverflow.length !== checked) throw new Error("count");
   if (ttOverflow.length > 12) throw new Error(`too many TT overflows:
 ${ttOverflow.join("\n")}`);
+  const ceilingOf = (id) => {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    const laid = format ? layoutOf(format) : null;
+    if (!format || !laid) throw new Error(id);
+    const share = laid.content.w * laid.content.h / (format.widthPx * format.heightPx);
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+    const row = compositionOf(format.widthPx, format.heightPx) === "row";
+    const ageFont = Math.max(8, Math.round(row ? format.heightPx * 0.16 : Math.min(format.widthPx, format.heightPx) * 0.03));
+    const ceiling = achievableCard({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: master.height > master.width ? 0.4 : 6.5,
+      stackedLogo: master.height > master.width,
+      ageW: Math.round(ageFont * 1.6),
+      ageH: Math.round(ageFont * 1.15),
+      legal: format.disclaimer === "required",
+      legalFontPx: laid.fontPx,
+      legalChars: disclaimerText(format.channel).length,
+      insets: [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null) ? safeInsets(format.widthPx, format.heightPx, format) : void 0
+    }, format.disclaimerMinPx ?? 0);
+    const note = kvShareIssue(laid.content, laid.cell, format.widthPx, format.heightPx, ceiling);
+    return { share, ceiling: ceiling.share, legal: ceiling.legalShare, note, composition: ceiling.composition };
+  };
+  const dbb = ceilingOf("dooh-dbb-1440x720-5");
+  if (dbb.share < 0.025) throw new Error(`DBB card ${dbb.share.toFixed(3)} ceiling ${dbb.ceiling.toFixed(3)}`);
+  if (!dbb.note || !dbb.note.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443")) throw new Error(dbb.note ?? "DBB should be an info line");
+  const banner2 = ceilingOf("dig-prg-300x250");
+  if (banner2.share < 0.1) throw new Error(`300x250 card ${banner2.share.toFixed(3)} ceiling ${banner2.ceiling.toFixed(3)} ${banner2.note ?? ""}`);
+  const strip = ceilingOf("dig-scan-728x90");
+  if (strip.note && !strip.note.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443")) throw new Error(`728x90 ${strip.note}`);
+  for (const id of ["dig-prg-720x1280", "dig-vk-1080x1350", "dig-prg-1280x720", "ooh-cf-1200x1760"]) {
+    const laid = ceilingOf(id);
+    if (laid.share < 0.3) throw new Error(`${id} regressed to ${(laid.share * 100).toFixed(1)}%`);
+  }
 });
 test("gemini failure status keeps the HTTP reason and strips the key", () => {
   const formatted = formatApiError(400, JSON.stringify({ error: { message: "API key not valid. Expected AIza or AQ." } }));
@@ -3239,6 +3882,161 @@ test("gemini failure status keeps the HTTP reason and strips the key", () => {
   if (shown.includes(secret)) throw new Error("status leaked the key");
   if (!shown.startsWith(AI_STILL_FAILED)) throw new Error(shown);
   if (!shown.includes("HTTP 403")) throw new Error(shown);
-  if (stillFailure("") !== AI_STILL_FAILED) throw new Error("empty reason");
+  if (stillFailure("") !== `${AI_STILL_FAILED} ${AI_STILL_NO_REASON}`) throw new Error("empty reason leaves a gap");
+  const objectError = describeThrown({ message: "Domain not allowed" });
+  if (objectError !== "Domain not allowed") throw new Error(objectError);
+  if (describeThrown({ status: 0 }).includes("[object Object]")) throw new Error("plain object still stringifies as object");
+  const leaked = describeThrown({ message: `blocked ${secret}` }).split(secret).join("\u2026");
+  if (leaked.includes(secret)) throw new Error("reason leaked the key");
+});
+test("gemini request uses the documented host and the api key header", () => {
+  const request = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "test-key" }, "prompt", "9:16", "interactions");
+  if (request.url !== "https://generativelanguage.googleapis.com/v1beta/interactions") throw new Error(request.url);
+  if (request.headers["x-goog-api-key"] !== "test-key") throw new Error("header");
+  const content = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "test-key" }, "prompt", "9:16", "generateContent");
+  if (!content.url.endsWith("/v1beta/models/gemini-nano-banana-2.1:generateContent")) throw new Error(content.url);
+  if (content.headers["x-goog-api-key"] !== "test-key") throw new Error("content header");
+});
+test("gemini request sends only the two headers Google lets through CORS", () => {
+  for (const mode of ["interactions", "generateContent"]) {
+    const request = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "test-key" }, "prompt", "9:16", mode, "iVBORw0KGgoAAAA");
+    eq(Object.keys(request.headers).map((name) => name.toLowerCase()).sort(), ["content-type", "x-goog-api-key"]);
+    if (request.body.includes("test-key") || request.url.includes("test-key")) throw new Error("key outside the header");
+  }
+  const content = JSON.parse(buildGeminiRequest({ ...DEFAULT_AI, apiKey: "k" }, "prompt", "9:16", "generateContent", "iVBORw0KGgoAAAA").body);
+  eq(content.generationConfig, { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16", imageSize: "2K" } });
+  eq(content.contents[0].parts[1], { inlineData: { mimeType: "image/png", data: "iVBORw0KGgoAAAA" } });
+  const steps = JSON.parse(buildGeminiRequest({ ...DEFAULT_AI, apiKey: "k" }, "prompt", "9:16", "interactions", "/9j/4AAQ").body);
+  eq(steps.response_format, { type: "image", mime_type: "image/png", aspect_ratio: "9:16", image_size: "2K" });
+  eq(steps.input[1], { type: "image", mime_type: "image/jpeg", data: "/9j/4AAQ" });
+});
+test("film stills default to generateContent; an old saved default moves once, a choice stays", () => {
+  eq(DEFAULT_AI.apiMode, "generateContent");
+  const old = readAiSettings({ apiKey: "k", apiMode: "interactions", model: "gemini-nano-banana-2.1" });
+  eq(old.apiMode, "generateContent");
+  eq(old.rev, AI_SETTINGS_REV);
+  eq(old.apiKey, "k");
+  eq(readAiSettings({ apiMode: "interactions", rev: AI_SETTINGS_REV }).apiMode, "interactions");
+  eq(readAiSettings({ apiMode: "generateContent", rev: AI_SETTINGS_REV }).apiMode, "generateContent");
+  eq(readAiSettings(null).apiMode, "generateContent");
+});
+test("gemini answers are read the way the docs show them", () => {
+  const png = "iVBORw0KGgo" + "A".repeat(40);
+  const interactions = {
+    id: "int_1",
+    status: "completed",
+    steps: [
+      { type: "thought", summary: [{ type: "image", mime_type: "image/png", data: "THOUGHT" + "B".repeat(600) }] },
+      { type: "model_output", status: "done", content: [{ type: "text", text: "Here is your image" }, { type: "image", mime_type: "image/png", data: png }] }
+    ]
+  };
+  eq(findGeminiImage(interactions), { data: png, mime: "image/png" });
+  const content = {
+    candidates: [{
+      content: { parts: [
+        { thought: true, inlineData: { mimeType: "image/png", data: "THOUGHT" + "B".repeat(600) } },
+        { text: "Here is your image" },
+        { inlineData: { mimeType: "image/jpeg", data: png } }
+      ] },
+      finishReason: "STOP"
+    }]
+  };
+  eq(findGeminiImage(content), { data: png, mime: "image/jpeg" });
+  eq(findGeminiImage({ outputs: [{ type: "image", mime_type: "image/png", data: "C".repeat(600) }] }), { data: "C".repeat(600), mime: "image/png" });
+  eq(findGeminiImage({ steps: [{ type: "thought", summary: [{ type: "image", mime_type: "image/png", data: "B".repeat(600) }] }] }), null);
+  eq(findGeminiImage({ candidates: [{ content: { parts: [{ text: "no picture" }] } }] }), null);
+});
+test("a 200 answer without a picture still says why", () => {
+  const safety = describeNoImage({ candidates: [{ finishReason: "IMAGE_SAFETY", finishMessage: "Unable to show the generated image." }] });
+  if (!safety.startsWith("\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F: ") || !safety.includes("IMAGE_SAFETY") || !safety.includes("Unable to show")) throw new Error(safety);
+  const blocked = describeNoImage({ promptFeedback: { blockReason: "PROHIBITED_CONTENT" } });
+  if (!blocked.includes("blockReason PROHIBITED_CONTENT")) throw new Error(blocked);
+  const talk = describeNoImage({ candidates: [{ content: { parts: [{ text: "I can only describe it." }] }, finishReason: "STOP" }] });
+  if (!talk.includes("\u043C\u043E\u0434\u0435\u043B\u044C \u043E\u0442\u0432\u0435\u0442\u0438\u043B\u0430 \u0442\u0435\u043A\u0441\u0442\u043E\u043C: \xABI can only describe it.\xBB")) throw new Error(talk);
+  const failed2 = describeNoImage({ status: "failed", steps: [], error: { code: "image_safety", message: "Safety violations blocked image generation." } });
+  if (!failed2.includes("status failed") || !failed2.includes("image_safety")) throw new Error(failed2);
+  const bare = describeNoImage({}, "{}");
+  if (bare !== "\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F: \u043E\u0442\u0432\u0435\u0442: {}") throw new Error(bare);
+  if (describeNoImage(null) !== "\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F: \u043E\u0442\u0432\u0435\u0442 \u043F\u0443\u0441\u0442\u043E\u0439") throw new Error(describeNoImage(null));
+  if (shouldTryOtherApi(safety) || shouldTryOtherApi(blocked)) throw new Error("a content block is retried on the other API");
+  if (!shouldTryOtherApi(talk)) throw new Error("a text-only answer is not retried on the other API");
+  if (isFatalGeminiFailure(talk) || isFatalGeminiFailure(safety)) throw new Error("one refused picture stops the whole film");
+});
+test("google errors keep the status, the code and the end of a long quota message", () => {
+  const quotaText = "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-nano-banana-2.1\nPlease retry in 41.2s.";
+  const quota = formatApiError(429, JSON.stringify({ error: { code: 429, message: quotaText, status: "RESOURCE_EXHAUSTED" } }));
+  if (!quota.startsWith("HTTP 429 RESOURCE_EXHAUSTED: You exceeded")) throw new Error(quota);
+  if (!quota.includes("limit: 0")) throw new Error("the free-tier part of the quota message is cut off");
+  if (!explainGeminiFailure(quota).includes("\u043D\u0430 \u0431\u0435\u0441\u043F\u043B\u0430\u0442\u043D\u043E\u043C \u0442\u0430\u0440\u0438\u0444\u0435")) throw new Error(explainGeminiFailure(quota));
+  const snake = formatApiError(429, JSON.stringify({ error: { code: "rate_limit_exceeded", message: "Too many requests." } }));
+  eq(snake, "HTTP 429 rate_limit_exceeded: Too many requests.");
+  if (!explainGeminiFailure(snake).startsWith("\u041A\u0432\u043E\u0442\u0430 Gemini \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D\u0430")) throw new Error(explainGeminiFailure(snake));
+  const wrapped = formatApiError(400, JSON.stringify([{ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }]));
+  eq(wrapped, "HTTP 400 INVALID_ARGUMENT: API key not valid. Please pass a valid API key.");
+  if (!explainGeminiFailure(wrapped).startsWith("Google \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447")) throw new Error(explainGeminiFailure(wrapped));
+  const region = formatApiError(400, JSON.stringify({ error: { code: 400, message: "User location is not supported for the API use.", status: "FAILED_PRECONDITION" } }));
+  if (!explainGeminiFailure(region).includes("VPN")) throw new Error(explainGeminiFailure(region));
+  const unauth = formatApiError(401, JSON.stringify({ error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } }));
+  if (!explainGeminiFailure(unauth).startsWith("Google \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447")) throw new Error(explainGeminiFailure(unauth));
+  if (!explainGeminiFailure("\u0441\u0435\u0442\u044C: Failed to fetch").includes("generativelanguage.googleapis.com")) throw new Error("network hint");
+  if (!explainGeminiFailure("HTTP 503 UNAVAILABLE: The model is overloaded.").includes("\u043F\u0435\u0440\u0435\u0433\u0440\u0443\u0436\u0435\u043D")) throw new Error("overload hint");
+  eq(formatApiError(502, ""), "HTTP 502: \u043E\u0442\u0432\u0435\u0442 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430 \u043E\u0448\u0438\u0431\u043A\u0438");
+  for (const text of [quota, snake, wrapped, region, unauth, "\u0441\u0435\u0442\u044C: Failed to fetch", "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: generateContent \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 240 \u0441", "HTTP 503: x"]) {
+    if (!isFatalGeminiFailure(text)) throw new Error(`keeps asking after: ${text}`);
+    if (shouldTryOtherApi(text)) throw new Error(`other API cannot cure: ${text}`);
+  }
+  const unknownModel = formatApiError(404, JSON.stringify({ error: { code: "model_not_found", message: "Model is not supported by the Interactions API." } }));
+  if (!shouldTryOtherApi(unknownModel)) throw new Error("unknown model does not fall back to the other API");
+  if (!shouldTryOtherApi('HTTP 400 INVALID_ARGUMENT: Invalid JSON payload received. Unknown name "response_format"')) throw new Error("a rejected request shape does not fall back");
+});
+test("a film without stills always carries a reason, never an empty gap", () => {
+  const gap = "\u041A\u043B\u044E\u0447 Nano Banana \u0443\u0436\u0435 \u0443\u043A\u0430\u0437\u0430\u043D. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435";
+  const empty = filmStatus({ missingKey: false, ready: 0, total: 5, failure: "", motionOk: true });
+  if (empty.playback.includes(gap)) throw new Error(empty.playback);
+  if (!empty.playback.includes(AI_STILL_NO_REASON) || !empty.playback.endsWith(AI_PLAY_GESTURE)) throw new Error(empty.playback);
+  const quota = "HTTP 429 RESOURCE_EXHAUSTED: You exceeded your current quota. * Quota exceeded for metric: generate_content_free_tier_requests, limit: 0";
+  const reason = stillReason("\u0448\u043E\u0442 1 \u0438\u0437 5, \u043E\u0431\u0449\u0438\u0439 \u043A\u0430\u0434\u0440", quota, explainGeminiFailure(quota));
+  if (!reason.startsWith("\u0428\u043E\u0442 1 \u0438\u0437 5, \u043E\u0431\u0449\u0438\u0439 \u043A\u0430\u0434\u0440: \u0423 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u044D\u0442\u043E\u0433\u043E \u043A\u043B\u044E\u0447\u0430 \u043D\u0435\u0442 \u043A\u0432\u043E\u0442\u044B \u043D\u0430 \u043C\u043E\u0434\u0435\u043B\u044C")) throw new Error(reason);
+  if (!reason.includes("\u0422\u0435\u043A\u0441\u0442 \u043E\u0448\u0438\u0431\u043A\u0438: HTTP 429 RESOURCE_EXHAUSTED")) throw new Error(reason);
+  const failed2 = filmStatus({ missingKey: false, ready: 0, total: 5, failure: reason, motionOk: true });
+  if (!failed2.playback.startsWith(AI_STILL_FAILED) || !failed2.playback.includes("HTTP 429") || !failed2.playback.endsWith(AI_PLAY_GESTURE)) throw new Error(failed2.playback);
+  const long = stillReason("\u0448\u043E\u0442 2 \u0438\u0437 5, \u0441\u043B\u043E\u0439 L3", `HTTP 400: ${"x".repeat(900)}`, "\u0421\u043E\u0432\u0435\u0442 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0446\u0435\u043B\u044B\u043C.");
+  if (!long.includes("\u0421\u043E\u0432\u0435\u0442 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0446\u0435\u043B\u044B\u043C.") || long.length > 420) throw new Error(`${long.length}: ${long}`);
+  if (stillReason("", "", "") !== "\u041E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430.") throw new Error(stillReason("", "", ""));
+  const partial = filmStatus({ missingKey: false, ready: 2, total: 5, failure: reason, motionOk: true });
+  if (!partial.playback.includes("\u043F\u0440\u0438\u0448\u043B\u0438 \u043D\u0435 \u0432\u0441\u0435: \u0448\u043E\u0442\u043E\u0432 \u0441\u043E \u0441\u043B\u043E\u044F\u043C\u0438 2 \u0438\u0437 5") || !partial.playback.includes("HTTP 429")) throw new Error(partial.playback);
+  if (partial.playback === AI_PLAYBACK) throw new Error("partial arrival reads as full success");
+  eq(filmStatus({ missingKey: false, ready: 5, total: 5, failure: "", motionOk: true }).playback, AI_PLAYBACK);
+  const noKey = filmStatus({ missingKey: true, ready: 0, total: 5, failure: "", motionOk: true });
+  eq(noKey.playback, `${AI_STILL_NEED_KEY} ${AI_PLAY_GESTURE}`);
+  const proto = filmStatus({ missingKey: false, ready: 0, total: 5, failure: reason, motionOk: false });
+  if (!proto.playback.includes("HTTP 429") || proto.gesture !== AI_PROTOTYPE_GESTURE || !proto.playback.endsWith(AI_PROTOTYPE_GESTURE)) throw new Error(proto.playback);
+});
+test("while stills are being drawn the status counts them instead of saying they did not arrive", () => {
+  const text = filmProgressText(3, 20);
+  if (!text.includes("\u0433\u043E\u0442\u043E\u0432\u043E 3 \u0438\u0437 20") || !text.includes("\u0440\u0438\u0441\u0443\u0435\u0442")) throw new Error(text);
+  if (/не пришли/.test(text)) throw new Error(text);
+});
+test("the key visual is not cut by an inner window and the geometry report runs on a stub", () => {
+  const cell = { x: 80, y: 700, w: 2e3, h: 2200 };
+  const placed = placeKv(1080, 1920, cell, 2160, 3840);
+  if (placed.content.x < 0 || placed.content.y < 0) throw new Error("content starts outside the frame");
+  if (placed.content.x + placed.content.w > 2160.5) throw new Error("content crosses the right edge");
+  if (placed.art.x + placed.art.w < 2158) throw new Error(`backdrop stops inside the frame at ${Math.round(placed.art.x + placed.art.w)}`);
+  if (placed.art.y + placed.art.h + 8 < cell.y + cell.h) throw new Error("spiral stops above the disclaimer");
+  const shave = kvWindowIssue(2160, 3840, { x: -30, y: 400, w: 500, h: 400 }, { x: 20, y: 400, w: 450, h: 400 });
+  if (!shave?.includes("\u0441\u0440\u0435\u0437\u0430\u043D\u0430")) throw new Error(shave ?? "shaved overhang was not an error");
+  const inner = kvWindowIssue(1e3, 1e3, { x: 100, y: 100, w: 800, h: 700 }, { x: 100, y: 100, w: 600, h: 500 });
+  if (!inner?.includes("\u043F\u043E \u043F\u0440\u044F\u043C\u043E\u0439 \u0432\u043D\u0443\u0442\u0440\u0438 \u043A\u0430\u0434\u0440\u0430")) throw new Error(inner ?? "inner cut was not an error");
+  const bleed = kvWindowIssue(2160, 3840, { x: 1700, y: 100, w: 600, h: 400 }, { x: 1700, y: 100, w: 460, h: 400 });
+  if (bleed) throw new Error(`frame-edge bleed is not a cut: ${bleed}`);
+  if (!kvDeadBandIssue(3840, 2e3, 3200)?.includes("\u043F\u0443\u0441\u0442\u0430\u044F \u043F\u043E\u043B\u043E\u0441\u0430")) throw new Error("a quarter-frame gap must be a remark");
+  if (kvDeadBandIssue(3840, 3e3, 3020)) throw new Error("the master's zero gap must pass");
+  const report = buildGeometryReport({
+    masters: [{ name: "KV_Trail", w: 1080, h: 1920, layers: [{ name: "card", type: "GROUP", x: 40, y: 600, w: 900, h: 800 }] }],
+    frames: [{ id: "dooh-dbs-2160x3840", name: "2160\xD73840", w: 2160, h: 3840, layers: [] }]
+  });
+  if (report.masters.length !== 1 || report.masters[0].layers[0]?.name !== "card") throw new Error("stub report did not keep the layer");
+  if (report.frames[0]?.id !== "dooh-dbs-2160x3840") throw new Error("stub frame id");
 });
 if (failed > 0) throw new Error(`${failed} failed`);

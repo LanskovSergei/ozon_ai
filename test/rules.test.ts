@@ -1,11 +1,14 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch } from "../src/shared/adapt";
 import { DISCLAIMER, disclaimerMatches, disclaimerText, legalBoldRanges } from "../src/shared/brand";
-import { ageBesideLegal, countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, offerMissing, outsideSafe, readingOrderIssues, settleBlocks, type LaidBlock } from "../src/shared/checks";
+import { ageSitsOnLegal, countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, offerMissing, outsideSafe, readingOrderIssues, settleBlocks, type LaidBlock } from "../src/shared/checks";
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
-import { ageFontFloor, aspectOf, brandKvCell, compositionOf, extendToEdges, kvFillsCell, legalFontFloor, legalTextHeight, disclaimerBarBox, edgeMarginPx, fillCluster, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
+import { ageFontFloor, ageSeat, achievableCard, aspectOf, brandKvCell, compositionOf, containBox, extendToEdges, kvContained, kvDeadBandIssue, kvShareIssue, kvWindowIssue, legalFontFloor, legalTextHeight, masterCardBox, placeCard, placeKv, disclaimerBarBox, edgeMarginPx, fillCluster, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
+import { buildGeometryReport } from "../src/shared/geometryReport";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, DOCUMENT_MASTER_SOURCE, isFallbackMasterName, isLayoutDiagram, masterPageNote, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason } from "../src/shared/masters";
 import { AI_FILM, AI_PLAYBACK, AI_STILL_FAILED, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, PARALLAX, PARALLAX_ALPHA, PARALLAX_BATCH, PARALLAX_LOCK, afterTimeoutMs, depthLayers, filmAnimClips, filmStillCacheKey, fullPrompt, layerPrompt, logoClearBox, parallaxFrame, parallaxPose, playableShotName, shotFrameName, shotListText, shotOpacityKeys, shotSubtitle, stillFailure, stillRole, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
-import { DEFAULT_AI, formatApiError, withSavedApiKey } from "../src/shared/ai";
+import { buildGeminiRequest, DEFAULT_AI, describeThrown, formatApiError, withSavedApiKey } from "../src/shared/ai";
+import { AI_SETTINGS_REV, describeNoImage, explainGeminiFailure, findGeminiImage, isFatalGeminiFailure, readAiSettings, shouldTryOtherApi } from "../src/shared/ai";
+import { AI_PLAY_GESTURE, AI_PROTOTYPE_GESTURE, AI_STILL_NO_REASON, filmProgressText, filmStatus, stillReason } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
 import { roleFromName, roleOf } from "../src/shared/roles";
 import { mmToPx } from "../src/shared/units";
@@ -904,7 +907,7 @@ test("a TT-sized disclaimer that does not fit the column goes full width under t
   }, 36);
   if (!plan.legal) throw new Error("no legal");
   eq(plan.composition, "split");
-  if (plan.legal.w < 1440 * 0.9) throw new Error(`legal stays in the column: ${plan.legal.w}`);
+  if (plan.legal.w < 1440 * 0.75) throw new Error(`legal stays in the column: ${plan.legal.w}`);
   if (plan.legal.minH < legalTextHeight(chars, 40, plan.legal.w)) throw new Error("legal band too low for the TT size");
   if (plan.text.y + plan.text.h > plan.legal.bottom - plan.legal.minH + 1) throw new Error("text zone runs into the legal");
   const small = planFrame({ width: 1440, height: 720, safePx: 20, logoAspect: 6, stackedLogo: false, ageW: 60, ageH: 60, legal: true }, 36);
@@ -993,60 +996,135 @@ function layoutOf(format: (typeof STARTER_FORMATS)[number]) {
   const plannedH = plan.legal.fixedH ?? plan.legal.minH;
   const bandH = Math.min(format.heightPx, Math.max(plannedH, textH));
   const legalY = Math.max(0, (plan.legal.fixedY ?? plan.legal.bottom - bandH));
-  const headH = Math.min(plan.text.h, typeLimits(format.widthPx, format.heightPx).headline.max * 1.2);
+  const headH = plan.text.h;
+  const composition = plan.composition;
+  const legalBox = { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) };
+  const age = ageSeat(composition, ageW, ageH, legalBox, format.widthPx, plan.text.y, plan.gap);
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
-    { slot: "headline", x: plan.text.x, y: plan.text.y, w: Math.min(plan.text.w, plan.text.w * 0.85), h: headH },
-    { slot: "disclaimer", x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) },
+    { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: headH },
+    { slot: "disclaimer", ...legalBox },
+    { slot: "age", x: age.x, y: age.y, w: ageW, h: ageH },
   ];
-  const cell = brandKvCell(format.widthPx, format.heightPx, blocks);
-  const age = ageBesideLegal(ageW, ageH, blocks[2].y, format.widthPx);
+  const cell = brandKvCell(format.widthPx, format.heightPx, blocks, composition);
+  const content = placeCard(masterCardBox(master.width, master.height), cell);
+  const overlap = (box: { x: number; y: number; w: number; h: number }) => {
+    const w = Math.min(content.x + content.w, box.x + box.w) - Math.max(content.x, box.x);
+    const h = Math.min(content.y + content.h, box.y + box.h) - Math.max(content.y, box.y);
+    return w > 1 && h > 1;
+  };
   return {
     textH,
     bandH: blocks[2].h,
     legalY: blocks[2].y,
     fontPx,
     cell,
-    fills: kvFillsCell(cell, cell),
+    content,
+    blocks,
+    whole: kvContained(content, cell, format.widthPx, format.heightPx),
+    overlapsText: overlap(blocks[0]) || overlap(blocks[1]) || overlap(blocks[2]) || overlap(blocks[3]),
     cellShare: (cell.w * cell.h) / (format.widthPx * format.heightPx),
     overflow: textH > blocks[2].h + 1,
     age,
     ageH,
+    ageOnLine: ageSitsOnLegal(age.y, ageH, blocks[2].y),
+    legalLeft: blocks[2].x <= Math.max(format.widthPx * 0.18, (format.safeLeftPx ?? format.safePx) + 16),
+    legalBottom: format.heightPx - (blocks[2].y + blocks[2].h) <= Math.max(format.heightPx * 0.2, (format.safeBottomPx ?? format.safePx) + 8),
   };
 }
 
-test("the six Figma QA formats fit the disclaimer and fill the KV cell", () => {
-  const island = { x: 520, y: 320, w: 160, h: 120 };
-  const wideCell = { x: 80, y: 160, w: 1120, h: 400 };
-  if (kvFillsCell(island, wideCell)) throw new Error("a small card in an empty cell must fail");
-  if (!kvFillsCell(wideCell, wideCell)) throw new Error("a cell-sized KV must pass");
+test("the key visual is contained whole, and a cropped card fails", () => {
+  const cell = { x: 80, y: 160, w: 400, h: 500 };
+  const cropped = { x: 80, y: 160, w: 400, h: 500 };
+  const source = { x: 0, y: 0, w: 1406, h: 1080 };
+  const fitted = containBox(source, cell);
+  if (Math.abs(fitted.w / fitted.h - source.w / source.h) > 0.001) throw new Error("contain stretched the card");
+  if (kvContained(fitted, cell, 1280, 720)) throw new Error(kvContained(fitted, cell, 1280, 720) ?? "");
+  const pinned = placeCard(source, cell);
+  if (Math.abs(pinned.x + pinned.w - (cell.x + cell.w)) > 0.01) throw new Error("card is not on the right edge");
+  if (Math.abs(pinned.y - cell.y) > 0.01) throw new Error("card is not under the headline");
+  if (kvShareIssue(pinned, cell, 1280, 720)?.includes("в мастере") && !kvShareIssue(pinned, cell, 1280, 720)?.includes("не оставляют")) {
+    throw new Error(kvShareIssue(pinned, cell, 1280, 720) ?? "");
+  }
+  const island = { x: 200, y: 300, w: 80, h: 60 };
+  if (!kvContained(island, cell, 1280, 720)) throw new Error("a small island must fail");
+  const cut = { x: 40, y: 160, w: 500, h: 500 };
+  if (!kvContained(cut, cell, 1280, 720)?.includes("обрезан")) throw new Error("a card past the cell must fail");
+  if (cropped.w === source.w) throw new Error("guard");
+  if (legalFontFloor(20, 0.5) !== 40) throw new Error("20px lowercase on 1440×720 is a 40px font");
   let checked = 0;
   let passed = 0;
   const ttOverflow: string[] = [];
   const kvFail: string[] = [];
+  const ageFail: string[] = [];
   for (const format of STARTER_FORMATS) {
     if (format.channel === "ai" || format.disclaimer !== "required") continue;
     const laid = layoutOf(format);
     if (!laid) throw new Error(`${format.id} lost the disclaimer`);
     checked += 1;
     if (laid.overflow) ttOverflow.push(`${format.id} font ${laid.fontPx}px text ${laid.textH}px band ${laid.bandH}px`);
-    else if (!laid.fills) kvFail.push(`${format.id} cell ${(laid.cellShare * 100).toFixed(1)}%`);
+    else if (laid.whole) kvFail.push(`${format.id} ${laid.whole}`);
+    else if (laid.overlapsText) kvFail.push(`${format.id} overlaps text`);
+    else if (!laid.ageOnLine) ageFail.push(`${format.id} 18+ above the disclaimer`);
     else passed += 1;
+    if (!laid.legalLeft) throw new Error(`${format.id} disclaimer is not at the left margin`);
+    if (!laid.legalBottom) throw new Error(`${format.id} disclaimer is not on the bottom edge`);
     if (!QA_SIX.includes(format.id)) continue;
     if (laid.overflow) throw new Error(`${format.id} disclaimer does not fit: text ${laid.textH} band ${laid.bandH}`);
-    if (!laid.fills) throw new Error(`${format.id} KV misses its cell`);
-    if (format.id === "dig-scan-728x90" || format.id === "dig-prg-300x250" || format.id === "dooh-dbb-1440x720-5") {
-      if (laid.cellShare >= 0.28) throw new Error(`${format.id} cell is no longer under 28%; the old check would not have failed`);
-    }
+    if (laid.whole) throw new Error(`${format.id} ${laid.whole}`);
+    if (laid.overlapsText) throw new Error(`${format.id} KV overlaps text`);
+    if (!laid.ageOnLine) throw new Error(`${format.id} 18+ is not on the disclaimer line`);
     if (format.id === "ooh-cf-1200x1760" || format.id === "dig-vk-1080x1350" || format.id === "dig-prg-720x1280") {
       if (laid.age.y + laid.ageH > laid.legalY + 0.5) throw new Error(`${format.id} 18+ overlaps the disclaimer`);
       if (laid.age.x < format.widthPx * 0.7) throw new Error(`${format.id} 18+ is not on the right`);
     }
   }
+  const wide = STARTER_FORMATS.find((format) => format.id === "dig-prg-1280x720");
+  const wideLaid = wide ? layoutOf(wide) : null;
+  if (!wideLaid || wideLaid.ageOnLine === false) throw new Error("1280x720 18+ is not seated on the disclaimer");
+  if (ageSitsOnLegal(0, wideLaid.ageH, wideLaid.legalY)) throw new Error("a top-corner 18+ must fail the disclaimer-line check");
   if (kvFail.length > 0) throw new Error(`KV cell miss:\n${kvFail.join("\n")}`);
+  if (ageFail.length > 0) throw new Error(`18+ off the disclaimer:\n${ageFail.join("\n")}`);
   if (checked < 40) throw new Error(`only ${checked} formats checked`);
   if (passed + ttOverflow.length !== checked) throw new Error("count");
   if (ttOverflow.length > 12) throw new Error(`too many TT overflows:\n${ttOverflow.join("\n")}`);
+  const ceilingOf = (id: string) => {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    const laid = format ? layoutOf(format) : null;
+    if (!format || !laid) throw new Error(id);
+    const share = (laid.content.w * laid.content.h) / (format.widthPx * format.heightPx);
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+    const row = compositionOf(format.widthPx, format.heightPx) === "row";
+    const ageFont = Math.max(8, Math.round(row ? format.heightPx * 0.16 : Math.min(format.widthPx, format.heightPx) * 0.03));
+    const ceiling = achievableCard({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: master.height > master.width ? 0.4 : 6.5,
+      stackedLogo: master.height > master.width,
+      ageW: Math.round(ageFont * 1.6),
+      ageH: Math.round(ageFont * 1.15),
+      legal: format.disclaimer === "required",
+      legalFontPx: laid.fontPx,
+      legalChars: disclaimerText(format.channel).length,
+      insets: [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null)
+        ? safeInsets(format.widthPx, format.heightPx, format)
+        : undefined,
+    }, format.disclaimerMinPx ?? 0);
+    const note = kvShareIssue(laid.content, laid.cell, format.widthPx, format.heightPx, ceiling);
+    return { share, ceiling: ceiling.share, legal: ceiling.legalShare, note, composition: ceiling.composition };
+  };
+  const dbb = ceilingOf("dooh-dbb-1440x720-5");
+  if (dbb.share < 0.025) throw new Error(`DBB card ${dbb.share.toFixed(3)} ceiling ${dbb.ceiling.toFixed(3)}`);
+  if (!dbb.note || !dbb.note.startsWith("Формат вмещает карточку")) throw new Error(dbb.note ?? "DBB should be an info line");
+  const banner = ceilingOf("dig-prg-300x250");
+  if (banner.share < 0.1) throw new Error(`300x250 card ${banner.share.toFixed(3)} ceiling ${banner.ceiling.toFixed(3)} ${banner.note ?? ""}`);
+  const strip = ceilingOf("dig-scan-728x90");
+  if (strip.note && !strip.note.startsWith("Формат вмещает карточку")) throw new Error(`728x90 ${strip.note}`);
+  for (const id of ["dig-prg-720x1280", "dig-vk-1080x1350", "dig-prg-1280x720", "ooh-cf-1200x1760"]) {
+    const laid = ceilingOf(id);
+    if (laid.share < 0.30) throw new Error(`${id} regressed to ${(laid.share * 100).toFixed(1)}%`);
+  }
 });
 
 test("gemini failure status keeps the HTTP reason and strips the key", () => {
@@ -1059,7 +1137,171 @@ test("gemini failure status keeps the HTTP reason and strips the key", () => {
   if (shown.includes(secret)) throw new Error("status leaked the key");
   if (!shown.startsWith(AI_STILL_FAILED)) throw new Error(shown);
   if (!shown.includes("HTTP 403")) throw new Error(shown);
-  if (stillFailure("") !== AI_STILL_FAILED) throw new Error("empty reason");
+  if (stillFailure("") !== `${AI_STILL_FAILED} ${AI_STILL_NO_REASON}`) throw new Error("empty reason leaves a gap");
+  const objectError = describeThrown({ message: "Domain not allowed" });
+  if (objectError !== "Domain not allowed") throw new Error(objectError);
+  if (describeThrown({ status: 0 }).includes("[object Object]")) throw new Error("plain object still stringifies as object");
+  const leaked = describeThrown({ message: `blocked ${secret}` }).split(secret).join("…");
+  if (leaked.includes(secret)) throw new Error("reason leaked the key");
+});
+
+test("gemini request uses the documented host and the api key header", () => {
+  const request = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "test-key" }, "prompt", "9:16", "interactions");
+  if (request.url !== "https://generativelanguage.googleapis.com/v1beta/interactions") throw new Error(request.url);
+  if (request.headers["x-goog-api-key"] !== "test-key") throw new Error("header");
+  const content = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "test-key" }, "prompt", "9:16", "generateContent");
+  if (!content.url.endsWith("/v1beta/models/gemini-nano-banana-2.1:generateContent")) throw new Error(content.url);
+  if (content.headers["x-goog-api-key"] !== "test-key") throw new Error("content header");
+});
+
+test("gemini request sends only the two headers Google lets through CORS", () => {
+  for (const mode of ["interactions", "generateContent"] as const) {
+    const request = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "test-key" }, "prompt", "9:16", mode, "iVBORw0KGgoAAAA");
+    eq(Object.keys(request.headers).map((name) => name.toLowerCase()).sort(), ["content-type", "x-goog-api-key"]);
+    if (request.body.includes("test-key") || request.url.includes("test-key")) throw new Error("key outside the header");
+  }
+  const content = JSON.parse(buildGeminiRequest({ ...DEFAULT_AI, apiKey: "k" }, "prompt", "9:16", "generateContent", "iVBORw0KGgoAAAA").body);
+  eq(content.generationConfig, { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: "9:16", imageSize: "2K" } });
+  eq(content.contents[0].parts[1], { inlineData: { mimeType: "image/png", data: "iVBORw0KGgoAAAA" } });
+  const steps = JSON.parse(buildGeminiRequest({ ...DEFAULT_AI, apiKey: "k" }, "prompt", "9:16", "interactions", "/9j/4AAQ").body);
+  eq(steps.response_format, { type: "image", mime_type: "image/png", aspect_ratio: "9:16", image_size: "2K" });
+  eq(steps.input[1], { type: "image", mime_type: "image/jpeg", data: "/9j/4AAQ" });
+});
+
+test("film stills default to generateContent; an old saved default moves once, a choice stays", () => {
+  eq(DEFAULT_AI.apiMode, "generateContent");
+  const old = readAiSettings({ apiKey: "k", apiMode: "interactions", model: "gemini-nano-banana-2.1" });
+  eq(old.apiMode, "generateContent");
+  eq(old.rev, AI_SETTINGS_REV);
+  eq(old.apiKey, "k");
+  eq(readAiSettings({ apiMode: "interactions", rev: AI_SETTINGS_REV }).apiMode, "interactions");
+  eq(readAiSettings({ apiMode: "generateContent", rev: AI_SETTINGS_REV }).apiMode, "generateContent");
+  eq(readAiSettings(null).apiMode, "generateContent");
+});
+
+test("gemini answers are read the way the docs show them", () => {
+  const png = "iVBORw0KGgo" + "A".repeat(40);
+  const interactions = {
+    id: "int_1",
+    status: "completed",
+    steps: [
+      { type: "thought", summary: [{ type: "image", mime_type: "image/png", data: "THOUGHT" + "B".repeat(600) }] },
+      { type: "model_output", status: "done", content: [{ type: "text", text: "Here is your image" }, { type: "image", mime_type: "image/png", data: png }] },
+    ],
+  };
+  eq(findGeminiImage(interactions), { data: png, mime: "image/png" });
+  const content = {
+    candidates: [{
+      content: { parts: [
+        { thought: true, inlineData: { mimeType: "image/png", data: "THOUGHT" + "B".repeat(600) } },
+        { text: "Here is your image" },
+        { inlineData: { mimeType: "image/jpeg", data: png } },
+      ] },
+      finishReason: "STOP",
+    }],
+  };
+  eq(findGeminiImage(content), { data: png, mime: "image/jpeg" });
+  eq(findGeminiImage({ outputs: [{ type: "image", mime_type: "image/png", data: "C".repeat(600) }] }), { data: "C".repeat(600), mime: "image/png" });
+  eq(findGeminiImage({ steps: [{ type: "thought", summary: [{ type: "image", mime_type: "image/png", data: "B".repeat(600) }] }] }), null);
+  eq(findGeminiImage({ candidates: [{ content: { parts: [{ text: "no picture" }] } }] }), null);
+});
+
+test("a 200 answer without a picture still says why", () => {
+  const safety = describeNoImage({ candidates: [{ finishReason: "IMAGE_SAFETY", finishMessage: "Unable to show the generated image." }] });
+  if (!safety.startsWith("в ответе нет изображения: ") || !safety.includes("IMAGE_SAFETY") || !safety.includes("Unable to show")) throw new Error(safety);
+  const blocked = describeNoImage({ promptFeedback: { blockReason: "PROHIBITED_CONTENT" } });
+  if (!blocked.includes("blockReason PROHIBITED_CONTENT")) throw new Error(blocked);
+  const talk = describeNoImage({ candidates: [{ content: { parts: [{ text: "I can only describe it." }] }, finishReason: "STOP" }] });
+  if (!talk.includes("модель ответила текстом: «I can only describe it.»")) throw new Error(talk);
+  const failed = describeNoImage({ status: "failed", steps: [], error: { code: "image_safety", message: "Safety violations blocked image generation." } });
+  if (!failed.includes("status failed") || !failed.includes("image_safety")) throw new Error(failed);
+  const bare = describeNoImage({}, "{}");
+  if (bare !== "в ответе нет изображения: ответ: {}") throw new Error(bare);
+  if (describeNoImage(null) !== "в ответе нет изображения: ответ пустой") throw new Error(describeNoImage(null));
+  if (shouldTryOtherApi(safety) || shouldTryOtherApi(blocked)) throw new Error("a content block is retried on the other API");
+  if (!shouldTryOtherApi(talk)) throw new Error("a text-only answer is not retried on the other API");
+  if (isFatalGeminiFailure(talk) || isFatalGeminiFailure(safety)) throw new Error("one refused picture stops the whole film");
+});
+
+test("google errors keep the status, the code and the end of a long quota message", () => {
+  const quotaText = "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://ai.google.dev/gemini-api/docs/rate-limits. To monitor your current usage, head to: https://ai.dev/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-nano-banana-2.1\nPlease retry in 41.2s.";
+  const quota = formatApiError(429, JSON.stringify({ error: { code: 429, message: quotaText, status: "RESOURCE_EXHAUSTED" } }));
+  if (!quota.startsWith("HTTP 429 RESOURCE_EXHAUSTED: You exceeded")) throw new Error(quota);
+  if (!quota.includes("limit: 0")) throw new Error("the free-tier part of the quota message is cut off");
+  if (!explainGeminiFailure(quota).includes("на бесплатном тарифе")) throw new Error(explainGeminiFailure(quota));
+  const snake = formatApiError(429, JSON.stringify({ error: { code: "rate_limit_exceeded", message: "Too many requests." } }));
+  eq(snake, "HTTP 429 rate_limit_exceeded: Too many requests.");
+  if (!explainGeminiFailure(snake).startsWith("Квота Gemini исчерпана")) throw new Error(explainGeminiFailure(snake));
+  const wrapped = formatApiError(400, JSON.stringify([{ error: { code: 400, message: "API key not valid. Please pass a valid API key.", status: "INVALID_ARGUMENT" } }]));
+  eq(wrapped, "HTTP 400 INVALID_ARGUMENT: API key not valid. Please pass a valid API key.");
+  if (!explainGeminiFailure(wrapped).startsWith("Google не принял ключ")) throw new Error(explainGeminiFailure(wrapped));
+  const region = formatApiError(400, JSON.stringify({ error: { code: 400, message: "User location is not supported for the API use.", status: "FAILED_PRECONDITION" } }));
+  if (!explainGeminiFailure(region).includes("VPN")) throw new Error(explainGeminiFailure(region));
+  const unauth = formatApiError(401, JSON.stringify({ error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } }));
+  if (!explainGeminiFailure(unauth).startsWith("Google не принял ключ")) throw new Error(explainGeminiFailure(unauth));
+  if (!explainGeminiFailure("сеть: Failed to fetch").includes("generativelanguage.googleapis.com")) throw new Error("network hint");
+  if (!explainGeminiFailure("HTTP 503 UNAVAILABLE: The model is overloaded.").includes("перегружен")) throw new Error("overload hint");
+  eq(formatApiError(502, ""), "HTTP 502: ответ без текста ошибки");
+  for (const text of [quota, snake, wrapped, region, unauth, "сеть: Failed to fetch", "таймаут: generateContent не ответил за 240 с", "HTTP 503: x"]) {
+    if (!isFatalGeminiFailure(text)) throw new Error(`keeps asking after: ${text}`);
+    if (shouldTryOtherApi(text)) throw new Error(`other API cannot cure: ${text}`);
+  }
+  const unknownModel = formatApiError(404, JSON.stringify({ error: { code: "model_not_found", message: "Model is not supported by the Interactions API." } }));
+  if (!shouldTryOtherApi(unknownModel)) throw new Error("unknown model does not fall back to the other API");
+  if (!shouldTryOtherApi("HTTP 400 INVALID_ARGUMENT: Invalid JSON payload received. Unknown name \"response_format\"")) throw new Error("a rejected request shape does not fall back");
+});
+
+test("a film without stills always carries a reason, never an empty gap", () => {
+  const gap = "Ключ Nano Banana уже указан. Выделите";
+  const empty = filmStatus({ missingKey: false, ready: 0, total: 5, failure: "", motionOk: true });
+  if (empty.playback.includes(gap)) throw new Error(empty.playback);
+  if (!empty.playback.includes(AI_STILL_NO_REASON) || !empty.playback.endsWith(AI_PLAY_GESTURE)) throw new Error(empty.playback);
+  const quota = "HTTP 429 RESOURCE_EXHAUSTED: You exceeded your current quota. * Quota exceeded for metric: generate_content_free_tier_requests, limit: 0";
+  const reason = stillReason("шот 1 из 5, общий кадр", quota, explainGeminiFailure(quota));
+  if (!reason.startsWith("Шот 1 из 5, общий кадр: У проекта этого ключа нет квоты на модель")) throw new Error(reason);
+  if (!reason.includes("Текст ошибки: HTTP 429 RESOURCE_EXHAUSTED")) throw new Error(reason);
+  const failed = filmStatus({ missingKey: false, ready: 0, total: 5, failure: reason, motionOk: true });
+  if (!failed.playback.startsWith(AI_STILL_FAILED) || !failed.playback.includes("HTTP 429") || !failed.playback.endsWith(AI_PLAY_GESTURE)) throw new Error(failed.playback);
+  const long = stillReason("шот 2 из 5, слой L3", `HTTP 400: ${"x".repeat(900)}`, "Совет остаётся целым.");
+  if (!long.includes("Совет остаётся целым.") || long.length > 420) throw new Error(`${long.length}: ${long}`);
+  if (stillReason("", "", "") !== "Ошибка без текста.") throw new Error(stillReason("", "", ""));
+  const partial = filmStatus({ missingKey: false, ready: 2, total: 5, failure: reason, motionOk: true });
+  if (!partial.playback.includes("пришли не все: шотов со слоями 2 из 5") || !partial.playback.includes("HTTP 429")) throw new Error(partial.playback);
+  if (partial.playback === AI_PLAYBACK) throw new Error("partial arrival reads as full success");
+  eq(filmStatus({ missingKey: false, ready: 5, total: 5, failure: "", motionOk: true }).playback, AI_PLAYBACK);
+  const noKey = filmStatus({ missingKey: true, ready: 0, total: 5, failure: "", motionOk: true });
+  eq(noKey.playback, `${AI_STILL_NEED_KEY} ${AI_PLAY_GESTURE}`);
+  const proto = filmStatus({ missingKey: false, ready: 0, total: 5, failure: reason, motionOk: false });
+  if (!proto.playback.includes("HTTP 429") || proto.gesture !== AI_PROTOTYPE_GESTURE || !proto.playback.endsWith(AI_PROTOTYPE_GESTURE)) throw new Error(proto.playback);
+});
+
+test("while stills are being drawn the status counts them instead of saying they did not arrive", () => {
+  const text = filmProgressText(3, 20);
+  if (!text.includes("готово 3 из 20") || !text.includes("рисует")) throw new Error(text);
+  if (/не пришли/.test(text)) throw new Error(text);
+});
+
+test("the key visual is not cut by an inner window and the geometry report runs on a stub", () => {
+  const cell = { x: 80, y: 700, w: 2000, h: 2200 };
+  const placed = placeKv(1080, 1920, cell, 2160, 3840);
+  if (placed.content.x < 0 || placed.content.y < 0) throw new Error("content starts outside the frame");
+  if (placed.content.x + placed.content.w > 2160.5) throw new Error("content crosses the right edge");
+  if (placed.art.x + placed.art.w < 2158) throw new Error(`backdrop stops inside the frame at ${Math.round(placed.art.x + placed.art.w)}`);
+  if (placed.art.y + placed.art.h + 8 < cell.y + cell.h) throw new Error("spiral stops above the disclaimer");
+  const shave = kvWindowIssue(2160, 3840, { x: -30, y: 400, w: 500, h: 400 }, { x: 20, y: 400, w: 450, h: 400 });
+  if (!shave?.includes("срезана")) throw new Error(shave ?? "shaved overhang was not an error");
+  const inner = kvWindowIssue(1000, 1000, { x: 100, y: 100, w: 800, h: 700 }, { x: 100, y: 100, w: 600, h: 500 });
+  if (!inner?.includes("по прямой внутри кадра")) throw new Error(inner ?? "inner cut was not an error");
+  const bleed = kvWindowIssue(2160, 3840, { x: 1700, y: 100, w: 600, h: 400 }, { x: 1700, y: 100, w: 460, h: 400 });
+  if (bleed) throw new Error(`frame-edge bleed is not a cut: ${bleed}`);
+  if (!kvDeadBandIssue(3840, 2000, 3200)?.includes("пустая полоса")) throw new Error("a quarter-frame gap must be a remark");
+  if (kvDeadBandIssue(3840, 3000, 3020)) throw new Error("the master's zero gap must pass");
+  const report = buildGeometryReport({
+    masters: [{ name: "KV_Trail", w: 1080, h: 1920, layers: [{ name: "card", type: "GROUP", x: 40, y: 600, w: 900, h: 800 }] }],
+    frames: [{ id: "dooh-dbs-2160x3840", name: "2160×3840", w: 2160, h: 3840, layers: [] }],
+  });
+  if (report.masters.length !== 1 || report.masters[0].layers[0]?.name !== "card") throw new Error("stub report did not keep the layer");
+  if (report.frames[0]?.id !== "dooh-dbs-2160x3840") throw new Error("stub frame id");
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);

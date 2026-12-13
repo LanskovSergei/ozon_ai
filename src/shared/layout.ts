@@ -1,5 +1,6 @@
+import { pickMaster } from "./adapt";
 import { DISCLAIMER_MIN_AREA } from "./brand";
-import type { Insets } from "./checks";
+import { ageBesideLegal, type Insets } from "./checks";
 
 export type Aspect = "landscape" | "portrait" | "square" | "strip" | "skyscraper";
 
@@ -267,17 +268,40 @@ export function placeBox(safe: RelBox, rel: RelBox): RelBox {
  * Композиция кадра по схемам «Дизайн-система → Макет» (брендбук, стр. 49 и 51).
  * stack — логотип, текст, картинка и дисклеймер друг под другом (вертикаль, квадрат, небоскрёб);
  * split — текст и дисклеймер в левой колонке, картинка справа на всю высоту;
- * row — полоса: логотип, текст, картинка и дисклеймер в один ряд.
+ * row — полоса: логотип и заголовок сверху слева, карточка справа, дисклеймер по нижнему краю.
  */
 export type Composition = "stack" | "split" | "row";
 
-/** Шире этого текст и картинка встают рядом; уже — друг под другом. 300×250 и 400×300 собираются столбиком. */
+/** Шире этого текст и картинка встают рядом, если так карточка не крупнее. */
 export const SPLIT_RATIO = 1.4;
 
 export function compositionOf(width: number, height: number): Composition {
   if (aspectOf(width, height) === "strip") return "row";
   if (width / height > SPLIT_RATIO) return "split";
   return "stack";
+}
+
+/**
+ * 18+ на строке дисклеймера. В широком кадре с плашкой на всю ширину знак стоит
+ * в её правом конце, а не полосой над картинкой: иначе колонка KV теряет ряд.
+ */
+export function ageSeat(
+  composition: Composition,
+  ageW: number,
+  ageH: number,
+  legal: { x: number; y: number; w: number } | null,
+  frameW: number,
+  rowY: number,
+  gap: number,
+  frameH = 0,
+): { x: number; y: number } {
+  if (composition === "row" && legal) return { x: legal.x + legal.w + gap, y: legal.y };
+  if (composition === "split" && legal && legal.w > frameW * 0.55) {
+    return { x: Math.max(0, legal.x + legal.w + Math.max(4, gap)), y: legal.y };
+  }
+  if (legal) return ageBesideLegal(ageW, ageH, legal.y, frameW);
+  const y = frameH > ageH + 8 ? frameH - ageH - 8 : Math.min(0, rowY);
+  return { x: Math.max(0, frameW - ageW - 8), y };
 }
 
 /** Запасные доли кегля, если шрифт не измерить: строчная «н» и цифра. */
@@ -329,6 +353,10 @@ export interface PlanInput {
   /** Наименьший кегль дисклеймера по ТТ и длина его текста. */
   legalFontPx?: number;
   legalChars?: number;
+  /** Высота блока заголовка, если её уже выбрали (минимум брендбука). */
+  headlineH?: number;
+  /** Доля левой колонки в широком кадре. Без неё — 46%. */
+  columnShare?: number;
 }
 
 export interface LegalZone {
@@ -356,11 +384,22 @@ export interface FramePlan {
   legal: LegalZone | null;
 }
 
+/**
+ * Две строки заголовка. Кегль считается от короткой стороны и не сжимается заранее под лимит VK:
+ * лимит 20% проверяется уже по готовому кадру. Так 1080×1350 и 720×1280 получают одну и ту же долю.
+ */
+function headlineBlock(width: number, height: number, composition: Composition, fixed?: number): number {
+  if (fixed && fixed > 0) return fixed;
+  const cap = typeLimits(width, height, composition).headline.max;
+  if (composition === "row") return Math.max(cap, height * 0.62);
+  // Две строки. Кегль — доля высоты кадра, как у заголовка в портретном мастере (~7,8% на строку).
+  return Math.min(height * 0.2, cap * 2.35);
+}
+
 /** Сетка из логотипа: отступ от края равен высоте горизонтального знака или трети вертикального. */
-export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
+function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Composition): FramePlan {
   const W = Math.max(1, input.width);
   const H = Math.max(1, input.height);
-  const composition = compositionOf(W, H);
   const aspect = Math.max(0.3, Math.min(12, input.logoAspect > 0 ? input.logoAspect : 4));
   const marginShare = input.stackedLogo ? 1 / 3 : 1;
   const safe = Math.max(0, input.safePx);
@@ -401,39 +440,57 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
     Math.ceil((W * H * DISCLAIMER_MIN_AREA) / Math.max(1, zoneW)),
     Math.round(statedLegalPx),
   );
+  const need = (zoneW: number) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
 
   if (composition === "row") {
-    // Полоса: логотип | текст | дисклеймер | картинка до правого края.
-    const textX = logo.x + logo.w + gap * 1.5;
-    const rest = Math.max(10, W - marginR - textX);
-    const textW = rest * (input.legal ? 0.32 : 0.5);
-    const legalW = input.legal ? rest * 0.36 : 0;
-    const fixedH = H - marginV * 2;
+    // Полоса: логотип и заголовок сверху слева, карточка справа на всю высоту,
+    // дисклеймер строкой по нижнему краю от левого поля и не заходит под карточку.
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
+    const source = masterCardBox(master.width, master.height);
+    const cardW = Math.min(W * 0.62, H * source.w / Math.max(1, source.h));
+    const cardX = W - marginR - cardW;
+    const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
+    const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
+    const legalW = Math.max(8, legalRight - marginL);
+    const textNeed = input.legal ? need(legalW) : 0;
+    const areaH = input.legal ? floor(legalW) : 0;
+    const capH = Math.max(4, H - marginV - marginB - gap);
+    const legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+    const legalY = H - marginB - legalH;
+    const topY = marginV;
+    const topLimit = input.legal ? legalY - gap : H - marginB;
+    const topH = Math.max(4, topLimit - topY);
+    const leftLimit = cardX - gap;
+    const leftRoom = Math.max(16, leftLimit - marginL);
+    const fittedLogoH = Math.max(4, Math.min(logoH, topH, (leftRoom * 0.45) / aspect));
+    const fittedLogoW = fittedLogoH * aspect;
+    const headX = marginL + fittedLogoW + gap * 1.5;
+    const headW = Math.max(8, leftLimit - headX);
     return {
       composition,
       margin,
       marginRight: marginR,
       marginBottom: marginB,
       gap,
-      logo,
-      age,
-      text: { x: textX, y: marginV, w: textW, h: fixedH },
+      logo: { x: marginL, y: topY, w: fittedLogoW, h: fittedLogoH },
+      age: { x: legalRight, y: input.legal ? legalY : topY },
+      text: { x: headX, y: topY, w: headW, h: topH },
       legal: input.legal
-        ? { x: textX + textW + gap, w: legalW, bottom: marginV + fixedH, minH: fixedH, maxH: fixedH, fixedY: marginV, fixedH }
+        ? { x: marginL, w: legalW, bottom: H - marginB, minH: legalH, maxH: Math.max(legalH, textNeed), fixedY: legalY, fixedH: legalH }
         : null,
     };
   }
 
-  const need = (zoneW: number) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
-
   if (composition === "split") {
-    const colW = (W - marginL - marginR - gap) * 0.46;
+    const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.46;
+    const colW = (W - marginL - marginR - gap) * colShare;
     const textY = logo.y + logo.h + gap;
     if (input.legal && need(colW) > H * 0.45) {
       // Кегль из ТТ не помещается в колонку: дисклеймер на всю ширину внизу.
-      const fullW = W - marginL - marginR;
+      const reserved = input.ageW > 0 ? input.ageW + gap : 0;
+      const fullW = Math.max(8, W - marginL - marginR - reserved);
       const legalH = Math.max(floor(fullW), need(fullW));
-      const textH = Math.max(1, Math.min(H * (input.textShare ? 0.24 : 0.4), H - marginB - legalH - gap - textY));
+      const textH = Math.max(1, Math.min(headlineBlock(W, H, composition, input.headlineH), H - marginB - legalH - gap - textY));
       return {
         composition,
         margin,
@@ -454,7 +511,7 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
       gap,
       logo,
       age,
-      text: { x: marginL, y: textY, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
+      text: { x: marginL, y: textY, w: colW, h: headlineBlock(W, H, composition, input.headlineH) },
       legal: input.legal
         ? { x: marginL, w: colW, bottom: H - marginB, minH: Math.max(floor(colW), need(colW)), maxH: H * 0.45 }
         : null,
@@ -471,11 +528,86 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
     gap,
     logo,
     age,
-    text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
+    text: { x: marginL, y: textY, w: textW, h: headlineBlock(W, H, composition, input.headlineH) },
     legal: input.legal
       ? { x: marginL, w: textW, bottom: H - marginB, minH: Math.max(floor(textW), need(textW)), maxH: Math.max(H * 0.3, need(textW)) }
       : null,
   };
+}
+
+function cardMetrics(plan: FramePlan, input: PlanInput): { share: number; legalShare: number } {
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  const legalH = plan.legal ? (plan.legal.fixedH ?? plan.legal.minH) : 0;
+  const legalY = plan.legal ? (plan.legal.fixedY ?? Math.max(0, plan.legal.bottom - legalH)) : H;
+  const legalBox = plan.legal
+    ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) }
+    : null;
+  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H);
+  const blocks = [
+    { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
+    { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
+    ...(legalBox ? [{ slot: "disclaimer", x: legalBox.x, y: legalBox.y, w: legalBox.w, h: legalBox.h }] : []),
+    ...(input.ageW > 0 ? [{ slot: "age", x: age.x, y: age.y, w: input.ageW, h: input.ageH }] : []),
+  ];
+  const cell = brandKvCell(W, H, blocks, plan.composition);
+  const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
+  const card = placeKv(master.width, master.height, cell, W, H).content;
+  const frame = W * H;
+  return {
+    share: (card.w * card.h) / frame,
+    legalShare: legalBox ? (legalBox.w * legalBox.h) / frame : 0,
+  };
+}
+
+function largerPlan(input: PlanInput, statedLegalPx: number, modes: readonly Composition[], tight: boolean): FramePlan {
+  let best = layoutPlan(input, statedLegalPx, modes[0]);
+  let bestShare = cardMetrics(best, input).share;
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  for (const mode of modes) {
+    const limits = typeLimits(W, H, mode);
+    const heights = tight
+      ? [undefined, limits.headline.min * 1.25, Math.min(H * 0.2, limits.headline.min * 2.35)]
+      : [undefined];
+    const columns = tight && mode === "split" ? [undefined, 0.34] : [undefined];
+    for (const headlineH of heights) {
+      for (const columnShare of columns) {
+        const plan = layoutPlan({ ...input, headlineH, columnShare }, statedLegalPx, mode);
+        const share = cardMetrics(plan, input).share;
+        if (share > bestShare + 0.001) {
+          best = plan;
+          bestShare = share;
+        }
+      }
+    }
+  }
+  return best;
+}
+
+/**
+ * Сетка кадра. Среди схем брендбука берётся та, где целая карточка крупнее.
+ * Кадр, где карточка уже около трети (портрет, 1280×720), не перекладывается.
+ */
+export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
+  const W = Math.max(1, input.width);
+  const H = Math.max(1, input.height);
+  if (aspectOf(W, H) === "strip") return layoutPlan(input, statedLegalPx, "row");
+  const design = largerPlan(input, statedLegalPx, ["stack", "split"], false);
+  // Портрет с долей карточки около мастера сохраняет его заголовок.
+  if (H > W * 1.05 && cardMetrics(design, input).share >= 0.30) return design;
+  return largerPlan(input, statedLegalPx, ["stack", "split"], true);
+}
+
+/**
+ * Крупнейшая целая карточка, которую формат вмещает при минимальных размерах
+ * логотипа, заголовка и дисклеймера по ТТ. От текущей раскладки не зависит.
+ */
+export function achievableCard(input: PlanInput, statedLegalPx = 0): { share: number; legalShare: number; composition: Composition } {
+  const modes: Composition[] = aspectOf(input.width, input.height) === "strip" ? ["row"] : ["stack", "split"];
+  const plan = largerPlan(input, statedLegalPx, modes, aspectOf(input.width, input.height) !== "strip");
+  const metrics = cardMetrics(plan, input);
+  return { ...metrics, composition: plan.composition };
 }
 
 /**
@@ -545,8 +677,8 @@ export function visualZone(
   const marginRight = plan.marginRight ?? margin;
   const marginBottom = plan.marginBottom ?? margin;
   if (plan.composition === "row") {
-    const x = Math.max(textRight, legalRight ?? textRight) + gap;
-    return { zone: { x, y: plan.text.y, w: Math.max(1, width - marginRight - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
+    const x = textRight + gap;
+    return { zone: { x, y: 0, w: Math.max(1, width - marginRight - x), h: height }, open: { l: false, r: true, t: true, b: true } };
   }
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
@@ -630,56 +762,306 @@ export interface TypeLimit {
   max: number;
 }
 
-/** Кегли от короткой стороны. В полосе — от высоты строки. */
-/** Доля ячейки, которую должен закрывать ключевой визуал. Меньше — карточка висит островом. */
-export const KV_CELL_COVER = 0.85;
+/**
+ * Вписывает картинку в ячейку целиком и с одним коэффициентом.
+ * Карточка не обрезается: касается ячейки по одной оси и остаётся внутри по другой.
+ */
+/**
+ * Фиолетовая карточка с монетами в кадре мастера.
+ * Замер кадров Master_KK-140day: в обоих пропорциях правый край карточки на краю кадра,
+ * площадь карточки около 33% кадра.
+ */
+export const MASTER_CARD_SHARE = 0.33;
+
+export function masterCardBox(masterW: number, masterH: number): RelBox {
+  const portrait = masterH > masterW;
+  const box = portrait
+    ? { x: 0.02, y: 0.32, w: 0.98, h: 0.43 }
+    : { x: 0.42, y: 0.02, w: 0.58, h: 0.73 };
+  return { x: box.x * masterW, y: box.y * masterH, w: box.w * masterW, h: box.h * masterH };
+}
+
+/**
+ * Карточка целиком и как можно крупнее. Прижата вверх ячейки (под заголовок, без пустой полосы)
+ * и к её правому краю — в мастере карточка доходит до правого края кадра.
+ */
+export function placeCard(source: RelBox, cell: RelBox): RelBox {
+  const fitted = containBox(source, cell);
+  return {
+    x: cell.x + Math.max(0, cell.w - fitted.w),
+    y: cell.y,
+    w: fitted.w,
+    h: fitted.h,
+  };
+}
+
+/**
+ * Доли мастера, снятые с кадра Master_KK-140day, а не с прямоугольника карточки.
+ * Портрет (1080×1920): «до» начинается с 4,8% ширины, скругление подложки с 3,7%,
+ * низ карточки около 74%, спираль доходит примерно до 90% и уходит под дисклеймер,
+ * правый край подложки — на краю кадра. Альбом: «дней» около 98% ширины, подложка до краёв.
+ */
+export function masterKvFractions(masterW: number, masterH: number): {
+  content: { x: number; y: number; w: number; h: number };
+  art: { x: number; y: number; w: number; h: number };
+} {
+  if (masterH > masterW) {
+    return {
+      content: { x: 0.037, y: 0.30, w: 0.90, h: 0.46 },
+      art: { x: 0, y: 0.25, w: 1, h: 0.65 },
+    };
+  }
+  return {
+    content: { x: 0.42, y: 0.02, w: 0.57, h: 0.73 },
+    art: { x: 0.42, y: 0, w: 0.58, h: 1 },
+  };
+}
+
+export interface KvPlacement {
+  k: number;
+  originX: number;
+  originY: number;
+  /** Карточка с выступами. Должна остаться целиком внутри кадра. */
+  content: RelBox;
+  /** Подложка и спираль. Правый и нижний край могут уходить за кадр. */
+  art: RelBox;
+}
+
+/**
+ * Карточка целиком в ячейке. Подложка, которая в мастере упирается в край кадра,
+ * доходит до края нового кадра. Спираль опускается до дисклеймера, а не обрывается
+ * под карточкой. Окна, которое режет картинку внутри кадра, нет.
+ */
+export function placeKv(masterW: number, masterH: number, cell: RelBox, frameW: number, frameH: number): KvPlacement {
+  const frac = masterKvFractions(masterW, masterH);
+  const contentSrc = {
+    x: frac.content.x * masterW,
+    y: frac.content.y * masterH,
+    w: Math.max(1, frac.content.w * masterW),
+    h: Math.max(1, frac.content.h * masterH),
+  };
+  const artSrc = {
+    x: frac.art.x * masterW,
+    y: frac.art.y * masterH,
+    w: Math.max(1, frac.art.w * masterW),
+    h: Math.max(1, frac.art.h * masterH),
+  };
+  const fitted = containBox(contentSrc, cell);
+  const k = fitted.w / contentSrc.w;
+  const bleedsRight = frac.art.x + frac.art.w >= 0.999;
+  let originX = cell.x + cell.w - (contentSrc.x + contentSrc.w) * k;
+  let originY = cell.y - contentSrc.y * k;
+  if (bleedsRight) {
+    const artRight = originX + (artSrc.x + artSrc.w) * k;
+    const need = frameW - artRight;
+    if (need > 0.5) {
+      const contentRight = originX + (contentSrc.x + contentSrc.w) * k;
+      const roomRight = cell.x + cell.w - contentRight;
+      originX += Math.min(need, Math.max(0, roomRight));
+    }
+  }
+  const artBottom = () => originY + (artSrc.y + artSrc.h) * k;
+  const contentBottom = () => originY + (contentSrc.y + contentSrc.h) * k;
+  const legalTop = Math.min(frameH, cell.y + cell.h);
+  const needDown = legalTop - artBottom();
+  if (needDown > 0.5) {
+    const room = legalTop - contentBottom();
+    originY += Math.min(needDown, Math.max(0, room));
+  }
+  return {
+    k,
+    originX,
+    originY,
+    content: {
+      x: originX + contentSrc.x * k,
+      y: originY + contentSrc.y * k,
+      w: contentSrc.w * k,
+      h: contentSrc.h * k,
+    },
+    art: {
+      x: originX + artSrc.x * k,
+      y: originY + artSrc.y * k,
+      w: artSrc.w * k,
+      h: artSrc.h * k,
+    },
+  };
+}
+
+/**
+ * Прямой обрез картинки внутри кадра. Край кадра, как в мастере, ошибкой не считается.
+ * Срез слева или сверху — это срезанный выступ («до», монета).
+ */
+export function kvWindowIssue(
+  frameW: number,
+  frameH: number,
+  full: RelBox,
+  visible: RelBox,
+): string | null {
+  const tol = 2;
+  const cutsLeft = full.x < visible.x - tol && visible.x > tol;
+  const cutsTop = full.y < visible.y - tol && visible.y > tol;
+  const cutsRight = full.x + full.w > visible.x + visible.w + tol && visible.x + visible.w < frameW - tol;
+  const cutsBottom = full.y + full.h > visible.y + visible.h + tol && visible.y + visible.h < frameH - tol;
+  if (cutsLeft || cutsTop) return "Ключевой визуал обрезан: выступающая часть карточки срезана";
+  if (cutsRight || cutsBottom) return "Ключевой визуал обрезан по прямой внутри кадра";
+  return null;
+}
+
+/** Пустая полоса между картинкой и дисклеймером. В мастере спираль доходит до плашки, зазор около нуля. */
+export function kvDeadBandIssue(frameH: number, artBottom: number, legalTop: number): string | null {
+  const gap = legalTop - artBottom;
+  const limit = Math.max(8, frameH * 0.08);
+  if (gap > limit) return `Между картинкой и дисклеймером пустая полоса ${Math.round(gap)} px`;
+  return null;
+}
+
+/**
+ * Доля карточки не должна сильно отставать от мастера (порог 72% от замеренных 33%).
+ * Если ячейка сама меньше этого порога, виноват дисклеймер по ТТ, а не масштаб.
+ */
+export function kvShareIssue(
+  content: RelBox,
+  cell: RelBox,
+  frameW: number,
+  frameH: number,
+  ceiling?: { share: number; legalShare: number },
+): string | null {
+  const frame = Math.max(1, frameW * frameH);
+  const share = (content.w * content.h) / frame;
+  const pct = Math.round(share * 100);
+  if (ceiling && ceiling.share > 0.01) {
+    const capPct = Math.max(1, Math.round(ceiling.share * 100));
+    const legalPct = Math.round(Math.max(0, ceiling.legalShare) * 100);
+    if (share + 0.008 >= MASTER_CARD_SHARE * 0.85) return null;
+    if (share + 0.008 >= ceiling.share * 0.87) {
+      if (ceiling.share < MASTER_CARD_SHARE * 0.85) {
+        return legalPct >= 15
+          ? `Формат вмещает карточку не больше ${capPct}% кадра: дисклеймер по ТТ занимает ${legalPct}%`
+          : `Формат вмещает карточку не больше ${capPct}% кадра`;
+      }
+      return null;
+    }
+    return `Карточка занимает ${pct}% кадра при ${capPct}%, которые формат вмещает: заголовок, дисклеймер и поля не оставляют места`;
+  }
+  const floor = MASTER_CARD_SHARE * 0.72;
+  if (share >= floor - 0.005) return null;
+  const room = (placeCard(content, cell).w * placeCard(content, cell).h) / frame;
+  const master = Math.round(MASTER_CARD_SHARE * 100);
+  if (room < floor) {
+    return `Карточка занимает ${pct}% кадра при ${master}% в мастере: заголовок, дисклеймер и поля не оставляют места`;
+  }
+  return `Карточка занимает ${pct}% кадра, в мастере ${master}%`;
+}
+
+export function containBox(source: RelBox, cell: RelBox): RelBox {
+  const sw = Math.max(1, source.w);
+  const sh = Math.max(1, source.h);
+  const k = Math.min(Math.max(1, cell.w) / sw, Math.max(1, cell.h) / sh);
+  const w = sw * k;
+  const h = sh * k;
+  return {
+    x: cell.x + (Math.max(1, cell.w) - w) / 2,
+    y: cell.y + (Math.max(1, cell.h) - h) / 2,
+    w,
+    h,
+  };
+}
+
+/**
+ * Картинка после вписывания: не вылезает из кадра и из ячейки, и касается ячейки по ширине или по высоте.
+ * Обрезанная карточка (больше окна) и островок, который не достаёт до края ячейки, не проходят.
+ */
+export function kvContained(content: RelBox, cell: RelBox, frameW: number, frameH: number): string | null {
+  const tol = 1.5;
+  const sticksOut = (box: RelBox, host: RelBox) => box.x < host.x - tol
+    || box.y < host.y - tol
+    || box.x + box.w > host.x + host.w + tol
+    || box.y + box.h > host.y + host.h + tol;
+  const window = { x: 0, y: 0, w: frameW, h: frameH };
+  if (sticksOut(content, window)) return "Ключевой визуал обрезан краем кадра";
+  if (sticksOut(content, cell)) return "Ключевой визуал обрезан окном ячейки";
+  if (content.w < cell.w - tol && content.h < cell.h - tol) return "Ключевой визуал после вписывания не касается края своей ячейки";
+  return null;
+}
 
 /**
  * Ячейка ключевого визуала по сетке брендбука: то, что осталось после логотипа, заголовка и дисклеймера.
  * В полосе это правый хвост ряда, в широком кадре — правая колонка над нижней плашкой, в столбике — поле между заголовком и плашкой.
  * Это не фиксированные 28% кадра: у 728×90 и у кадра с крупным дисклеймером по ТТ ячейка честно меньше.
  */
+function boxesOverlap(a: RelBox, b: RelBox): boolean {
+  return a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h - 1 && a.y + a.h > b.y + 1;
+}
+
+/** Самый большой прямоугольник внутри кадра, который не задевает логотип, заголовок, дисклеймер и 18+. */
+function largestClearRect(width: number, height: number, obstacles: readonly RelBox[]): RelBox {
+  const xs = [0, width];
+  const ys = [0, height];
+  for (const block of obstacles) {
+    xs.push(Math.max(0, block.x), Math.min(width, block.x + block.w));
+    ys.push(Math.max(0, block.y), Math.min(height, block.y + block.h));
+  }
+  const X = [...new Set(xs)].sort((a, b) => a - b);
+  const Y = [...new Set(ys)].sort((a, b) => a - b);
+  let best: RelBox = { x: 0, y: 0, w: 1, h: 1 };
+  let area = 0;
+  for (let i = 0; i < X.length; i += 1) {
+    for (let j = i + 1; j < X.length; j += 1) {
+      for (let k = 0; k < Y.length; k += 1) {
+        for (let l = k + 1; l < Y.length; l += 1) {
+          const rect = { x: X[i], y: Y[k], w: X[j] - X[i], h: Y[l] - Y[k] };
+          if (rect.w < 4 || rect.h < 4) continue;
+          if (obstacles.some((block) => boxesOverlap(rect, block))) continue;
+          if (rect.w * rect.h > area) {
+            best = rect;
+            area = rect.w * rect.h;
+          }
+        }
+      }
+    }
+  }
+  return best;
+}
+
 export function brandKvCell(
   width: number,
   height: number,
   blocks: ReadonlyArray<{ slot: string; x: number; y: number; w: number; h: number }>,
+  composition: Composition = compositionOf(width, height),
 ): RelBox {
-  const composition = compositionOf(width, height);
   const logo = blocks.find((block) => block.slot === "logo");
   const head = blocks.find((block) => block.slot === "headline");
   const legal = blocks.find((block) => block.slot === "disclaimer");
+  const age = blocks.find((block) => block.slot === "age");
   const gap = 8;
+  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "disclaimer" || block.slot === "age");
+  let cell: RelBox;
   if (composition === "row") {
-    const right = Math.max(
-      logo ? logo.x + logo.w : 0,
-      head ? head.x + head.w : 0,
-      legal ? legal.x + legal.w : 0,
-    );
-    const x = right + gap;
-    return { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, height) };
-  }
-  if (composition === "split") {
+    const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
+    let x = left + gap;
+    if (age && age.x >= left - 1) x = Math.max(x, age.x + age.w + gap);
+    let bottom = height;
+    if (legal && legal.x + legal.w > x + 1) bottom = Math.min(bottom, legal.y);
+    cell = { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, bottom) };
+  } else if (composition === "split") {
     const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
     const x = column + gap;
-    const y = (logo ? logo.y + logo.h : 0) + gap;
+    const y = Math.max(0, logo ? logo.y : gap);
     let bottom = height;
-    if (legal && legal.w >= width * 0.55 && legal.y > y + 8) bottom = legal.y;
-    return { x, y, w: Math.max(1, width - x), h: Math.max(1, bottom - y) };
+    if (legal && legal.x < width && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
+    const ageInBand = !!(age && legal && age.y >= legal.y - 2);
+    if (!ageInBand && age && age.x < width && age.x + age.w > x) bottom = Math.min(bottom, age.y);
+    cell = { x, y, w: Math.max(1, width - x), h: Math.max(1, bottom - y) };
+  } else {
+    const inset = Math.max(gap, logo ? logo.x : gap);
+    const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
+    let bottom = height - inset;
+    if (legal && legal.x < width - inset && legal.x + legal.w > inset) bottom = Math.min(bottom, legal.y - gap);
+    if (age && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
+    cell = { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
   }
-  const inset = Math.max(gap, logo ? logo.x : gap);
-  const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
-  const bottom = legal && legal.y > y + 8 ? legal.y - gap : height - inset;
-  return { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
-}
-
-/** Визуал закрывает свою ячейку. Остров в большой пустой ячейке не проходит. */
-export function kvFillsCell(visual: RelBox, cell: RelBox): boolean {
-  if (cell.w < 8 || cell.h < 8) return true;
-  const overlapW = Math.min(visual.x + visual.w, cell.x + cell.w) - Math.max(visual.x, cell.x);
-  const overlapH = Math.min(visual.y + visual.h, cell.y + cell.h) - Math.max(visual.y, cell.y);
-  if (overlapW <= 0 || overlapH <= 0) return false;
-  const area = cell.w * cell.h;
-  return (overlapW * overlapH) / area >= KV_CELL_COVER && (visual.w * visual.h) / area >= KV_CELL_COVER;
+  if (cell.w >= 8 && cell.h >= 8 && !obstacles.some((block) => boxesOverlap(cell, block))) return cell;
+  return largestClearRect(width, height, obstacles);
 }
 
 export function typeLimits(
@@ -698,7 +1080,7 @@ export function typeLimits(
     };
   }
   return {
-    headline: { max: clamp(short * 0.16, 18), min: clamp(short * 0.07, 14) },
+    headline: { max: clamp(height * 0.078, 18), min: clamp(height * 0.04, 14) },
     subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
     cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
     disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) },

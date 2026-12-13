@@ -1,11 +1,13 @@
-import { disclaimerMatches } from "../shared/brand";
-import { brandKvCell, compositionOf, kvFillsCell } from "../shared/layout";
-import { blockingOverlap, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, type Insets, type LaidBlock } from "../shared/checks";
+import { pickMaster } from "../shared/adapt";
+import { disclaimerMatches, disclaimerText } from "../shared/brand";
+import { achievableCard, brandKvCell, compositionOf, kvContained, kvDeadBandIssue, kvShareIssue, kvWindowIssue, legalFontFloor, typeLimits, type Composition } from "../shared/layout";
+import { ageSitsOnLegal, blockingOverlap, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, type Insets, type LaidBlock } from "../shared/checks";
 import type { QaIssue } from "../shared/messages";
 import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode } from "../shared/types";
 import { PAGE_NAME } from "./generate";
 import { loadTreeFonts } from "./fonts";
+import { boxOf, renderBoxOf } from "./frameTools";
 import { textShareOf } from "./measure";
 
 interface StoredSpec {
@@ -124,8 +126,18 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   const ageTextNode = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark") as TextNode | null;
   const ageBadge = frame.children.find((child) => child.getPluginData("slot") === "age" || child.name === "age-mark");
   const legalBar = childBySlot(frame, "disclaimer") ?? legalNodes[0];
-  if (ageBadge && legalBar && compositionOf(frame.width, frame.height) !== "row" && ageBadge.y + ageBadge.height < legalBar.y - 8) {
+  if (ageBadge && legalBar && !ageSitsOnLegal(ageBadge.y, ageBadge.height, legalBar.y)) {
     fail("18+ стоит не на строке дисклеймера", ageBadge);
+  }
+  if (spec.disclaimer === "required" && legalBar) {
+    const leftLimit = Math.max(pad.left + 16, frame.width * 0.16);
+    const bottomGap = frame.height - (legalBar.y + legalBar.height);
+    const bottomLimit = Math.max(pad.bottom + 8, frame.height * 0.16 + 8);
+    if (legalBar.x > leftLimit) fail("Дисклеймер стоит не у левого поля", legalBar);
+    if (bottomGap > bottomLimit) fail("Дисклеймер стоит не на нижнем крае", legalBar);
+    if (legalText && (legalText.textAlignHorizontal === "CENTER" || legalText.textAlignVertical === "CENTER")) {
+      fail("Текст дисклеймера выровнен по центру", legalText);
+    }
   }
   if (spec.ageDigitPx) {
     const ageText = ageTextNode;
@@ -166,9 +178,77 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
         w: child.width,
         h: child.height,
       }));
-      const cell = brandKvCell(frame.width, frame.height, blocks);
-      if (!kvFillsCell({ x: visual.x, y: visual.y, w: visual.width, h: visual.height }, cell)) {
-        fail("Ключевой визуал не заполняет свою ячейку сетки", visual);
+      const stored = frame.getPluginData("composition");
+      const composition: Composition = stored === "stack" || stored === "split" || stored === "row"
+        ? stored
+        : compositionOf(frame.width, frame.height);
+      const cell = brandKvCell(frame.width, frame.height, blocks, composition);
+      const storedW = Number(visual.getPluginData("kvW"));
+      const storedH = Number(visual.getPluginData("kvH"));
+      const content = {
+        x: Number(visual.getPluginData("kvX")) || visual.x,
+        y: Number(visual.getPluginData("kvY")) || visual.y,
+        w: storedW > 0 ? storedW : visual.width,
+        h: storedH > 0 ? storedH : visual.height,
+      };
+      const window = { x: visual.x, y: visual.y, w: visual.width, h: visual.height };
+      const clipped = content.x < window.x - 1.5 || content.y < window.y - 1.5
+        || content.x + content.w > window.x + window.w + 1.5
+        || content.y + content.h > window.y + window.h + 1.5;
+      if (clipped) fail("Ключевой визуал обрезан окном кадра", visual);
+      const reason = kvContained(content, cell, frame.width, frame.height);
+      const insideFrame = content.x >= -1.5 && content.y >= -1.5
+        && content.x + content.w <= frame.width + 1.5 && content.y + content.h <= frame.height + 1.5;
+      if (reason && !reason.includes("не касается") && !(reason.includes("окном ячейки") && insideFrame)) fail(reason, visual);
+      let artBottom = content.y + content.h;
+      const layers = "children" in visual ? visual.children : [visual];
+      for (const child of layers) {
+        if (!child.visible) continue;
+        const cut = kvWindowIssue(frame.width, frame.height, boxOf(child, frame), renderBoxOf(child, frame));
+        if (cut) fail(cut, child);
+        const visible = renderBoxOf(child, frame);
+        artBottom = Math.max(artBottom, visible.y + visible.h);
+      }
+      const legalBar = childBySlot(frame, "disclaimer");
+      if (legalBar) {
+        const band = kvDeadBandIssue(frame.height, artBottom, legalBar.y);
+        if (band) warn(band, visual);
+      }
+      const age = frame.children.find((child) => child.getPluginData("slot") === "age");
+      const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], frame.width, frame.height);
+      const short = Math.min(frame.width, frame.height);
+      const ceiling = achievableCard({
+        width: frame.width,
+        height: frame.height,
+        safePx: spec.safePx,
+        logoAspect: master.height > master.width ? 0.4 : 6.5,
+        stackedLogo: master.height > master.width,
+        ageW: age?.width ?? Math.round(short * 0.05),
+        ageH: age?.height ?? Math.round(short * 0.04),
+        legal: spec.disclaimer === "required",
+        insets: spec.safeTop != null ? {
+          top: spec.safeTop,
+          right: spec.safeRight ?? spec.safePx,
+          bottom: spec.safeBottom ?? spec.safePx,
+          left: spec.safeLeft ?? spec.safePx,
+        } : undefined,
+        legalFontPx: Math.max(legalFontFloor(spec.legalLetterPx, 0.5), typeLimits(frame.width, frame.height, composition).disclaimer.min),
+        legalChars: spec.disclaimer === "required" ? disclaimerText(spec.channel).length : 0,
+      });
+      const share = kvShareIssue(content, cell, frame.width, frame.height, ceiling);
+      if (share) {
+        if (share.startsWith("Формат вмещает карточку") || share.includes("не оставляют места")) warn(share, visual);
+        else fail(share, visual);
+      }
+      for (const other of frame.children) {
+        if (other === visual || !other.visible) continue;
+        const slot = other.getPluginData("slot");
+        if (slot !== "logo" && slot !== "headline" && slot !== "disclaimer" && slot !== "age") continue;
+        const overlapW = Math.min(content.x + content.w, other.x + other.width) - Math.max(content.x, other.x);
+        const overlapH = Math.min(content.y + content.h, other.y + other.height) - Math.max(content.y, other.y);
+        if (overlapW > 1 && overlapH > 1) {
+          fail(`Ключевой визуал наезжает на «${slot === "age" ? "18+" : ROLE_LABEL[slot as Role] ?? slot}»`, visual);
+        }
       }
     }
   }
@@ -298,7 +378,7 @@ function insetsOf(spec: StoredSpec): Insets {
 }
 
 /** Высота знаков chars при самом мелком кегле текста, по реальному начертанию. */
-function smallestGlyph(node: TextNode, chars: string): number {
+export function smallestGlyph(node: TextNode, chars: string): number {
   let size = Infinity;
   let font: FontName | null = null;
   for (let i = 0; i < node.characters.length; i += 1) {

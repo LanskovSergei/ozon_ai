@@ -84,6 +84,7 @@ const LIMITATION_NOTICE = [
   /оста[её]тся черновиком/i,
   /таймлайн motion не записался/i,
   /таймлайн motion на кадре/i,
+  /^формат вмещает карточку/i,
 ];
 
 export function isLimitationNotice(text: string): boolean {
@@ -271,7 +272,8 @@ function separatePair(
 
 /**
  * «18+» справа на строке дисклеймера, как в Master_KK-140day.
- * Нижний край знака на 4 px выше плашки: строки не пересекаются, и знак не уезжает в верхний левый угол.
+ * Нижний край знака на 4 px выше плашки: строки не пересекаются, и знак не уезжает в верхний угол.
+ * Проверка считает знак на строке, пока зазор не больше 8 px.
  */
 export function ageBesideLegal(ageW: number, ageH: number, legalY: number, frameW: number): { x: number; y: number } {
   const margin = Math.max(8, Math.round(frameW * 0.02));
@@ -279,6 +281,10 @@ export function ageBesideLegal(ageW: number, ageH: number, legalY: number, frame
     x: Math.max(0, frameW - margin - ageW),
     y: Math.max(0, legalY - ageH - 4),
   };
+}
+
+export function ageSitsOnLegal(ageY: number, ageH: number, legalY: number): boolean {
+  return ageY + ageH >= legalY - 8;
 }
 
 function legalRowSpot(block: LaidBlock, legal: LaidBlock, frameW: number): LaidBlock {

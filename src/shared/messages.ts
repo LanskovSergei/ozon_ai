@@ -47,16 +47,21 @@ export type UiToPlugin =
   | { type: "guides"; visible: boolean }
   | { type: "save-ai"; ai: AiSettings }
   | { type: "cancel" }
-  | { type: "gen-result"; id: number; bytes?: Uint8Array; error?: string };
+  | { type: "geometry" }
+  | { type: "gen-result"; id: number; bytes?: Uint8Array; error?: string }
+  | { type: "gemini-fetch"; id: number; prompt: string; ratio: string; settings: AiSettings; imageBase64?: string };
 
 export type PluginToUi =
   | { type: "init"; formats: FormatSpec[] | null; ai?: AiSettings }
   | { type: "selection"; masters: MasterInfo[]; scope: MasterLookup; origin?: string }
   | { type: "progress"; done: number; total: number }
+  | { type: "film-progress"; done: number; total: number }
   | { type: "log"; text: string }
   | { type: "generated"; count: number; warnings: string[]; notes?: string[]; painted: number; source?: string; playback?: string }
   | { type: "qa"; issues: QaIssue[]; frames: number }
+  | { type: "geometry"; json: string }
   | { type: "done" }
   | { type: "error"; message: string }
   | { type: "gen"; id: number; bytes: Uint8Array; ratio: string; settings: AiSettings }
-  | { type: "gen-still"; id: number; prompt: string; ratio: string; settings: AiSettings; reference?: Uint8Array };
+  | { type: "gen-still"; id: number; prompt: string; ratio: string; settings: AiSettings; reference?: Uint8Array }
+  | { type: "gemini-image"; id: number; data?: string; mime?: string; error?: string };

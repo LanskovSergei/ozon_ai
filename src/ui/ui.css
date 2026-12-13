@@ -107,6 +107,7 @@ summary { cursor: pointer; }
 }
 .issue.error { background: #fdecec; color: #8a1c1c; border-left: 3px solid #e5383b; }
 .issue.warn { background: #fff6db; color: #6b4e00; border-left: 3px solid #f2b705; }
+.issue.info { background: #f3f4f6; color: #3c4250; border-left: 3px solid #b8bec8; }
 .issue span { display: block; }
 .tree {
   white-space: pre-wrap;

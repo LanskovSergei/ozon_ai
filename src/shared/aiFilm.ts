@@ -102,11 +102,72 @@ export const AI_STILL_NEED_KEY =
 export const AI_STILL_FAILED =
   "Коммерческие кадры от Gemini не пришли. Ключ Nano Banana уже указан.";
 
-/** Статус, когда кадры не пришли: общая фраза и причина (HTTP и текст API). Ключ в reason быть не должен. */
+/** Стоит в статусе вместо причины, если её никто не записал. Пустого места после «уже указан.» не бывает. */
+export const AI_STILL_NO_REASON =
+  "Причина не записана: плагин не получил от Gemini ни картинки, ни текста ошибки. Пришлите журнал с вкладки «Макет».";
+
+function sentence(text: string): string {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  const head = `${clean.charAt(0).toUpperCase()}${clean.slice(1)}`;
+  return /[.!?…»)]$/.test(head) ? head : `${head}.`;
+}
+
+/**
+ * Причина одной строкой: где остановилось, что сделать и что ответил Google.
+ * hint — совет человеку, он идёт первым и не обрезается. detail — текст ошибки, длинный хвост срезается.
+ * Ключа в detail быть не должно: его вырезает filmStills до вызова.
+ */
+export function stillReason(where: string, detail: string, hint = ""): string {
+  const place = where.replace(/\s+/g, " ").trim();
+  const raw = detail.replace(/\s+/g, " ").trim();
+  const cut = raw.slice(0, 239);
+  const space = cut.lastIndexOf(" ");
+  const text = raw.length > 240 ? `${space > 200 ? cut.slice(0, space) : cut}…` : raw;
+  const advice = sentence(hint);
+  const body = advice
+    ? `${advice} Текст ошибки: ${text || "пустой"}`
+    : (text || "ошибка без текста");
+  return sentence(place ? `${place}: ${body}` : body);
+}
+
+/** Статус, когда кадры не пришли: общая фраза и причина. Ключ в reason быть не должен. */
 export function stillFailure(reason: string): string {
   const clean = reason.replace(/\s+/g, " ").trim();
-  if (!clean) return AI_STILL_FAILED;
-  return `${AI_STILL_FAILED} ${clean}`.slice(0, 320);
+  return `${AI_STILL_FAILED} ${clean || AI_STILL_NO_REASON}`.slice(0, 760);
+}
+
+/** Строка статуса, пока Nano Banana рисует: сколько изображений уже ответило из всех запрошенных. */
+export function filmProgressText(done: number, total: number): string {
+  return `Кадры AI-ролика: Nano Banana рисует изображения, готово ${done} из ${total}. Это может занять несколько минут.`;
+}
+
+/**
+ * Итог по ролику для статуса и уведомления.
+ * ready — шотов со слоями, total — всего шотов, failure — причина из loadFilmStills (пусто, если всё пришло).
+ * motionOk — таймлайн Motion записался; иначе кадры остаются прототипом.
+ */
+export function filmStatus(input: {
+  missingKey: boolean;
+  ready: number;
+  total: number;
+  failure: string;
+  motionOk: boolean;
+}): { playback: string; gesture: string } {
+  const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+  const place = `AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}».`;
+  const reason = input.failure.replace(/\s+/g, " ").trim();
+  if (input.ready > 0 && !reason) {
+    if (input.motionOk) return { playback: AI_PLAYBACK, gesture };
+    return { playback: `Кадры ролика — стиллы Nano Banana. ${place} ${gesture}`, gesture };
+  }
+  if (input.ready > 0) {
+    const head = `Кадры ролика от Nano Banana пришли не все: шотов со слоями ${input.ready} из ${input.total}. ${reason}`.slice(0, 760);
+    return { playback: `${head} ${place} ${gesture}`, gesture };
+  }
+  const gap = input.missingKey ? AI_STILL_NEED_KEY : stillFailure(reason);
+  if (input.motionOk) return { playback: `${gap} ${gesture}`, gesture };
+  return { playback: `${gap} ${place} ${gesture}`, gesture };
 }
 
 export const AI_PLAYBACK =

@@ -113,6 +113,7 @@ summary { cursor: pointer; }
 }
 .issue.error { background: #fdecec; color: #8a1c1c; border-left: 3px solid #e5383b; }
 .issue.warn { background: #fff6db; color: #6b4e00; border-left: 3px solid #f2b705; }
+.issue.info { background: #f3f4f6; color: #3c4250; border-left: 3px solid #b8bec8; }
 .issue span { display: block; }
 .tree {
   white-space: pre-wrap;
@@ -255,6 +256,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
           <li>Полный набор выбранных форматов</li>
         </ul>
         <label class="check"><input id="guides" type="checkbox" /> Показать охранные поля</label>
+        <button id="geometry" class="ghost" type="button">Скопировать отчёт о геометрии</button>
         <div id="qa-list" class="issues"></div>
       </section>
 
@@ -296,6 +298,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
   var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 
   // src/shared/ai.ts
+  var AI_SETTINGS_REV = 2;
   var DEFAULT_AI = {
     enabled: true,
     apiKey: "",
@@ -304,19 +307,21 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     anchor: "center",
     keep: true,
     extra: "",
-    apiMode: "interactions",
-    baseUrl: "https://generativelanguage.googleapis.com"
+    apiMode: "generateContent",
+    baseUrl: "https://generativelanguage.googleapis.com",
+    rev: AI_SETTINGS_REV
   };
-  function formatApiError(status2, body) {
-    let detail = body.replace(/\s+/g, " ").trim();
-    try {
-      const parsed = JSON.parse(body);
-      const message = parsed.error && typeof parsed.error.message === "string" ? parsed.error.message.trim() : "";
-      if (message) detail = message.replace(/\s+/g, " ");
-    } catch (e) {
-    }
-    return `HTTP ${status2}: ${detail}`.slice(0, 240);
-  }
+
+  // src/shared/roles.ts
+  var ROLE_LABEL = {
+    bg: "\u0424\u043E\u043D",
+    logo: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F",
+    headline: "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
+    subhead: "\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
+    visual: "\u0412\u0438\u0437\u0443\u0430\u043B",
+    cta: "\u041A\u043D\u043E\u043F\u043A\u0430",
+    disclaimer: "\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440"
+  };
 
   // src/shared/brand.ts
   var OFFER_TITLE = "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430 \u0441 \u043B\u044C\u0433\u043E\u0442\u043D\u044B\u043C \u043F\u0435\u0440\u0438\u043E\u0434\u043E\u043C";
@@ -332,6 +337,211 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
 
   // src/shared/layout.ts
   var AGE_TO_LEGAL = 1.75;
+
+  // src/shared/aiFilm.ts
+  var AI_FILM_SECTION = "AI-\u0440\u043E\u043B\u0438\u043A \xB7 \u0438\u0433\u0440\u0430\u0442\u044C";
+  var AI_PLAY_GESTURE = "\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion.";
+  var PARALLAX = {
+    focalLength: 1400,
+    baseZoom: 1.14,
+    ampX: 44,
+    ampY: 14,
+    dollyZ: 68,
+    yawDeg: -1.55,
+    pitchDeg: 0.55,
+    loopSec: 8,
+    farZ: 2400,
+    midZ: 1500,
+    heroZ: 960,
+    nearZ: 620
+  };
+  function filmProgressText(done, total) {
+    return `\u041A\u0430\u0434\u0440\u044B AI-\u0440\u043E\u043B\u0438\u043A\u0430: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F, \u0433\u043E\u0442\u043E\u0432\u043E ${done} \u0438\u0437 ${total}. \u042D\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043C\u0438\u043D\u0443\u0442.`;
+  }
+  var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
+  var AI_FILM_JSON = `
+{
+  "width": 1080,
+  "height": 1920,
+  "maxSec": 10,
+  "maxMb": 50,
+  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
+  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 8.7,
+  "shots": [
+    {
+      "index": 1,
+      "durationSec": 2.6,
+      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u0437\u0430\u0434\u0438, \u0442\u0438\u0445\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430",
+      "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
+      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
+    },
+    {
+      "index": 2,
+      "durationSec": 1,
+      "angle": "\u0422\u0440\u0438 \u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438 \u0441\u0437\u0430\u0434\u0438, \u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
+      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
+    },
+    {
+      "index": 3,
+      "durationSec": 2.5,
+      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u043A\u0443\u043F\u043E\u043B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442",
+      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
+      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
+    },
+    {
+      "index": 4,
+      "durationSec": 2.4,
+      "angle": "\u0428\u0438\u0440\u0435, \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430",
+      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
+      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
+    },
+    {
+      "index": 5,
+      "durationSec": 1.5,
+      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430 \u043D\u0430 \u0441\u0438\u043D\u0435\u043C, \u0443\u043B\u044B\u0431\u043A\u0430",
+      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
+      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
+      "lockup": "Ozon \u0411\u0430\u043D\u043A"
+    }
+  ],
+  "cues": [
+    { "startSec": 0.2, "endSec": 2.45, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
+    { "startSec": 2.6, "endSec": 5.5, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
+    { "startSec": 5.55, "endSec": 8.35, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
+    { "startSec": 8.4, "endSec": 9.95, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
+  ]
+}
+`;
+  var AI_FILM = JSON.parse(AI_FILM_JSON);
+  var DEPTH = {
+    1: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes."
+      },
+      {
+        id: "L2",
+        name: "\u043A\u0443\u043F\u044E\u0440\u044B",
+        kind: "rgba",
+        z: PARALLAX.midZ,
+        prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room."
+      },
+      {
+        id: "L3",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room."
+      }
+    ],
+    2: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark."
+      },
+      {
+        id: "L2",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room."
+      },
+      {
+        id: "L3",
+        name: "\u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+        kind: "rgba",
+        z: PARALLAX.nearZ,
+        bobY: 5,
+        bobYFreq: 2,
+        prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room."
+      }
+    ],
+    3: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass."
+      },
+      {
+        id: "L2",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room."
+      },
+      {
+        id: "L3",
+        name: "\u043A\u0443\u043F\u043E\u043B",
+        kind: "rgba",
+        z: PARALLAX.nearZ,
+        prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room."
+      }
+    ],
+    4: [
+      {
+        id: "L1",
+        name: "\u0444\u043E\u043D",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols."
+      },
+      {
+        id: "L2",
+        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        kind: "rgba",
+        z: PARALLAX.midZ,
+        hero: true,
+        prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room."
+      },
+      {
+        id: "L3",
+        name: "\u043A\u0443\u043F\u043E\u043B",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room."
+      },
+      {
+        id: "L4",
+        name: "\u0437\u043D\u0430\u043A\u0438",
+        kind: "rgba",
+        z: PARALLAX.nearZ,
+        bobY: 8,
+        bobYFreq: 2,
+        prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room."
+      }
+    ],
+    5: [
+      {
+        id: "L1",
+        name: "\u043F\u043E\u043B\u0435",
+        kind: "plate",
+        z: PARALLAX.farZ,
+        prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue."
+      },
+      {
+        id: "L2",
+        name: "\u0443\u043B\u044B\u0431\u043A\u0430",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        hero: true,
+        prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background."
+      }
+    ]
+  };
 
   // src/shared/units.ts
   function mmToPx(mm, dpi) {
@@ -1002,17 +1212,6 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     return null;
   }
 
-  // src/shared/roles.ts
-  var ROLE_LABEL = {
-    bg: "\u0424\u043E\u043D",
-    logo: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F",
-    headline: "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
-    subhead: "\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
-    visual: "\u0412\u0438\u0437\u0443\u0430\u043B",
-    cta: "\u041A\u043D\u043E\u043F\u043A\u0430",
-    disclaimer: "\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440"
-  };
-
   // src/ui/gemini.ts
   var PROMPT = [
     "This image is an advertising key visual placed on a larger canvas. The sharp region is the original artwork;",
@@ -1123,24 +1322,6 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       image.src = src;
     });
   }
-  function findImage(node) {
-    let found = null;
-    const walk = (value) => {
-      if (!value || typeof value !== "object") return;
-      if (Array.isArray(value)) {
-        value.forEach(walk);
-        return;
-      }
-      const record = value;
-      const mime = typeof record.mime_type === "string" ? record.mime_type : typeof record.mimeType === "string" ? record.mimeType : "";
-      if (typeof record.data === "string" && record.data.length > 500 && (record.type === "image" || mime.startsWith("image/"))) {
-        found = { data: record.data, mime: mime || "image/png" };
-      }
-      Object.keys(record).forEach((key) => walk(record[key]));
-    };
-    walk(node);
-    return found;
-  }
   async function generateStill(prompt, ratio, settings, reference) {
     const encoded = reference ? bytesToBase64(reference) : void 0;
     const generated = await callModel(settings, prompt, ratio, encoded);
@@ -1154,11 +1335,6 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       binary += String.fromCharCode(...bytes.subarray(index, index + chunk));
     }
     return btoa(binary);
-  }
-  function imageMime(data) {
-    if (data.startsWith("/9j/")) return "image/jpeg";
-    if (data.startsWith("iVBORw0KGgo")) return "image/png";
-    return "image/png";
   }
   async function rasterize(image) {
     const loaded = await loadImage(`data:${image.mime};base64,${image.data}`);
@@ -1180,79 +1356,34 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     if (bytes.length < 32) throw new Error("\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u043C\u043E\u0434\u0435\u043B\u0438");
     return bytes;
   }
-  async function callModel(settings, prompt, ratio, imageBase64) {
-    try {
-      return await postModel(settings, prompt, ratio, settings.apiMode, imageBase64);
-    } catch (error) {
-      if (imageBase64 || settings.apiMode !== "interactions") throw error;
-      const message = error instanceof Error ? error.message : String(error);
-      const status2 = /^HTTP (\d{3})\b/.exec(message);
-      const code = status2 ? Number(status2[1]) : 0;
-      const otherHttp = code >= 400 && code !== 401 && code !== 403 && code !== 429;
-      if (!otherHttp && !message.includes("\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F")) throw error;
-      return await postModel(settings, prompt, ratio, "generateContent");
-    }
+  var waiting = /* @__PURE__ */ new Map();
+  var fetchSeq = 0;
+  function settleGeminiFetch(id, error, data, mime) {
+    const pending = waiting.get(id);
+    if (!pending) return;
+    waiting.delete(id);
+    if (error || !data) pending.reject(new Error(error || "\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u043C\u043E\u0434\u0435\u043B\u0438"));
+    else pending.resolve({ data, mime: mime || "image/png" });
   }
-  async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
-    const base = settings.baseUrl.replace(/\/+$/, "");
-    let url;
-    let body;
-    const headers = {
-      "Content-Type": "application/json",
-      "x-goog-api-key": settings.apiKey
-    };
-    if (apiMode === "generateContent") {
-      url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
-      const parts = [{ text: prompt }];
-      if (imageBase64) parts.push({ inlineData: { mimeType: imageMime(imageBase64), data: imageBase64 } });
-      body = {
-        contents: [{ parts }],
-        generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } }
-      };
-    } else {
-      url = `${base}/v1beta/interactions`;
-      headers["Api-Revision"] = "2026-05-20";
-      const input = [{ type: "text", text: prompt }];
-      if (imageBase64) input.push({ type: "image", mime_type: imageMime(imageBase64), data: imageBase64 });
-      body = {
-        model: settings.model,
-        input,
-        response_format: { type: "image", mime_type: "image/png", aspect_ratio: ratio, image_size: settings.size }
-      };
-    }
-    for (let attempt = 0; ; attempt += 1) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 24e4);
-      let response;
-      try {
-        response = await fetch(url, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          signal: controller.signal
-        });
-      } catch (error) {
-        const name = error instanceof Error ? error.name : "";
-        throw new Error(name === "AbortError" ? "\u0442\u0430\u0439\u043C\u0430\u0443\u0442 \u0437\u0430\u043F\u0440\u043E\u0441\u0430" : `\u0441\u0435\u0442\u044C: ${error instanceof Error ? error.message : String(error)}`);
-      } finally {
-        clearTimeout(timer);
-      }
-      if ((response.status === 429 || response.status >= 500) && attempt < 1) {
-        await new Promise((resolve) => setTimeout(resolve, 4e3));
-        continue;
-      }
-      const text = await response.text();
-      if (!response.ok) throw new Error(formatApiError(response.status, text));
-      let parsed;
-      try {
-        parsed = JSON.parse(text);
-      } catch (e) {
-        throw new Error(`\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON: ${text.slice(0, 200)}`);
-      }
-      const image = findImage(parsed);
-      if (!image) throw new Error(`\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F: ${text.slice(0, 200)}`);
-      return image;
-    }
+  function callModel(settings, prompt, ratio, imageBase64) {
+    const id = ++fetchSeq;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiting.delete(id);
+        reject(new Error("\u0442\u0430\u0439\u043C\u0430\u0443\u0442 \u0437\u0430\u043F\u0440\u043E\u0441\u0430"));
+      }, 25e4);
+      waiting.set(id, {
+        resolve: (image) => {
+          clearTimeout(timer);
+          resolve(image);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      });
+      parent.postMessage({ pluginMessage: { type: "gemini-fetch", id, prompt, ratio, settings, imageBase64 } }, "*");
+    });
   }
 
   // src/ui/ui.ts
@@ -1279,6 +1410,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
   var statusCore = "";
   var statusTail = "";
   var statusWarnings = 0;
+  var buildProgress = "";
   var selection = must("selection");
   var slots = must("slots");
   var formatList = must("format-list");
@@ -1331,6 +1463,7 @@ ${disclaimerText("digital")}
   });
   must("template").addEventListener("click", () => send({ type: "template" }));
   must("copy").addEventListener("click", copyManifest);
+  must("geometry").addEventListener("click", () => send({ type: "geometry" }));
   must("apply-formats").addEventListener("click", applyCustom);
   must("reset-formats").addEventListener("click", () => send({ type: "reset-formats" }));
   guides.addEventListener("change", () => send({ type: "guides", visible: guides.checked }));
@@ -1361,7 +1494,13 @@ ${disclaimerText("digital")}
       return;
     }
     if (message.type === "progress") {
-      setStatus(`\u0421\u0431\u043E\u0440\u043A\u0430 ${message.done} \u0438\u0437 ${message.total}`);
+      buildProgress = `\u0421\u0431\u043E\u0440\u043A\u0430 ${message.done} \u0438\u0437 ${message.total}`;
+      setStatus(buildProgress);
+      return;
+    }
+    if (message.type === "film-progress") {
+      const film = filmProgressText(message.done, message.total);
+      setStatus(buildProgress ? `${buildProgress}. ${film}` : film);
       return;
     }
     if (message.type === "log") {
@@ -1394,11 +1533,19 @@ ${disclaimerText("digital")}
       void replyStill(message);
       return;
     }
+    if (message.type === "gemini-image") {
+      settleGeminiFetch(message.id, message.error, message.data, message.mime);
+      return;
+    }
+    if (message.type === "geometry") {
+      void copyText(message.json, `\u041E\u0442\u0447\u0451\u0442 \u043E \u0433\u0435\u043E\u043C\u0435\u0442\u0440\u0438\u0438 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D, ${Math.ceil(message.json.length / 1024)} \u041A\u0411`);
+      return;
+    }
     if (message.type === "qa") {
       issues = message.issues;
       qaRan = true;
       renderQa();
-      publishPackStatus(statusWarnings + issues.length);
+      publishPackStatus(statusWarnings + issues.filter((item) => !item.text.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443")).length);
       showTab(issues.length > 0 ? "qa" : "ship");
       return;
     }
@@ -1456,6 +1603,7 @@ ${disclaimerText("digital")}
       return;
     }
     logBox.textContent = "";
+    buildProgress = "";
     const ai = readAi();
     setStatus("\u0421\u043E\u0431\u0438\u0440\u0430\u044E \u043A\u0430\u0434\u0440\u044B\u2026");
     setBusy(true);
@@ -1594,8 +1742,10 @@ ${disclaimerText("digital")}
       return;
     }
     qaList.innerHTML = issues.map((item, index) => {
-      const tag = item.level === "error" ? "\u041E\u0448\u0438\u0431\u043A\u0430" : "\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u0435";
-      return `<button class="issue ${item.level}" type="button" data-index="${index}">
+      const info = item.text.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443");
+      const tag = item.level === "error" ? "\u041E\u0448\u0438\u0431\u043A\u0430" : info ? "\u0421\u043F\u0440\u0430\u0432\u043A\u0430" : "\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u0435";
+      const tone = info ? "info" : item.level;
+      return `<button class="issue ${tone}" type="button" data-index="${index}">
       <span>${tag} \xB7 ${escapeHtml(item.frameName)}</span>
       <span>${escapeHtml(item.text)}</span>
     </button>`;
@@ -1616,15 +1766,17 @@ ${disclaimerText("digital")}
       setStatus(error instanceof Error ? error.message : String(error), true);
     }
   }
-  async function copyManifest() {
-    const manifest = buildManifest(chosenFormats(), campaign.value, contractor.value);
-    const text = JSON.stringify(manifest, null, 2);
+  async function copyText(text, ok) {
     try {
       await navigator.clipboard.writeText(text);
-      setStatus("\u041C\u0430\u043D\u0438\u0444\u0435\u0441\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D");
+      setStatus(ok);
     } catch (e) {
-      setStatus("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0441\u043F\u0438\u0441\u043E\u043A \u043F\u0430\u043F\u043E\u043A \u0438 \u0441\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u0435\u0433\u043E \u0432\u0440\u0443\u0447\u043D\u0443\u044E.", true);
+      setStatus("\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u0442\u044C. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0442\u0435\u043A\u0441\u0442 \u0438 \u0441\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u0435\u0433\u043E \u0432\u0440\u0443\u0447\u043D\u0443\u044E.", true);
     }
+  }
+  async function copyManifest() {
+    const manifest = buildManifest(chosenFormats(), campaign.value, contractor.value);
+    await copyText(JSON.stringify(manifest, null, 2), "\u041C\u0430\u043D\u0438\u0444\u0435\u0441\u0442 \u0441\u043A\u043E\u043F\u0438\u0440\u043E\u0432\u0430\u043D");
   }
   function showTab(name) {
     document.querySelectorAll(".tab").forEach((tab) => {
@@ -1673,7 +1825,8 @@ ${disclaimerText("digital")}
       keep: aiKeep.checked,
       extra: aiExtra.value.trim(),
       apiMode,
-      baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl
+      baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl,
+      rev: AI_SETTINGS_REV
     };
   }
   function keepTypedKey(ai) {
