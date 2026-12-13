@@ -9,7 +9,8 @@
  *   --shots   папка с шотами видеомодели: 01.mp4 … 05.mp4 (mp4/mov/webm) или имена фреймов из Figma.
  *   --audio   запись диктора (wav/mp3/m4a). Голос не ускоряется больше чем на 8%: если запись длиннее
  *             ролика сильнее, скрипт остановится — лучше перезаписать, чем получить «бурундука».
- *   --logo    PNG логотипа Ozon Банка (белый, прозрачный фон). Ставится по левому краю, по брендбуку.
+ *   --logo    PNG логотипа Ozon Банка (белый, прозрачный фон). Ставится по левому краю:
+ *             отступ равен высоте знака после масштаба, низ знака выше субтитров.
  *   --music   необязательно, подложка; уводится под голос.
  *   --out     путь файла; по умолчанию 1080x1920/1080x1920_<campaign>_mp4.mp4.
  *
@@ -203,6 +204,53 @@ function findShots(dir, film, draft) {
   return shots;
 }
 
+function probeFrameSize(file) {
+  const out = run("ffprobe", [
+    "-v", "error",
+    "-select_streams", "v:0",
+    "-show_entries", "stream=width,height",
+    "-of", "csv=p=0:s=x",
+    file,
+  ]);
+  const [w, h] = out.trim().split("x").map((part) => Number(part));
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w < 1 || h < 1) {
+    fail(`Не удалось прочитать размер логотипа: ${file}`);
+  }
+  return { w, h };
+}
+
+/**
+ * Брендбук, «Сетка»: у горизонтального знака отступ слева равен его высоте,
+ * у вертикального — трети высоты. Низ знака остаётся выше блока субтитров
+ * (MarginV 300, две строки 54px, обводка 16px).
+ */
+function logoLayout(film, logoPath) {
+  const native = probeFrameSize(logoPath);
+  const stacked = native.h > native.w;
+  const ratio = native.h / native.w;
+  const marginFor = (height) => Math.max(1, Math.round(height * (stacked ? 1 / 3 : 1)));
+  const subtitleTop = film.height - 300 - (54 + 16) * 2 - 24;
+  let width = Math.round(film.width * 0.42);
+  let height = Math.max(1, Math.round(width * ratio));
+  for (let guard = 0; guard < 12; guard += 1) {
+    const inset = marginFor(height);
+    const fitsWidth = inset + width <= film.width - 4;
+    const fitsHeight = inset + height <= subtitleTop;
+    if (fitsWidth && fitsHeight) {
+      return { width, height, x: inset, y: Math.round(subtitleTop - height) };
+    }
+    width = Math.max(1, Math.floor(width * 0.85));
+    height = Math.max(1, Math.round(width * ratio));
+  }
+  const inset = marginFor(height);
+  return {
+    width,
+    height,
+    x: Math.max(0, Math.min(inset, film.width - width)),
+    y: Math.max(0, Math.min(Math.round(subtitleTop - height), film.height - height)),
+  };
+}
+
 function probeDuration(file) {
   const out = run("ffprobe", ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", file]);
   const value = Number(out.trim());
@@ -364,9 +412,9 @@ function finalPass({ film, video, voice, music, logo, out, total, bitrate, work 
   if (logo) {
     args.push("-loop", "1", "-t", String(total), "-i", logo);
     const from = film.logoFromSec;
-    // Брендбук: логотип белый, без теней и подложки, по левому краю; ширина ~half кадра.
-    filters.push(`[${next}:v]scale=520:-1,format=rgba,fade=t=in:st=${from}:d=0.3:alpha=1[lg]`);
-    filters.push(`${v}[lg]overlay=96:H*0.56:enable='gte(t,${from})'[vl]`);
+    const placed = logoLayout(film, logo);
+    filters.push(`[${next}:v]scale=${placed.width}:${placed.height},format=rgba,fade=t=in:st=${from}:d=0.3:alpha=1[lg]`);
+    filters.push(`${v}[lg]overlay=${placed.x}:${placed.y}:enable='gte(t,${from})'[vl]`);
     v = "[vl]";
     next += 1;
   }

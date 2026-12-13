@@ -1,4 +1,5 @@
 import { DISCLAIMER_MIN_AREA } from "./brand";
+import type { Insets } from "./checks";
 
 export type Aspect = "landscape" | "portrait" | "square" | "strip" | "skyscraper";
 
@@ -56,13 +57,14 @@ export function fitCluster(
   const maxY = Math.max(...items.map((item) => item.y + item.h));
   const blockW = Math.max(1, maxX - minX);
   const blockH = Math.max(1, maxY - minY);
-  const k = Math.min(zone.w / blockW, zone.h / blockH);
+  const fitted = Math.min(zone.w / blockW, zone.h / blockH);
+  const k = fitted > 0 ? fitted : 1;
   const usedW = blockW * k;
   const usedH = blockH * k;
   const originX = anchor === "center" ? zone.x + (zone.w - usedW) / 2 : zone.x;
   const originY = anchor === "center" ? zone.y + (zone.h - usedH) / 2 : zone.y;
   return items.map((item) => ({
-    k: Math.max(0.01, k),
+    k,
     x: originX + (item.x - minX) * k,
     y: originY + (item.y - minY) * k,
   }));
@@ -91,32 +93,136 @@ export function shiftLogoBlock(
   boxes: LogoBox[],
   frameW: number,
   frameH: number,
-  safePx: number,
+  safePx: number | { x: number; y: number },
 ): Array<{ x: number; y: number }> {
   if (boxes.length === 0 || frameW <= 0 || frameH <= 0) return boxes.map((box) => ({ x: box.x, y: box.y }));
+  const safeX = typeof safePx === "number" ? safePx : safePx.x;
+  const safeY = typeof safePx === "number" ? safePx : safePx.y;
   const primary = boxes.reduce((best, box) => (box.w * box.h > best.w * best.h ? box : best));
-  const inset = Math.max(0, safePx, edgeMarginPx(primary.h, primary.h > primary.w));
+  const mark = edgeMarginPx(primary.h, primary.h > primary.w);
+  const insetX = Math.max(0, safeX, mark);
+  const insetY = Math.max(0, safeY, mark);
   const minX = Math.min(...boxes.map((box) => box.x));
   const minY = Math.min(...boxes.map((box) => box.y));
   const maxR = Math.max(...boxes.map((box) => box.x + box.w));
   const maxB = Math.max(...boxes.map((box) => box.y + box.h));
-  let dx = inset - minX;
+  let dx = insetX - minX;
   if (maxR + dx > frameW) dx -= maxR + dx - frameW;
   if (minX + dx < 0) dx = -minX;
-  let dy = minY < inset ? inset - minY : 0;
+  let dy = minY < insetY ? insetY - minY : 0;
   if (maxB + dy > frameH) dy -= maxB + dy - frameH;
   if (minY + dy < 0) dy = -minY;
   return boxes.map((box) => ({ x: box.x + dx, y: box.y + dy }));
 }
 
-export function safeBounds(width: number, height: number, inset: number): RelBox {
+/** Высота плашки: не ниже 5% кадра, не ниже значения из ТТ и не ниже доли макета. */
+export function disclaimerBandPx(width: number, height: number, safeH: number, statedPx = 0): number {
+  const areaFloor = Math.ceil(Math.max(0, height) * DISCLAIMER_MIN_AREA);
+  const aspect = aspectOf(width, height);
+  const ratio = aspect === "strip" ? 0.36 : aspect === "skyscraper" ? 0.2 : 0.16;
+  const designed = Math.max(20, Math.round(Math.max(0, height) * ratio));
+  const room = Math.max(4, Math.round(Math.max(0, safeH)));
+  const band = Math.max(areaFloor, statedPx, Math.min(designed, Math.round(room * 0.42)));
+  return Math.max(4, Math.min(band, room));
+}
+
+export interface SafeSpec {
+  safePx: number;
+  safeTopPx?: number;
+  safeRightPx?: number;
+  safeBottomPx?: number;
+  safeLeftPx?: number;
+}
+
+function uniformInset(width: number, height: number, inset: number): Insets {
   const safe = Math.max(0, Math.min(inset, Math.floor(width / 4), Math.floor(height / 4)));
+  return { top: safe, right: safe, bottom: safe, left: safe };
+}
+
+/** Одинаковый отступ safePx либо поля листа, если сверху и по бокам они разные. */
+export function safeInsets(width: number, height: number, format: SafeSpec): Insets {
+  const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+  if (!custom) return uniformInset(width, height, format.safePx);
   return {
-    x: safe,
-    y: safe,
-    w: Math.max(1, width - safe * 2),
-    h: Math.max(1, height - safe * 2),
+    top: Math.max(0, format.safeTopPx ?? 0),
+    right: Math.max(0, format.safeRightPx ?? 0),
+    bottom: Math.max(0, format.safeBottomPx ?? 0),
+    left: Math.max(0, format.safeLeftPx ?? 0),
   };
+}
+
+export function safeBounds(width: number, height: number, inset: number | Insets): RelBox {
+  const pad = typeof inset === "number" ? uniformInset(width, height, inset) : inset;
+  return {
+    x: pad.left,
+    y: pad.top,
+    w: Math.max(1, width - pad.left - pad.right),
+    h: Math.max(1, height - pad.top - pad.bottom),
+  };
+}
+
+/**
+ * Плашка дисклеймера. Высота «5% кадра» при ширине уже кадра даёт площадь меньше 5%.
+ * Высота растёт, пока ширина плашки × высота не закроет 5% площади кадра.
+ * Полный текст остаётся внутри этой плашки.
+ */
+export function disclaimerBarBox(frameW: number, frameH: number, safe: RelBox, statedPx = 0): RelBox {
+  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+  const designed = disclaimerBandPx(frameW, frameH, safe.h, statedPx);
+  const width = Math.max(1, Math.round(Math.min(frameW, safe.w)));
+  const room = Math.max(1, Math.round(Math.min(safe.h, frameH)));
+  const needed = Math.ceil(minArea / width);
+  if (needed <= room) {
+    const height = Math.min(room, Math.max(designed, needed, 4));
+    const y = Math.round(safe.y + safe.h - height);
+    return {
+      x: Math.round(safe.x),
+      y: Math.max(0, Math.min(y, frameH - height)),
+      w: width,
+      h: height,
+    };
+  }
+  const fullW = Math.max(1, Math.round(frameW));
+  const height = Math.min(frameH, Math.max(4, designed, Math.ceil(minArea / fullW)));
+  return { x: 0, y: Math.max(0, frameH - height), w: fullW, h: height };
+}
+
+/**
+ * Плашка растёт, пока в неё не влезет текст и пока площадь не закроет 5% кадра.
+ * Нижний край сохраняется: запас забирается сверху.
+ */
+export function growDisclaimerBox(
+  frameW: number,
+  frameH: number,
+  band: RelBox,
+  textH: number,
+  pad: number,
+): RelBox {
+  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+  let w = Math.max(1, band.w);
+  let h = Math.max(4, band.h, textH + pad * 2);
+  let x = band.x;
+  let y = band.y + band.h - h;
+  if (w * h < minArea) {
+    const taller = Math.ceil(minArea / w);
+    if (taller <= frameH) {
+      y -= taller - h;
+      h = taller;
+    } else {
+      x = 0;
+      w = Math.max(1, frameW);
+      h = Math.min(frameH, Math.max(h, Math.ceil(minArea / w)));
+      y = frameH - h;
+    }
+  }
+  if (y < 0) {
+    h += y;
+    y = 0;
+  }
+  if (y + h > frameH) h = frameH - y;
+  if (x < 0) x = 0;
+  if (x + w > frameW) w = frameW - x;
+  return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
 }
 
 export function placeBox(safe: RelBox, rel: RelBox): RelBox {
@@ -159,6 +265,8 @@ export interface PlanInput {
   legal: boolean;
   /** Лимит площади текста (VK Ads). Текстовая зона тогда ниже. */
   textShare?: number;
+  /** Разные поля листа (Native Rent, DBB). Без них действует один safePx. */
+  insets?: Insets;
 }
 
 export interface LegalZone {
@@ -177,6 +285,8 @@ export interface LegalZone {
 export interface FramePlan {
   composition: Composition;
   margin: number;
+  marginRight: number;
+  marginBottom: number;
   gap: number;
   logo: RelBox;
   age: { x: number; y: number };
@@ -207,17 +317,23 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
   const logoW = logoH * aspect;
 
   const short = Math.min(W, H);
-  const margin = Math.round(Math.max(safe, Math.min(logoH * marginShare, short * 0.14)));
+  const brandCap = Math.min(logoH * marginShare, short * 0.14);
+  const pad = input.insets ?? { top: safe, right: safe, bottom: safe, left: safe };
+  const marginL = Math.round(Math.max(pad.left, brandCap));
+  const marginR = Math.round(Math.max(pad.right, brandCap));
+  const marginT = Math.round(Math.max(pad.top, brandCap));
+  const marginB = Math.round(Math.max(pad.bottom, brandCap));
+  const margin = marginL;
   const gap = Math.max(4, Math.round(composition === "row" ? logoH * 0.5 : Math.max(margin * 0.5, logoH * 0.5)));
-  const marginV = composition === "row" ? Math.round(Math.max(safe, H * 0.08, 2)) : margin;
+  const marginV = composition === "row" ? Math.round(Math.max(pad.top, H * 0.08, 2)) : marginT;
 
   const logo: RelBox = {
-    x: margin,
-    y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : margin,
+    x: marginL,
+    y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : marginT,
     w: logoW,
     h: logoH,
   };
-  const age = { x: W - margin - input.ageW, y: composition === "row" ? marginV : margin };
+  const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
 
   const floor = (zoneW: number) => Math.max(
     Math.ceil((W * H * DISCLAIMER_MIN_AREA) / Math.max(1, zoneW)),
@@ -227,13 +343,15 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
   if (composition === "row") {
     // Полоса: логотип | текст | дисклеймер | картинка до правого края.
     const textX = logo.x + logo.w + gap * 1.5;
-    const rest = Math.max(10, W - margin - textX);
+    const rest = Math.max(10, W - marginR - textX);
     const textW = rest * (input.legal ? 0.32 : 0.5);
     const legalW = input.legal ? rest * 0.36 : 0;
     const fixedH = H - marginV * 2;
     return {
       composition,
       margin,
+      marginRight: marginR,
+      marginBottom: marginB,
       gap,
       logo,
       age,
@@ -245,32 +363,36 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
   }
 
   if (composition === "split") {
-    const colW = (W - margin * 2 - gap) * 0.46;
+    const colW = (W - marginL - marginR - gap) * 0.46;
     const textY = logo.y + logo.h + gap;
     return {
       composition,
       margin,
+      marginRight: marginR,
+      marginBottom: marginB,
       gap,
       logo,
       age,
-      text: { x: margin, y: textY, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
+      text: { x: marginL, y: textY, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
       legal: input.legal
-        ? { x: margin, w: colW, bottom: H - margin, minH: floor(colW), maxH: H * 0.45 }
+        ? { x: marginL, w: colW, bottom: H - marginB, minH: floor(colW), maxH: H * 0.45 }
         : null,
     };
   }
 
   const textY = logo.y + logo.h + gap;
-  const textW = W - margin * 2;
+  const textW = W - marginL - marginR;
   return {
     composition,
     margin,
+    marginRight: marginR,
+    marginBottom: marginB,
     gap,
     logo,
     age,
-    text: { x: margin, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
+    text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
     legal: input.legal
-      ? { x: margin, w: textW, bottom: H - margin, minH: floor(textW), maxH: H * 0.3 }
+      ? { x: marginL, w: textW, bottom: H - marginB, minH: floor(textW), maxH: H * 0.3 }
       : null,
   };
 }
@@ -297,22 +419,24 @@ export function visualZone(
   topRightBottom: number,
 ): { zone: RelBox; open: Sides } {
   const { margin, gap } = plan;
+  const marginRight = plan.marginRight ?? margin;
+  const marginBottom = plan.marginBottom ?? margin;
   if (plan.composition === "row") {
     const x = Math.max(textRight, legalRight ?? textRight) + gap;
-    return { zone: { x, y: plan.text.y, w: Math.max(1, width - margin - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
+    return { zone: { x, y: plan.text.y, w: Math.max(1, width - marginRight - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
   }
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
     const y = topRightBottom + gap;
     return {
-      zone: { x, y, w: Math.max(1, width - margin - x), h: Math.max(1, height - margin - y) },
+      zone: { x, y, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y) },
       open: { l: false, r: true, t: true, b: true },
     };
   }
   const y = textBottom + gap;
-  const bottom = (legalTop ?? height - margin) - gap;
+  const bottom = (legalTop ?? height - marginBottom) - gap;
   return {
-    zone: { x: margin, y, w: Math.max(1, width - margin * 2), h: Math.max(1, bottom - y) },
+    zone: { x: margin, y, w: Math.max(1, width - margin - marginRight), h: Math.max(1, bottom - y) },
     open: { l: true, r: true, t: false, b: true },
   };
 }
@@ -338,13 +462,11 @@ export function trimUnderText(visible: RelBox, text: RelBox | null): RelBox {
   return { x: visible.x + cut, y: visible.y, w: visible.w - cut, h: visible.h };
 }
 
-/** Насколько картинке можно выйти за зону по оси, где она и в мастере уходит за край. */
-export const BLEED_SLACK = 1.3;
-
 /**
- * Видимая в мастере часть KV вписывается в зону.
- * Стороны, где KV в мастере срезан краем кадра, и здесь прижимаются к краю кадра:
- * карта не висит в рамке посреди пустого фона.
+ * Картинка целиком вписывается в зону одним коэффициентом.
+ * Если зона меньше рисунка, он уменьшается, а не обрезается краем кадра.
+ * `clip` — рамка самого рисунка, а не окно, которое его срезает.
+ * Стороны bleed/open только прижимают рисунок к краю зоны, не выводя за неё.
  */
 export function placeVisual(
   visible: RelBox,
@@ -354,37 +476,27 @@ export function placeVisual(
   frameW: number,
   frameH: number,
 ): { k: number; x: number; y: number; clip: RelBox } {
-  const eff: Sides = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
-  const left = eff.l ? 0 : zone.x;
-  const right = eff.r ? frameW : zone.x + zone.w;
-  const top = eff.t ? 0 : zone.y;
-  const bottom = eff.b ? frameH : zone.y + zone.h;
-  const zw = Math.max(1, right - left);
-  const zh = Math.max(1, bottom - top);
+  const left = Math.max(0, Math.min(zone.x, Math.max(0, frameW - 1)));
+  const top = Math.max(0, Math.min(zone.y, Math.max(0, frameH - 1)));
+  const right = Math.max(left + 1, Math.min(frameW, zone.x + zone.w));
+  const bottom = Math.max(top + 1, Math.min(frameH, zone.y + zone.h));
+  const zw = right - left;
+  const zh = bottom - top;
   const vw = Math.max(1, visible.w);
   const vh = Math.max(1, visible.h);
-  // Выйти за край сильнее зоны можно только по оси, где KV срезан с обеих сторон (как карта в мастерах).
-  const kW = (zw / vw) * (eff.l && eff.r ? BLEED_SLACK : 1);
-  const kH = (zh / vh) * (eff.t && eff.b ? BLEED_SLACK : 1);
-  const k = Math.max(0.01, Math.min(kW, kH));
+  const fitted = Math.min(zw / vw, zh / vh);
+  const k = fitted > 0 ? fitted : 1;
   const w = vw * k;
   const h = vh * k;
-  // Если не влезает, лишнее уходит за правый или нижний край: «до» и монеты сверху остаются в кадре.
+  const eff: Sides = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
   const along = (start: number, size: number, used: number, lead: boolean, trail: boolean): number => {
-    if (used <= size) {
-      if (lead && !trail) return start;
-      if (trail && !lead) return start + size - used;
-      return start + (size - used) / 2;
-    }
-    if (lead && !trail) return start + size - used;
-    return start;
+    if (lead && !trail) return start;
+    if (trail && !lead) return start + Math.max(0, size - used);
+    return start + Math.max(0, size - used) / 2;
   };
-  return {
-    k,
-    x: along(left, zw, w, eff.l, eff.r),
-    y: along(top, zh, h, eff.t, eff.b),
-    clip: { x: left, y: top, w: zw, h: zh },
-  };
+  const x = along(left, zw, w, eff.l, eff.r);
+  const y = along(top, zh, h, eff.t, eff.b);
+  return { k, x, y, clip: { x, y, w, h } };
 }
 
 export interface TypeLimit {

@@ -1,10 +1,10 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch } from "../src/shared/adapt";
 import { DISCLAIMER, disclaimerMatches, disclaimerText, legalBoldRanges } from "../src/shared/brand";
-import { offerMissing, outsideSafe, readingOrderIssues } from "../src/shared/checks";
+import { countedRemarks, expectsAgeMark, geometryRemarks, isLimitationNotice, offerMissing, outsideSafe, readingOrderIssues, settleBlocks, type LaidBlock } from "../src/shared/checks";
 import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
-import { aspectOf, compositionOf, fitCluster, needsReflow, placeVisual, planFrame, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
-import { chooseContractorMasters, contractorMasterKind, diagramRefusal, isFallbackMasterName, isLayoutDiagram } from "../src/shared/masters";
-import { AI_FILM, fullPrompt, shotFrameName, shotSubtitle, toSrt, totalDurationSec, voiceoverText, wordsPerSecond } from "../src/shared/aiFilm";
+import { aspectOf, compositionOf, disclaimerBarBox, edgeMarginPx, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone } from "../src/shared/layout";
+import { chooseContractorMasters, contractorMasterKind, diagramRefusal, DOCUMENT_MASTER_SOURCE, isFallbackMasterName, isLayoutDiagram, masterPageNote, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason } from "../src/shared/masters";
+import { AI_FILM, AI_PLAYBACK, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, afterTimeoutMs, filmAnimClips, filmStillCacheKey, fullPrompt, logoClearBox, playableShotName, shotFrameName, shotOpacityKeys, shotSubtitle, subtitleOpacityKeys, toSrt, totalDurationSec, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
 import { buildManifest, filesFor, sanitizeFilePart } from "../src/shared/naming";
 import { roleFromName, roleOf } from "../src/shared/roles";
 import { mmToPx } from "../src/shared/units";
@@ -36,7 +36,7 @@ test("ooh names follow the static sheet", () => {
       folder: "1200x1760",
       filename: "1200x1760_кредитная_карта_tiff.tiff",
       kind: "print-tiff",
-      note: "Тот же кадр. Figma отдаёт JPG-превью, в сдачу кладётся TIFF.",
+      note: "Тот же кадр. Figma отдаёт JPG. Настоящий TIFF собирает node scripts/convert-delivery.mjs.",
     },
   ]);
   eq(city.widthPx, mmToPx(1200, 72));
@@ -73,6 +73,8 @@ test("ai file carries no disclaimer", () => {
   const [file] = filesFor(ai, "ролик", "");
   if (!file.note || !file.note.includes("Без дисклеймера")) throw new Error(file.note ?? "");
   if (!file.note.includes("мошенничеств")) throw new Error(file.note);
+  if (!file.note.includes("Play на таймлайне Motion")) throw new Error(file.note);
+  if (/MP4 собирает/.test(file.note)) throw new Error(file.note);
 });
 
 test("starter list follows the TT sheets", () => {
@@ -84,8 +86,13 @@ test("starter list follows the TT sheets", () => {
   const ids = new Set(STARTER_FORMATS.map((format) => format.id));
   eq(ids.size, STARTER_FORMATS.length);
   if (STARTER_FORMATS.some((format) => format.widthMm === 5800)) throw new Error("row without dpi must stay out");
+  if (STARTER_FORMATS.some((format) => format.widthMm === 6000 && !format.dpi)) throw new Error("6000x3000 without dpi must stay out");
+  if (STARTER_FORMATS.some((format) => format.title.startsWith("MF"))) throw new Error("DOOH MF has no pixels");
   const rent = STARTER_FORMATS.find((format) => format.id === "dig-rent-400x300");
   if (!rent || rent.disclaimer !== "omit") throw new Error("native rent disclaimer cell is a dash");
+  const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
+  if (!ai?.hint || !ai.hint.includes("пяти шотов")) throw new Error(ai?.hint ?? "no ai hint");
+  if (ai.hint.includes("четырёх") || ai.hint.includes("четырех")) throw new Error(ai.hint);
 });
 
 test("sanitize strips path characters", () => {
@@ -178,20 +185,46 @@ test("grid plan keeps logo, text and disclaimer inside the frame and apart", () 
   if (limits.disclaimer.max >= limits.subhead.min * 2) throw new Error("disclaimer stays small");
 });
 
-test("KV keeps the master's bleed: edge-cut sides stay on the frame edge", () => {
-  // KV_Trail1: видно 1080×1694 снизу, карта срезана слева, справа и снизу.
-  const seen = { x: 0, y: 226, w: 1080, h: 1694 };
-  const bleed = { l: true, r: true, t: false, b: true };
-  const zone = { x: 60, y: 1400, w: 3282, h: 3400 };
-  const fit = placeVisual(seen, bleed, zone, { l: true, r: true, t: false, b: true }, 3402, 4989);
-  if (fit.clip.x !== 0 || fit.clip.x + fit.clip.w !== 3402 || fit.clip.y + fit.clip.h !== 4989) throw new Error(JSON.stringify(fit.clip));
-  if (fit.clip.y !== 1400) throw new Error("KV must not climb over the text");
-  if (seen.w * fit.k < 3402 * 0.6) throw new Error(`KV too small: ${seen.w * fit.k}`);
-  // KV_Trail в полосе: срезан сверху, снизу и справа — прижат к правому краю.
-  const strip = placeVisual({ x: 514, y: 0, w: 1406, h: 1080 }, { l: false, r: true, t: true, b: true }, { x: 560, y: 7, w: 160, h: 76 }, { l: false, r: true, t: true, b: true }, 728, 90);
-  if (strip.clip.x !== 560 || strip.clip.x + strip.clip.w !== 728 || strip.clip.y !== 0 || strip.clip.h !== 90) throw new Error(JSON.stringify(strip.clip));
-  if (strip.x < 560 - 0.01) throw new Error("KV leaks over the disclaimer");
-  // Без среза картинка просто вписывается в зону по центру.
+test("wide and tall frames contain the key visual instead of cropping it", () => {
+  const contained = (
+    fit: { k: number; x: number; y: number; clip: { x: number; y: number; w: number; h: number } },
+    visible: { w: number; h: number },
+    zone: { x: number; y: number; w: number; h: number },
+    frameW: number,
+    frameH: number,
+  ) => {
+    const w = visible.w * fit.k;
+    const h = visible.h * fit.k;
+    if (Math.abs(w / h - visible.w / visible.h) > 0.001) throw new Error("scale is not uniform");
+    if (fit.x < zone.x - 0.01 || fit.y < zone.y - 0.01 || fit.x + w > zone.x + zone.w + 0.01 || fit.y + h > zone.y + zone.h + 0.01) {
+      throw new Error(`left the zone ${JSON.stringify(fit)}`);
+    }
+    if (fit.x < -0.01 || fit.y < -0.01 || fit.x + w > frameW + 0.01 || fit.y + h > frameH + 0.01) throw new Error("left the frame");
+    if (fit.clip.w + 0.01 < w || fit.clip.h + 0.01 < h) throw new Error("clip cuts the art");
+  };
+  const tallSeen = { x: 0, y: 226, w: 1080, h: 1694 };
+  const tallZone = { x: 60, y: 1400, w: 3282, h: 3400 };
+  contained(
+    placeVisual(tallSeen, { l: true, r: true, t: false, b: true }, tallZone, { l: true, r: true, t: false, b: true }, 3402, 4989),
+    tallSeen,
+    tallZone,
+    3402,
+    4989,
+  );
+  const stripSeen = { x: 514, y: 0, w: 1406, h: 1080 };
+  const stripZone = { x: 560, y: 7, w: 160, h: 76 };
+  const strip = placeVisual(stripSeen, { l: false, r: true, t: true, b: true }, stripZone, { l: false, r: true, t: true, b: true }, 728, 90);
+  contained(strip, stripSeen, stripZone, 728, 90);
+  if (strip.x < stripZone.x - 0.01) throw new Error("KV leaks over the disclaimer");
+  const narrowSeen = { x: 0, y: 0, w: 1920, h: 1080 };
+  const narrowZone = { x: 8, y: 40, w: 104, h: 480 };
+  contained(
+    placeVisual(narrowSeen, { l: true, r: true, t: true, b: true }, narrowZone, { l: true, r: true, t: true, b: true }, 120, 600),
+    narrowSeen,
+    narrowZone,
+    120,
+    600,
+  );
   const plain = placeVisual({ x: 0, y: 0, w: 100, h: 100 }, { l: false, r: false, t: false, b: false }, { x: 10, y: 10, w: 200, h: 100 }, { l: true, r: true, t: true, b: true }, 300, 300);
   eq([plain.k, plain.x, plain.y], [1, 60, 10]);
 });
@@ -279,6 +312,13 @@ test("top-left layer stays leading and inside the inset", () => {
   if (placed.x > 400 || placed.y > 300) throw new Error("drifted from the leading edge");
   const trailing = placeLayer({ x: 1600, y: 40, w: 240, h: 100 }, 1920, 1080, 1200, 628, true, 16);
   if (trailing.x < 500) throw new Error(JSON.stringify(trailing));
+  const tall = placeLayer({ x: 0, y: 0, w: 1920, h: 1080 }, 1920, 1080, 120, 600, true, 8);
+  const width = 1920 * tall.k;
+  const height = 1080 * tall.k;
+  if (tall.x < 8 - 0.01 || tall.y < 8 - 0.01 || tall.x + width > 120 - 8 + 0.01 || tall.y + height > 600 - 8 + 0.01) {
+    throw new Error(JSON.stringify({ ...tall, width, height }));
+  }
+  if (Math.abs(width / height - 1920 / 1080) > 0.02) throw new Error("tall frame stretched the layer");
 });
 
 test("contractor masters are KV_Trail and KV_Trail1, slides are refused", () => {
@@ -302,6 +342,37 @@ test("contractor masters are KV_Trail and KV_Trail1, slides are refused", () => 
   const small = { name: "KV_Trail", width: 100, height: 50 };
   eq(chooseContractorMasters([wide, tall, small, { name: "Slide 16:9 - 78", width: 1920, height: 1080 }]).map((item) => item.name), ["KV_Trail", "KV_Trail1"]);
   eq(chooseContractorMasters([wide, small], new Set([small]))[0], small);
+});
+
+test("empty canvas searches the file and a blank file does not invent masters", () => {
+  if (selectionBlockReason("document", ["KV_Trail", "KV_Trail1"])) throw new Error("masters on another page are enough");
+  if (selectionBlockReason("pending", [])) throw new Error("search in progress is not an error");
+  if (selectionBlockReason("selection", [])) throw new Error("empty selection is allowed");
+  eq(selectionBlockReason("missing", []), NO_CONTRACTOR_MASTERS);
+  if (NO_CONTRACTOR_MASTERS.includes("Выделите")) throw new Error(NO_CONTRACTOR_MASTERS);
+  if (!NO_CONTRACTOR_MASTERS.includes("Исходники для подрядчиков")) throw new Error(NO_CONTRACTOR_MASTERS);
+  if (!NO_CONTRACTOR_MASTERS.includes("KV_Trail") || !NO_CONTRACTOR_MASTERS.includes("KV_Trail1")) {
+    throw new Error(NO_CONTRACTOR_MASTERS);
+  }
+  const slides = selectionBlockReason("selection", ["KV_Trail", "Slide 16:9 - 78"]);
+  if (!slides || !slides.includes("схема сетки")) throw new Error(slides ?? "slide must be refused");
+  eq(
+    masterPageNote(
+      [{ name: "KV_Trail", page: "Макеты" }, { name: "KV_Trail1", page: "Макеты" }],
+      "Page 1",
+    ),
+    "KV_Trail и KV_Trail1 взяты со страницы «Макеты». Выделять их не нужно.",
+  );
+  eq(
+    masterPageNote(
+      [{ name: "KV_Trail", page: "Широкие" }, { name: "KV_Trail1", page: "Высокие" }],
+      "Page 1",
+    ),
+    "KV_Trail взят со страницы «Широкие»; KV_Trail1 взят со страницы «Высокие». Выделять их не нужно.",
+  );
+  eq(masterPageNote([{ name: "KV_Trail", page: "Page 1" }, { name: "KV_Trail1", page: "Page 1" }], "Page 1"), null);
+  if (DOCUMENT_MASTER_SOURCE.includes("Выделите")) throw new Error(DOCUMENT_MASTER_SOURCE);
+  if (SELECT_MASTERS_COPY.includes("Выделите")) throw new Error(SELECT_MASTERS_COPY);
 });
 
 test("same aspect keeps the master, other aspects use the grid", () => {
@@ -343,11 +414,11 @@ test("ai storyboard follows the fraud-insurance script and stays within 10s", ()
   eq(AI_FILM.height, 1920);
   const total = totalDurationSec();
   if (total > AI_FILM.maxSec) throw new Error(String(total));
-  eq(total, 9.8);
+  eq(total, 10);
   eq(AI_FILM.cues.map((cue) => cue.text), [
     "Приятно откладывать деньги на планы и мечты.",
     "А ещё приятно знать, что деньги под защитой от мошенников.",
-    "В этом поможет страховка в приложении Ozon Банка.",
+    "В этом поможет страховка, которую можно оформить в приложении Ozon Банка.",
     "А палочка — это так, для красоты.",
   ]);
   eq(AI_FILM.shots[0].action, "Девушка сидит в уютном доме и строит горочку из бумажных купюр.");
@@ -360,10 +431,39 @@ test("ai storyboard follows the fraud-insurance script and stays within 10s", ()
   eq(file.filename, "1080x1920_ролик_mp4.mp4");
   const stem = file.filename.replace(/\.[^.]+$/, "");
   eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_ролик_mp4_01_2.6s");
-  eq(shotFrameName(stem, AI_FILM.shots[4]), "1080x1920_ролик_mp4_05_1.8s");
+  eq(shotFrameName(stem, AI_FILM.shots[4]), "1080x1920_ролик_mp4_05_1.5s");
+  eq(
+    playableShotName(stem, AI_FILM.shots[0], shotSubtitle(AI_FILM.shots[0])),
+    "1080x1920_ролик_mp4_01_2.6s · Приятно откладывать деньги на планы и мечты.",
+  );
+  const third = AI_FILM.shots[3];
+  const thirdName = playableShotName(stem, third, shotSubtitle(third));
+  if (!thirdName.includes("2.4s")) throw new Error(thirdName);
+  if (!thirdName.includes("В этом поможет страховка, которую можно оформить в приложении Ozon Банка.")) throw new Error(thirdName);
+  eq(afterTimeoutMs(2), 2000);
+  eq(afterTimeoutMs(1.2), 1200);
+  if (!AI_PLAYBACK.includes("Ресайзы") || !AI_PLAYBACK.includes("Play на таймлайне Motion")) throw new Error(AI_PLAYBACK);
+  if (!AI_PLAYBACK.includes("Nano Banana")) throw new Error(AI_PLAYBACK);
+  if (AI_PLAYBACK.includes("Prototype")) throw new Error(AI_PLAYBACK);
+  if (/собирает scripts\/assemble-ai-film/.test(AI_PLAYBACK)) throw new Error(AI_PLAYBACK);
+  let cursor = 0;
+  const filmLength = totalDurationSec();
+  for (let index = 0; index < AI_FILM.shots.length; index += 1) {
+    const shot = AI_FILM.shots[index];
+    const last = index === AI_FILM.shots.length - 1;
+    const keys = shotOpacityKeys(cursor, shot.durationSec, filmLength, last);
+    const tail = keys[keys.length - 1];
+    if (!tail || tail.value !== (last ? 1 : 0)) throw new Error(`cut ${shot.index}`);
+    if (keys.some((key) => key.t > filmLength)) throw new Error(`past ${shot.index}`);
+    if (!shotSubtitle(shot)) throw new Error(`subtitle ${shot.index}`);
+    cursor += shot.durationSec;
+  }
+  if (Math.round(cursor * 1000) / 1000 !== filmLength) throw new Error(String(cursor));
   const srt = toSrt();
-  if (!srt.includes("00:00:00,200 --> 00:00:02,600")) throw new Error(srt);
-  if (!srt.includes("00:00:08,100 --> 00:00:09,700")) throw new Error(srt);
+  if (!srt.includes("00:00:00,200 --> 00:00:02,450")) throw new Error(srt);
+  if (!srt.includes("00:00:05,550 --> 00:00:08,350")) throw new Error(srt);
+  if (!srt.includes("00:00:08,400 --> 00:00:09,950")) throw new Error(srt);
+  if (!srt.includes("которую можно оформить")) throw new Error(srt);
 });
 
 test("ai cues are readable at a natural pace and fit the film", () => {
@@ -387,11 +487,312 @@ test("ai shots alternate angles, keep one heroine and never ask the model for a 
     if (!prompt.includes(AI_FILM.character)) throw new Error("character anchor missing");
     if (!prompt.includes("#005AFF")) throw new Error("brand blue missing");
     if (/logo/i.test(shot.prompt) && !/for the logo/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a logo`);
-    if (/dark|neon/i.test(shot.prompt)) throw new Error(`shot ${shot.index} is dark`);
+    if (/\bdark\b|\bneon\b/i.test(shot.prompt)) throw new Error(`shot ${shot.index} is dark`);
+    if (/flat vector|stick figure/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a vector`);
   }
+  if (!/stylized 3D/i.test(AI_FILM.style) || /flat vector/i.test(AI_FILM.style)) throw new Error(AI_FILM.style);
+  if (!/young woman/i.test(AI_FILM.character) || !/sweater/i.test(AI_FILM.character)) throw new Error(AI_FILM.character);
+  if (!/TV commercial/i.test(fullPrompt(AI_FILM.shots[0]))) throw new Error(fullPrompt(AI_FILM.shots[0]));
+  for (const word of ["text", "letters", "logos", "watermark", "credit card", "extra fingers", "deformed face"]) {
+    if (!AI_FILM.negative.toLowerCase().includes(word)) throw new Error(`negative misses ${word}`);
+  }
+  if (!/wand/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
+  if (!/glass dome/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
+  if (!/lower left/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
   if (!/neon/.test(AI_FILM.negative) || !/logos/.test(AI_FILM.negative)) throw new Error(AI_FILM.negative);
   eq(shotSubtitle(AI_FILM.shots[0]), "Приятно откладывать деньги на планы и мечты.");
   eq(shotSubtitle(AI_FILM.shots[4]), "А палочка — это так, для красоты.");
+  eq(AI_WORDMARK, "Ozon Банк");
+  eq(AI_SUBTITLE_BAR, "#005AFF");
+  if (AI_SUBTITLE_BAR_H > 180) throw new Error("subtitle bar covers the picture");
+  if (AI_FILM.shots[0].durationSec < 2.4) throw new Error("opening is too short to read");
+  if (AI_FILM.shots[2].durationSec + AI_FILM.shots[3].durationSec < 4.5) throw new Error("dome and threats are not the spectacle");
+  const wide = logoClearBox(1080, 1920, 4);
+  eq(wide.x, edgeMarginPx(wide.h, false));
+  if (wide.y + wide.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("logo overlaps the subtitle");
+  if (wide.x + wide.w > 1080) throw new Error("logo leaves the frame");
+  const tall = logoClearBox(1080, 1920, 0.5);
+  eq(tall.x, edgeMarginPx(tall.h, true));
+  if (tall.y + tall.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("tall logo overlaps the subtitle");
+});
+
+test("ai film ken burns the stills and crossfades instead of drawing a character", () => {
+  const clips = filmAnimClips();
+  const byRole = new Map(clips.map((clip) => [clip.role, clip]));
+  for (const role of ["still-1", "still-2", "still-3", "still-4", "still-5", "logo", "cue-1", "cue-4"]) {
+    if (!byRole.has(role)) throw new Error(`missing ${role}`);
+  }
+  for (const role of ["cash-0", "wand", "spark", "dome", "bolt", "phone", "bubble", "wink", "face", "cam-1"]) {
+    if (byRole.has(role)) throw new Error(`vector role is back: ${role}`);
+  }
+  const props = new Set(clips.flatMap((clip) => clip.tracks.map((item) => item.property)));
+  const needed: AnimProperty[] = ["OPACITY", "SCALE_X", "TRANSLATION_X", "TRANSLATION_Y"];
+  for (const name of needed) {
+    if (!props.has(name)) throw new Error(`no ${name}`);
+  }
+  if (props.has("ROTATION")) throw new Error("ken burns does not spin the still");
+  const eases = clips.flatMap((clip) => clip.tracks.flatMap((item) => item.keys.map((key) => key.ease)));
+  if (!eases.some((ease) => ease !== "HOLD")) throw new Error("timeline is only holds");
+  if (eases.some((ease) => ease !== "HOLD" && ease !== "EASE_IN_AND_OUT")) throw new Error("motion is not ease-in-out");
+  for (let index = 1; index <= 5; index += 1) {
+    const clip = byRole.get(`still-${index}`);
+    const scale = clip?.tracks.find((item) => item.property === "SCALE_X");
+    const drift = clip?.tracks.find((item) => item.property === "TRANSLATION_X");
+    if (!scale || !drift || scale.keys.length < 2 || drift.keys.length < 2) throw new Error(`still ${index} is frozen`);
+    if (scale.keys[0].value === scale.keys[scale.keys.length - 1].value && drift.keys[0].value === drift.keys[drift.keys.length - 1].value) {
+      throw new Error(`still ${index} does not move`);
+    }
+    for (const key of scale.keys) {
+      if (key.value < 1 || key.value > 1.04) throw new Error(`scale is not gentle: ${key.value}`);
+    }
+  }
+  const opening = byRole.get("still-1")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!opening || !(opening.keys[opening.keys.length - 1].value > opening.keys[0].value)) throw new Error("opening does not ease in");
+  const logo = byRole.get("logo")?.tracks.find((item) => item.property === "OPACITY");
+  if (!logo || logo.keys[0].value !== 0 || logo.keys[logo.keys.length - 1].value !== 1) throw new Error("logo does not arrive");
+  if (logo.keys[logo.keys.length - 1].t < AI_FILM.logoFromSec - 0.3) throw new Error("logo is early");
+  for (const clip of clips) {
+    for (const item of clip.tracks) {
+      let prev = -1;
+      for (const key of item.keys) {
+        if (key.t < prev || key.t > AI_FILM.maxSec) throw new Error(`${clip.role} ${key.t}`);
+        prev = key.t;
+      }
+    }
+  }
+  const fade = shotOpacityKeys(2.6, 1, 10, false);
+  if (!fade.some((key) => key.value === 0 && key.ease === "EASE_IN_AND_OUT")) throw new Error("shot change is a hard cut");
+  const cue = subtitleOpacityKeys(AI_FILM.cues[0].startSec, AI_FILM.cues[0].endSec);
+  const shown = cue.find((key) => key.value === 1);
+  if (!shown || shown.t !== AI_FILM.cues[0].startSec) throw new Error("subtitle misses the spoken line");
+  if (!/banknote/i.test(AI_FILM.shots[0].prompt)) throw new Error(AI_FILM.shots[0].prompt);
+  if (!/spark/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
+  if (!/grows/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
+  if (!/fall away/i.test(AI_FILM.shots[3].prompt)) throw new Error(AI_FILM.shots[3].prompt);
+  if (!/for the logo/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
+  if (/wink/i.test(AI_FILM.shots.map((shot) => shot.prompt).join(" "))) throw new Error("prompt still asks for a wink");
+});
+
+const AD_LABEL = "Реклама. Рекламодатель: ООО «ОЗОН Банк», ИНН 9703077050";
+
+test("film still cache separates shots and does not store a secret", () => {
+  eq(AI_STILL_RATIO, "9:16");
+  const prompt = fullPrompt(AI_FILM.shots[0]);
+  const key = filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions");
+  eq(key, filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions"));
+  if (key === filmStillCacheKey(2, prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("shots share a cache slot");
+  if (!key.includes(prompt) || !key.includes("gemini-nano-banana-2.1")) throw new Error("cache key dropped the shot");
+  if (key.includes("apiKey")) throw new Error("cache key carries a secret field");
+});
+
+test("ad mark is on the programmatic family and off the rest", () => {
+  const marked = [
+    "dig-prg-300x250",
+    "dig-bankiros-1200x120",
+    "dig-fm-1000x750",
+    "dig-gnezdo-400x400",
+    "dig-rent-400x300",
+    "dig-scan-728x90",
+  ];
+  for (const id of marked) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (format?.adLabel !== AD_LABEL) throw new Error(id);
+  }
+  const plain = ["dig-vk-600x600", "dig-vk-256x256", "dig-avito-logo-50x50", "dig-avito-m-600x750", "ooh-cf-1200x1760", "dooh-dbb-1440x720-5", "ai-9x16"];
+  for (const id of plain) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (format?.adLabel) throw new Error(`${id} should not carry the ad line`);
+  }
+});
+
+test("vk icon and avito logo stay assets without the offer bar", () => {
+  const icon = STARTER_FORMATS.find((format) => format.id === "dig-vk-256x256");
+  const logo = STARTER_FORMATS.find((format) => format.id === "dig-avito-logo-50x50");
+  if (!icon || !logo) throw new Error("missing asset");
+  eq(icon.disclaimer, "omit");
+  eq(logo.disclaimer, "omit");
+  eq(icon.ageMark, false);
+  eq(logo.ageMark, false);
+  eq(filesFor(icon, "кампания", "VK")[0].filename, "VK_256x256.jpg");
+  eq(filesFor(logo, "кампания", "Avito")[0].filename, "Avito_50x50.jpg");
+  if (expectsAgeMark(icon)) throw new Error("icon has no 18+");
+  if (expectsAgeMark({ channel: "ai" })) throw new Error("ai has no 18+");
+  if (!expectsAgeMark({ channel: "digital" })) throw new Error("banners keep 18+");
+  if (!expectsAgeMark({ channel: "ooh", ageMark: true })) throw new Error("ooh keeps 18+");
+});
+
+test("native rent cuts only the top and bottom", () => {
+  const rent = STARTER_FORMATS.find((format) => format.id === "dig-rent-400x300");
+  if (!rent) throw new Error("no rent");
+  const pad = safeInsets(rent.widthPx, rent.heightPx, rent);
+  eq(pad.left, 0);
+  eq(pad.right, 0);
+  eq(pad.top, 30);
+  eq(pad.bottom, 30);
+  const box = safeBounds(rent.widthPx, rent.heightPx, pad);
+  eq(box.x, 0);
+  eq(box.w, 400);
+  eq(box.y, 30);
+  eq(box.h, 240);
+});
+
+test("dbb 1000x500 keeps an 800x400 box", () => {
+  const dbb = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1000x500");
+  if (!dbb) throw new Error("no dbb");
+  const pad = safeInsets(dbb.widthPx, dbb.heightPx, dbb);
+  eq(pad.left, 100);
+  eq(pad.right, 100);
+  eq(pad.top, 50);
+  eq(pad.bottom, 50);
+  const box = safeBounds(dbb.widthPx, dbb.heightPx, pad);
+  eq(box.x, 100);
+  eq(box.y, 50);
+  eq(box.w, 800);
+  eq(box.h, 400);
+});
+
+test("disclaimer area stays at least 5 percent inside the city-format inset", () => {
+  const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
+  if (!city) throw new Error("no city");
+  const safe = safeBounds(city.widthPx, city.heightPx, safeInsets(city.widthPx, city.heightPx, city));
+  const naive = safe.w * Math.ceil(city.heightPx * 0.05);
+  const frameArea = city.widthPx * city.heightPx;
+  if (naive >= frameArea * 0.05) throw new Error("city inset no longer shows the shortfall");
+  const bar = disclaimerBarBox(city.widthPx, city.heightPx, safe, city.disclaimerMinPx ?? 0);
+  if (bar.w * bar.h < frameArea * 0.05 - 1) throw new Error(`bar ${bar.w}x${bar.h}`);
+  if (bar.x < safe.x - 1 || bar.y < safe.y - 1 || bar.x + bar.w > safe.x + safe.w + 1 || bar.y + bar.h > safe.y + safe.h + 1) {
+    throw new Error(`bar left the info field ${JSON.stringify(bar)}`);
+  }
+  for (const format of STARTER_FORMATS) {
+    if (format.disclaimer !== "required") continue;
+    const field = safeBounds(format.widthPx, format.heightPx, safeInsets(format.widthPx, format.heightPx, format));
+    const placed = disclaimerBarBox(format.widthPx, format.heightPx, field, format.disclaimerMinPx ?? 0);
+    const area = format.widthPx * format.heightPx;
+    if (placed.w * placed.h < area * 0.05 - 1) throw new Error(`${format.id} ${placed.w}x${placed.h}`);
+  }
+});
+
+test("limitations stay out of the remark list", () => {
+  const font = "VK 1:1: шрифта мастера нет в этой Figma, заголовок набран Inter. Установите GT Eesti Pro Display и соберите заново.";
+  const gemini = "Ключ Gemini не указан — далёкие пропорции собираются без дорисовки фона.";
+  const stills = AI_STILL_NEED_KEY;
+  const video = "Видеослой в файл не вставлен: плагин может поставить только уже готовый MP4 или WebM, а закодировать его здесь нечем.";
+  const narrow = "Узкий формат остаётся черновиком";
+  const motion = "Таймлайн Motion не записался: у кадра нет таймлайна Motion. Кадры оставлены прототипом.";
+  const dooh = "Таймлайн Motion на кадре DOOH не записался: у кадра нет таймлайна Motion";
+  const real = "Слой «KV» не сдвинулся (ошибка)";
+  for (const text of [font, gemini, stills, video, narrow, motion, dooh]) {
+    if (!isLimitationNotice(text)) throw new Error(text);
+  }
+  if (isLimitationNotice(real)) throw new Error("a failed layer is still a remark");
+  eq(countedRemarks([font, font, gemini, stills, video, narrow, motion, dooh, real]), [real]);
+  eq(countedRemarks([font, gemini, stills, video, narrow, motion, dooh]), []);
+});
+
+test("a full-bleed KV stays whole above the disclaimer", () => {
+  const blocks: LaidBlock[] = [
+    { slot: "logo", name: "ozon_bank_line", x: 80, y: 48, w: 280, h: 48 },
+    { slot: "headline", name: "Кредитная карта", x: 80, y: 120, w: 640, h: 90 },
+    { slot: "visual", name: "KV", x: 0, y: 0, w: 1920, h: 1080 },
+    { slot: "disclaimer", name: "disclaimer", x: 0, y: 1000, w: 1920, h: 80 },
+    { slot: "age", name: "age-mark", x: 1760, y: 48, w: 80, h: 40 },
+  ];
+  const pad = { top: 24, right: 24, bottom: 24, left: 24 };
+  const settled = settleBlocks(blocks, 1920, 1080, pad);
+  const remarks = geometryRemarks(settled, 1920, 1080, pad, true);
+  if (remarks.length > 0) throw new Error(remarks.join(" | "));
+  const visual = settled.find((block) => block.slot === "visual");
+  const bar = settled.find((block) => block.slot === "disclaimer");
+  if (!visual || !bar) throw new Error("missing blocks");
+  if (visual.w * visual.h < 1920 * 1080 * 0.2) throw new Error("KV was cropped away");
+  if (Math.abs(visual.w / visual.h - 1920 / 1080) > 0.02) throw new Error(`aspect sliced ${visual.w}x${visual.h}`);
+  if (visual.y + visual.h > bar.y + 0.5) throw new Error("disclaimer covers the art");
+  if (visual.x < -0.5 || visual.y < -0.5 || visual.x + visual.w > 1920.5 || visual.y + visual.h > 1080.5) {
+    throw new Error("KV leaves the frame");
+  }
+});
+
+test("default formats settle without remarks", () => {
+  const formats = STARTER_FORMATS.filter((format) => format.defaultOn && format.channel !== "ai");
+  eq(formats.length, 10);
+  for (const format of formats) {
+    const pad = safeInsets(format.widthPx, format.heightPx, format);
+    const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+    const ageW = Math.max(8, Math.round(format.widthPx * 0.05));
+    const ageH = Math.max(8, Math.round(format.heightPx * 0.03));
+    const plan = planFrame({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: 6.5,
+      stackedLogo: false,
+      ageW,
+      ageH,
+      legal: format.disclaimer === "required",
+      textShare: format.maxTextShare,
+      insets: custom ? pad : undefined,
+    }, format.disclaimerMinPx ?? 0);
+    const blocks: LaidBlock[] = [
+      { slot: "logo", name: "ozon_bank_line", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
+      { slot: "headline", name: "Кредитная карта", x: plan.text.x, y: plan.text.y, w: Math.max(8, plan.text.w * 0.55), h: Math.max(8, Math.min(plan.text.h, plan.text.h * 0.4)) },
+      { slot: "visual", name: "140 1", x: 0, y: 0, w: format.widthPx, h: format.heightPx },
+      { slot: "age", name: "age-mark", x: plan.age.x, y: plan.age.y, w: ageW, h: ageH },
+    ];
+    if (plan.legal) {
+      blocks.push({
+        slot: "disclaimer",
+        name: "disclaimer",
+        x: plan.legal.x,
+        y: plan.legal.fixedY ?? plan.legal.bottom - plan.legal.minH,
+        w: plan.legal.w,
+        h: plan.legal.fixedH ?? plan.legal.minH,
+      });
+    }
+    const settled = settleBlocks(blocks, format.widthPx, format.heightPx, pad);
+    const remarks = geometryRemarks(settled, format.widthPx, format.heightPx, pad, format.disclaimer === "required");
+    if (remarks.length > 0) throw new Error(`${format.id}: ${remarks.join(" | ")}`);
+  }
+});
+
+test("disclaimer band grows until the text fits and the area is at least 5 percent", () => {
+  const grown = growDisclaimerBox(300, 250, { x: 12, y: 220, w: 276, h: 16 }, 80, 2);
+  if (grown.w * grown.h < 300 * 250 * 0.05 - 1) throw new Error(`area ${grown.w}x${grown.h}`);
+  if (grown.h + 0.5 < 84) throw new Error(`text room ${grown.h}`);
+  if (grown.y < -0.5 || grown.x < -0.5 || grown.y + grown.h > 250.5 || grown.x + grown.w > 300.5) {
+    throw new Error(JSON.stringify(grown));
+  }
+  const strip = growDisclaimerBox(728, 90, { x: 400, y: 8, w: 160, h: 74 }, 40, 2);
+  if (strip.w * strip.h < 728 * 90 * 0.05 - 1) throw new Error(`strip area ${strip.w}x${strip.h}`);
+  if (strip.h + 0.5 < 44) throw new Error(`strip text ${strip.h}`);
+});
+
+test("city safe inset follows the info field on each side", () => {
+  const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
+  if (!city) throw new Error("no city");
+  const insetX = Math.round((city.widthPx - mmToPx(1070, 72)) / 2);
+  const insetY = Math.round((city.heightPx - mmToPx(1660, 72)) / 2);
+  eq(city.safeLeftPx, insetX);
+  eq(city.safeRightPx, insetX);
+  eq(city.safeTopPx, insetY);
+  eq(city.safeBottomPx, insetY);
+  if (insetX === insetY) throw new Error("city inset is not square; the sides must stay different");
+});
+
+test("scanners export svg and gnezdo keeps a webp name", () => {
+  const scan = STARTER_FORMATS.find((format) => format.id === "dig-scan-728x90");
+  const gnezdo = STARTER_FORMATS.find((format) => format.id === "dig-gnezdo-400x400");
+  const gif = STARTER_FORMATS.find((format) => format.id === "dig-bankiros-1200x120");
+  if (!scan || !gnezdo || !gif) throw new Error("missing digital format");
+  eq(scan.fileKind, "svg");
+  eq(gnezdo.fileKind, "webp");
+  eq(gif.fileKind, "gif");
+  eq(filesFor(scan, "кампания", "Scanners")[0].filename, "Scanners_728x90.svg");
+  eq(filesFor(gnezdo, "кампания", "Gnezdo")[0].filename, "Gnezdo_400x400.webp");
+  eq(filesFor(gif, "кампания", "Банкирос")[0].filename, "Банкирос_1200x120.gif");
+  const webp = filesFor(gnezdo, "кампания", "Gnezdo")[0].note ?? "";
+  const gifNote = filesFor(gif, "кампания", "Банкирос")[0].note ?? "";
+  if (!webp.includes("convert-delivery.mjs") || !webp.includes("200")) throw new Error(webp);
+  if (!gifNote.includes("convert-delivery.mjs") || !gifNote.includes("150")) throw new Error(gifNote);
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);

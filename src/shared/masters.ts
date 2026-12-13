@@ -1,7 +1,14 @@
 /** Мастера из файла «Исходники для подрядчиков». Слайды 16:9 — схема сетки, не реклама. */
 
 export const SELECT_MASTERS_COPY =
-  "Откройте файл «Исходники для подрядчиков» и выделите KV_Trail и KV_Trail1. Слайды «Slide 16:9» — схема сетки, их выделять не нужно.";
+  "Выделять ничего не нужно. Плагин ищет KV_Trail и KV_Trail1 на всех страницах файла. Слайды «Slide 16:9» — схема сетки, их выделять не нужно.";
+
+export const NO_CONTRACTOR_MASTERS =
+  "В этом файле нет KV_Trail и KV_Trail1. Откройте файл «Исходники для подрядчиков» и запустите плагин там. Пустой холст эти мастера не создаёт.";
+
+export const DOCUMENT_MASTER_SOURCE = "Сборка идёт с KV_Trail и KV_Trail1 из этого файла.";
+
+export type MasterLookup = "pending" | "selection" | "document" | "missing";
 
 const FALLBACK_NAMES = new Set([
   "мастер — кредитная карта",
@@ -19,6 +26,39 @@ export function isLayoutDiagram(name: string): boolean {
 
 export function diagramRefusal(name: string): string {
   return `«${name}» — это схема сетки, а не мастер. Выделите KV_Trail или KV_Trail1.`;
+}
+
+/** Пустое выделение не блокирует сборку. Слайд 16:9 в выделении — блокирует. */
+export function selectionBlockReason(scope: MasterLookup, names: string[]): string | null {
+  if (scope === "selection") {
+    const diagram = names.find((name) => isLayoutDiagram(name));
+    if (diagram) return diagramRefusal(diagram);
+  }
+  if (scope === "missing") return NO_CONTRACTOR_MASTERS;
+  return null;
+}
+
+/** Страница в статусе, если мастер лежит не на текущей странице. */
+export function masterPageNote(
+  masters: Array<{ name: string; page?: string }>,
+  currentPage: string,
+): string | null {
+  const away = masters.filter((master) => master.page && master.page !== currentPage);
+  if (away.length === 0) return null;
+  const groups = new Map<string, string[]>();
+  for (const master of away) {
+    const page = master.page ?? "";
+    const names = groups.get(page) ?? [];
+    names.push(master.name);
+    groups.set(page, names);
+  }
+  const parts: string[] = [];
+  groups.forEach((names, page) => {
+    const verb = names.length > 1 ? "взяты" : "взят";
+    parts.push(`${names.join(" и ")} ${verb} со страницы «${page}»`);
+  });
+  const pronoun = away.length > 1 ? "их" : "его";
+  return `${parts.join("; ")}. Выделять ${pronoun} не нужно.`;
 }
 
 /** Горизонтальный KV_Trail или вертикальный KV_Trail1. KV_Trail1 проверяется первым. */

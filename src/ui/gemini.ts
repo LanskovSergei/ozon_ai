@@ -54,7 +54,8 @@ export async function outpaintImage(raw: unknown, ratio: string, settings: AiSet
     const encoded = canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
     if (!encoded) throw new Error("не удалось подготовить кадр");
 
-    const generated = await callModel(settings, encoded, ratio);
+    const prompt = PROMPT + (settings.extra ? ` Additional requirement: ${settings.extra}` : "");
+    const generated = await callModel(settings, prompt, ratio, encoded);
     const image = await loadImage(`data:${generated.mime};base64,${generated.data}`);
     const scale = Math.min(1, 4096 / Math.max(image.width, image.height));
     const outW = Math.max(1, Math.round(image.width * scale));
@@ -145,27 +146,79 @@ function findImage(node: unknown): FoundImage | null {
   return found;
 }
 
-async function callModel(settings: AiSettings, imageBase64: string, ratio: string): Promise<FoundImage> {
+/** Текстовый кадр 9:16. Тот же ключ, модель и хост, что у дорисовки. Interactions, при отказе — generateContent. */
+export async function generateStill(prompt: string, ratio: string, settings: AiSettings): Promise<Uint8Array> {
+  const generated = await callModel(settings, prompt, ratio);
+  if (generated.mime === "image/png" || generated.mime === "image/jpeg") return decodeBase64(generated.data);
+  return rasterize(generated);
+}
+
+async function rasterize(image: FoundImage): Promise<Uint8Array> {
+  const loaded = await loadImage(`data:${image.mime};base64,${image.data}`);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, loaded.width);
+  canvas.height = Math.max(1, loaded.height);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("нет холста");
+  context.drawImage(loaded, 0, 0);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("не удалось собрать изображение");
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+function decodeBase64(data: string): Uint8Array {
+  const clean = data.replace(/\s+/g, "");
+  const binary = atob(clean);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  if (bytes.length < 32) throw new Error("пустой ответ модели");
+  return bytes;
+}
+
+async function callModel(settings: AiSettings, prompt: string, ratio: string, imageBase64?: string): Promise<FoundImage> {
+  try {
+    return await postModel(settings, prompt, ratio, settings.apiMode, imageBase64);
+  } catch (error) {
+    if (imageBase64 || settings.apiMode !== "interactions") throw error;
+    const message = error instanceof Error ? error.message : String(error);
+    const status = /^HTTP (\d{3})\b/.exec(message);
+    const code = status ? Number(status[1]) : 0;
+    const otherHttp = code >= 400 && code !== 401 && code !== 403 && code !== 429;
+    if (!otherHttp && !message.includes("в ответе нет изображения")) throw error;
+    return await postModel(settings, prompt, ratio, "generateContent");
+  }
+}
+
+async function postModel(
+  settings: AiSettings,
+  prompt: string,
+  ratio: string,
+  apiMode: AiSettings["apiMode"],
+  imageBase64?: string,
+): Promise<FoundImage> {
   const base = settings.baseUrl.replace(/\/+$/, "");
-  const prompt = PROMPT + (settings.extra ? ` Additional requirement: ${settings.extra}` : "");
   let url: string;
   let body: unknown;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "x-goog-api-key": settings.apiKey,
   };
-  if (settings.apiMode === "generateContent") {
+  if (apiMode === "generateContent") {
     url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
+    const parts: unknown[] = [{ text: prompt }];
+    if (imageBase64) parts.push({ inlineData: { mimeType: "image/jpeg", data: imageBase64 } });
     body = {
-      contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: imageBase64 } }] }],
+      contents: [{ parts }],
       generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } },
     };
   } else {
     url = `${base}/v1beta/interactions`;
     headers["Api-Revision"] = "2026-05-20";
+    const input: unknown[] = [{ type: "text", text: prompt }];
+    if (imageBase64) input.push({ type: "image", mime_type: "image/jpeg", data: imageBase64 });
     body = {
       model: settings.model,
-      input: [{ type: "text", text: prompt }, { type: "image", mime_type: "image/jpeg", data: imageBase64 }],
+      input,
       response_format: { type: "image", mime_type: "image/png", aspect_ratio: ratio, image_size: settings.size },
     };
   }

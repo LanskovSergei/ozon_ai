@@ -1,5 +1,5 @@
 import { disclaimerMatches } from "../shared/brand";
-import { offerMissing, outsideSafe, overlapRatio, proofIssues, readingOrderIssues } from "../shared/checks";
+import { blockingOverlap, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, type Insets, type LaidBlock } from "../shared/checks";
 import type { QaIssue } from "../shared/messages";
 import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode } from "../shared/types";
@@ -13,9 +13,14 @@ interface StoredSpec {
   widthPx: number;
   heightPx: number;
   safePx: number;
+  safeTop?: number;
+  safeRight?: number;
+  safeBottom?: number;
+  safeLeft?: number;
   disclaimer: DisclaimerMode;
   sizeLabel: string;
   maxTextShare?: number;
+  ageMark?: boolean;
 }
 
 const SAFE_SLOTS = new Set(["logo", "headline", "subhead", "cta", "disclaimer"]);
@@ -71,12 +76,17 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   const expectedName = frame.getPluginData("layerName");
   if (expectedName && frame.name !== expectedName) fail("Имя слоя разошлось с правилом названия файлов");
 
+  const pad = insetsOf(spec);
   for (const child of frame.children) {
     const slot = child.getPluginData("slot");
     if (!SAFE_SLOTS.has(slot)) continue;
     const box = { x: child.x, y: child.y, w: child.width, h: child.height };
     const label = ROLE_LABEL[slot as Role] ?? slot;
-    if (outsideSafe(box, { w: frame.width, h: frame.height }, spec.safePx)) {
+    if (slot === "disclaimer") {
+      if (box.x < -1 || box.y < -1 || box.x + box.w > frame.width + 1 || box.y + box.h > frame.height + 1) {
+        fail("Дисклеймер выходит за край кадра", child);
+      }
+    } else if (outsideSafe(box, { w: frame.width, h: frame.height }, pad)) {
       fail(`«${label}» выходит за охранное поле`, child);
     }
     const slotH = Number(child.getPluginData("slotH"));
@@ -94,7 +104,7 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
     fail("Дисклеймер не совпадает с текстом брифа", legalText);
   }
   if (spec.disclaimer === "required") {
-    const bar = legalNodes[0];
+    const bar = childBySlot(frame, "disclaimer") ?? legalNodes[0];
     if (bar && bar.width * bar.height < frame.width * frame.height * 0.05 - 1) {
       fail("Дисклеймер занимает меньше 5% площади кадра", bar);
     }
@@ -124,6 +134,7 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   const offerParts: string[] = [];
   for (const node of frame.findAll((child) => child.type === "TEXT")) {
     const text = node as TextNode;
+    if (text.name === "ad-label" || text.name === "age-mark") continue;
     if (inherited(text, "slot") === "disclaimer") continue;
     offerParts.push(text.characters);
     for (const message of proofIssues(text.characters)) proof.add(message);
@@ -132,6 +143,13 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   if (spec.channel !== "ai" && frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
     warn("В заголовке и подзаголовке нет маркера оффера: «льгот» или «140»");
   }
+  const agePresent = frame.findAll((node) => {
+    if (!node.visible || node.type !== "TEXT" || node.name !== "age-mark") return false;
+    return (node as TextNode).characters.replace(/\s+/g, "") === "18+";
+  }).length > 0;
+  if (expectsAgeMark(spec) && !agePresent) fail("На кадре нет отметки 18+");
+  if (!expectsAgeMark(spec) && agePresent) fail("На этом кадре не должно быть 18+");
+
   if (spec.maxTextShare && spec.maxTextShare > 0 && textShareOf(frame) > spec.maxTextShare) {
     warn(`Текст занимает больше ${Math.round(spec.maxTextShare * 100)}% площади — лимит VK Ads`);
   }
@@ -156,23 +174,14 @@ function overlaps(frame: FrameNode): Array<{ text: string; node: SceneNode }> {
       const slotA = a.getPluginData("slot");
       const slotB = b.getPluginData("slot");
       if (slotA === slotB) continue;
-      if (overlayAllowed(a, slotA, slotB) || overlayAllowed(b, slotB, slotA)) continue;
-      const boxA = { x: a.x, y: a.y, w: a.width, h: a.height };
-      const boxB = { x: b.x, y: b.y, w: b.width, h: b.height };
-      const share = Math.max(overlapRatio(boxA, boxB), overlapRatio(boxB, boxA));
-      if (share > 0.03) {
-        const front = slotA === "visual" ? b : a;
-        found.push({ text: `«${SLOT_LABEL[slotA] ?? slotA}» наезжает на «${SLOT_LABEL[slotB] ?? slotB}»`, node: front });
-      }
+      const laidA: LaidBlock = { x: a.x, y: a.y, w: a.width, h: a.height, slot: slotA, name: a.name };
+      const laidB: LaidBlock = { x: b.x, y: b.y, w: b.width, h: b.height, slot: slotB, name: b.name };
+      if (!blockingOverlap(laidA, laidB)) continue;
+      const front = slotA === "visual" ? b : a;
+      found.push({ text: `«${SLOT_LABEL[slotA] ?? slotA}» наезжает на «${SLOT_LABEL[slotB] ?? slotB}»`, node: front });
     }
   }
   return found;
-}
-
-/** Поверх картинки можно класть дисклеймер, 18+ и сердечко — так сделано в мастерах. */
-function overlayAllowed(node: SceneNode, slot: string, other: string): boolean {
-  if (other !== "visual") return false;
-  return slot === "disclaimer" || slot === "age" || /heart/i.test(node.name);
 }
 
 function distorted(node: SceneNode): boolean {
@@ -225,6 +234,19 @@ function inherited(node: SceneNode, key: string): string {
     current = current.parent;
   }
   return "";
+}
+
+function insetsOf(spec: StoredSpec): Insets {
+  if (spec.safeTop == null && spec.safeRight == null && spec.safeBottom == null && spec.safeLeft == null) {
+    const inset = spec.safePx;
+    return { top: inset, right: inset, bottom: inset, left: inset };
+  }
+  return {
+    top: spec.safeTop ?? 0,
+    right: spec.safeRight ?? 0,
+    bottom: spec.safeBottom ?? 0,
+    left: spec.safeLeft ?? 0,
+  };
 }
 
 function readSpec(frame: FrameNode): StoredSpec | null {

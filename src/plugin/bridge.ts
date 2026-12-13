@@ -13,13 +13,29 @@ export function requestImage(payload: {
   ratio: string;
   settings: AiSettings;
 }): Promise<Uint8Array> {
+  return enqueue("gen", payload, "таймаут дорисовки");
+}
+
+export function requestStill(payload: {
+  prompt: string;
+  ratio: string;
+  settings: AiSettings;
+}): Promise<Uint8Array> {
+  return enqueue("gen-still", payload, "таймаут кадра");
+}
+
+function enqueue(
+  type: "gen" | "gen-still",
+  payload: { bytes?: Uint8Array; prompt?: string; ratio: string; settings: AiSettings },
+  timeoutMessage: string,
+): Promise<Uint8Array> {
   const id = sequence + 1;
   sequence = id;
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       if (!pending.has(id)) return;
       pending.delete(id);
-      reject(new Error("таймаут дорисовки"));
+      reject(new Error(timeoutMessage));
     }, 250000);
     pending.set(id, {
       resolve: (bytes) => {
@@ -31,13 +47,7 @@ export function requestImage(payload: {
         reject(error);
       },
     });
-    figma.ui.postMessage({
-      type: "gen",
-      id,
-      bytes: payload.bytes,
-      ratio: payload.ratio,
-      settings: payload.settings,
-    });
+    figma.ui.postMessage({ type, id, ...payload });
   });
 }
 

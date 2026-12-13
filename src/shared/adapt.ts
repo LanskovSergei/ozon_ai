@@ -135,21 +135,25 @@ export function placeLayer(
   width: number,
   height: number,
   clamp: boolean,
-  inset: number,
+  inset: number | { x: number; y: number },
 ): Placed {
   if (box.w <= 0 || box.h <= 0 || masterW <= 0 || masterH <= 0) return { k: 1, x: box.x, y: box.y };
+  const insetX = typeof inset === "number" ? inset : inset.x;
+  const insetY = typeof inset === "number" ? inset : inset.y;
   const scale = Math.sqrt((width * height) / (masterW * masterH));
-  let factor = scale;
+  let factor = scale > 0 ? scale : 1;
   if (clamp) {
-    if (box.w * factor > width * 0.92) factor = (width * 0.92) / box.w;
-    if (box.h * factor > height * 0.92) factor = (height * 0.92) / box.h;
+    const roomW = Math.max(1, width - insetX * 2);
+    const roomH = Math.max(1, height - insetY * 2);
+    factor = Math.min(factor, roomW / box.w, roomH / box.h);
   }
+  if (!(factor > 0)) factor = 1;
   const nextW = box.w * factor;
   const nextH = box.h * factor;
   return {
-    k: Math.max(0.01, factor),
-    x: axisPos(box.x, box.w, masterW, width, nextW, scale, clamp, inset),
-    y: axisPos(box.y, box.h, masterH, height, nextH, scale, clamp, inset),
+    k: factor,
+    x: axisPos(box.x, box.w, masterW, width, nextW, factor, clamp, insetX),
+    y: axisPos(box.y, box.h, masterH, height, nextH, factor, clamp, insetY),
   };
 }
 

@@ -1,4 +1,5 @@
 import type { AiSettings } from "./ai";
+import type { MasterLookup } from "./masters";
 import type { Role } from "./roles";
 import type { DisclaimerMode, FormatSpec } from "./types";
 
@@ -14,6 +15,7 @@ export interface MasterInfo {
   width: number;
   height: number;
   mode: "slots" | "scale";
+  page?: string;
   slots: SlotReport[];
 }
 
@@ -49,11 +51,12 @@ export type UiToPlugin =
 
 export type PluginToUi =
   | { type: "init"; formats: FormatSpec[] | null; ai?: AiSettings }
-  | { type: "selection"; masters: MasterInfo[] }
+  | { type: "selection"; masters: MasterInfo[]; scope: MasterLookup; origin?: string }
   | { type: "progress"; done: number; total: number }
   | { type: "log"; text: string }
-  | { type: "generated"; count: number; warnings: string[]; painted: number }
+  | { type: "generated"; count: number; warnings: string[]; notes?: string[]; painted: number; source?: string; playback?: string }
   | { type: "qa"; issues: QaIssue[]; frames: number }
   | { type: "done" }
   | { type: "error"; message: string }
-  | { type: "gen"; id: number; bytes: Uint8Array; ratio: string; settings: AiSettings };
+  | { type: "gen"; id: number; bytes: Uint8Array; ratio: string; settings: AiSettings }
+  | { type: "gen-still"; id: number; prompt: string; ratio: string; settings: AiSettings };

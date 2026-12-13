@@ -42,6 +42,10 @@ function printFormat(args: {
     widthPx,
     heightPx,
     safePx: Math.max(insetX, insetY),
+    safeTopPx: insetY,
+    safeRightPx: insetX,
+    safeBottomPx: insetY,
+    safeLeftPx: insetX,
     fileKind: "tiff",
     disclaimer: "required",
     defaultOn: args.defaultOn ?? false,
@@ -64,6 +68,10 @@ function motion(args: {
   disclaimer: DisclaimerMode;
   disclaimerPx?: number;
   safePx?: number;
+  safeTopPx?: number;
+  safeRightPx?: number;
+  safeBottomPx?: number;
+  safeLeftPx?: number;
   sizeLabel?: string;
   defaultOn?: boolean;
   hint: string;
@@ -79,6 +87,10 @@ function motion(args: {
     widthPx: args.width,
     heightPx: args.height,
     safePx: args.safePx ?? (stated > 0 ? stated : area),
+    safeTopPx: args.safeTopPx,
+    safeRightPx: args.safeRightPx,
+    safeBottomPx: args.safeBottomPx,
+    safeLeftPx: args.safeLeftPx,
     fileKind: "mp4",
     disclaimer: args.disclaimer,
     defaultOn: args.defaultOn ?? false,
@@ -98,11 +110,16 @@ function banner(args: {
   maxKb?: number;
   disclaimer?: DisclaimerMode;
   safePx?: number;
+  safeTopPx?: number;
+  safeRightPx?: number;
+  safeBottomPx?: number;
+  safeLeftPx?: number;
   sizeLabel?: string;
   defaultOn?: boolean;
   hint: string;
   maxTextShare?: number;
   adLabel?: string;
+  ageMark?: boolean;
 }): FormatSpec {
   return {
     id: args.id,
@@ -112,6 +129,10 @@ function banner(args: {
     widthPx: args.width,
     heightPx: args.height,
     safePx: args.safePx ?? 0,
+    safeTopPx: args.safeTopPx,
+    safeRightPx: args.safeRightPx,
+    safeBottomPx: args.safeBottomPx,
+    safeLeftPx: args.safeLeftPx,
     fileKind: args.fileKind ?? "jpg",
     disclaimer: args.disclaimer ?? "required",
     defaultOn: args.defaultOn ?? false,
@@ -119,6 +140,7 @@ function banner(args: {
     maxKb: args.maxKb,
     maxTextShare: args.maxTextShare,
     adLabel: args.adLabel,
+    ageMark: args.ageMark,
   };
 }
 
@@ -246,8 +268,12 @@ const DOOH: FormatSpec[] = [
     durationSec: 10,
     disclaimer: "required",
     disclaimerPx: 12,
-    safePx: 100,
-    hint: "1000×500, в скобках ТТ 800×400. 10 с, H.264. Дисклеймер 12 px.",
+    safePx: 0,
+    safeTopPx: 50,
+    safeBottomPx: 50,
+    safeLeftPx: 100,
+    safeRightPx: 100,
+    hint: "1000×500, значимое поле 800×400 по центру: 100 px слева и справа, 50 px сверху и снизу. 10 с, H.264. Дисклеймер 12 px.",
   }),
   motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6×3 1440×720 · 10 с", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440×720, 10 с, H.264. Дисклеймер 20 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6×3 576×288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576×288, 10 с. В ТТ строка помечена «можно пропустить». Дисклеймер 30 px." }),
@@ -280,11 +306,11 @@ const DIGITAL: FormatSpec[] = [
   banner({ id: "dig-vk-600x600", title: "VK 1:1", width: 600, height: 600, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG или PNG. Нужна возрастная маркировка. Текст на изображении не больше 20%." }),
   banner({ id: "dig-vk-1080x1350", title: "VK 4:5", width: 1080, height: 1350, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG или PNG. Нужна возрастная маркировка. Текст на изображении не больше 20%." }),
   banner({ id: "dig-vk-1080x607", title: "VK 16:9", width: 1080, height: 607, maxKb: 1024, maxTextShare: 0.2, hint: "JPG или PNG. Нужна возрастная маркировка. Текст на изображении не больше 20%." }),
-  banner({ id: "dig-vk-256x256", title: "VK иконка", width: 256, height: 256, maxKb: 1024, hint: "Иконка 256×256, не баннер. JPG или PNG." }),
+  banner({ id: "dig-vk-256x256", title: "VK иконка", width: 256, height: 256, maxKb: 1024, disclaimer: "omit", ageMark: false, hint: "Иконка 256×256, не баннер. JPG или PNG. Дисклеймер оффера и 18+ не ставятся." }),
   banner({ id: "dig-avito-n-600x1200", title: "Avito натив 1:2", width: 600, height: 1200, maxKb: 2048, hint: "Нативный баннер. JPG или PNG." }),
   banner({ id: "dig-avito-n-472x628", title: "Avito натив 3:4", width: 472, height: 628, maxKb: 2048, hint: "Нативный баннер. JPG или PNG." }),
   banner({ id: "dig-avito-n-720x240", title: "Avito натив 3:1", width: 720, height: 240, maxKb: 2048, hint: "Нативный баннер. JPG или PNG." }),
-  banner({ id: "dig-avito-logo-50x50", title: "Avito логотип", width: 50, height: 50, maxKb: 250, hint: "Логотип площадки 50×50, не баннер. JPEG или PNG, до 250 КБ." }),
+  banner({ id: "dig-avito-logo-50x50", title: "Avito логотип", width: 50, height: 50, maxKb: 250, disclaimer: "omit", ageMark: false, hint: "Логотип площадки 50×50, не баннер. JPEG или PNG, до 250 КБ. Дисклеймер оффера и 18+ не ставятся." }),
   ...PROGRAMMATIC.map(([width, height, on]) => banner({
     id: `dig-prg-${width}x${height}`,
     title: `Programmatic ${width}×${height}`,
@@ -305,7 +331,7 @@ const DIGITAL: FormatSpec[] = [
   banner({ id: "dig-avito-m-472x472", title: "Avito медиа 472×472", width: 472, height: 472, maxKb: 2048, hint: "Медийный баннер. JPG или PNG." }),
   banner({ id: "dig-avito-m-1372x512", title: "Avito медиа 1372×512", width: 1372, height: 512, maxKb: 2048, hint: "Медийный баннер. JPG или PNG." }),
   banner({ id: "dig-fm-1000x750", title: "Formats Media ТГБ", width: 1000, height: 750, maxKb: 1024, hint: "ТГБ 4:3, 1000×750. JPG или PNG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-gnezdo-400x400", title: "Gnezdo ТГБ", width: 400, height: 400, maxKb: 200, hint: "Не меньше 400×400. JPEG, PNG или WEBP.", adLabel: AD_LABEL }),
+  banner({ id: "dig-gnezdo-400x400", title: "Gnezdo ТГБ", width: 400, height: 400, fileKind: "webp", maxKb: 200, hint: "Не меньше 400×400. Сдача — WEBP до 200 КБ. Плагин отдаёт PNG, настоящий WEBP собирает scripts/convert-delivery.mjs.", adLabel: AD_LABEL }),
   banner({
     id: "dig-rent-400x300",
     title: "Native Rent 4:3",
@@ -313,15 +339,19 @@ const DIGITAL: FormatSpec[] = [
     height: 300,
     maxKb: 400,
     disclaimer: "omit",
-    safePx: 30,
+    safePx: 0,
+    safeTopPx: 30,
+    safeBottomPx: 30,
+    safeLeftPx: 0,
+    safeRightPx: 0,
     hint: "Не меньше 400×300, горизонталь. В ТТ у дисклеймера прочерк. Значимое в центре: сверху и снизу может срезаться до 10%, по бокам нет.",
     adLabel: AD_LABEL,
   }),
-  banner({ id: "dig-scan-240x400", title: "Scanners 240×400", width: 240, height: 400, maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-300x250", title: "Scanners 300×250", width: 300, height: 250, maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-250x250", title: "Scanners 250×250", width: 250, height: 250, maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-120x600", title: "Scanners 120×600", width: 120, height: 600, maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-728x90", title: "Scanners 728×90", width: 728, height: 90, maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG или SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-240x400", title: "Scanners 240×400", width: 240, height: 400, fileKind: "svg", maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-300x250", title: "Scanners 300×250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-250x250", title: "Scanners 250×250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-120x600", title: "Scanners 120×600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-728x90", title: "Scanners 728×90", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
 ];
 
 const AI: FormatSpec[] = [
@@ -335,14 +365,14 @@ const AI: FormatSpec[] = [
     maxKb: 51200,
     disclaimer: "omit",
     defaultOn: true,
-    hint: "1080×1920, до 10 с, до 50 МБ. Раскадровка из четырёх шотов, субтитры и закадровый голос. Сценарий — страховка от мошенничества в приложении, не оффер «140 дней». Дисклеймер не ставится. MP4 собирает scripts/assemble-ai-film.mjs.",
+    hint: "1080×1920, до 10 с, до 50 МБ. Ролик из пяти шотов с субтитрами на странице «Ресайзы». Выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion. Сценарий — страховка от мошенничества в приложении, не оффер «140 дней». Дисклеймер не ставится.",
   }),
 ];
 
 export const STARTER_FORMATS: FormatSpec[] = [...OOH, ...DOOH, ...DIGITAL, ...AI];
 
 const CHANNELS: Channel[] = ["ooh", "dooh", "digital", "ai"];
-const KINDS: FileKind[] = ["jpg", "png", "gif", "html", "tiff", "mp4"];
+const KINDS: FileKind[] = ["jpg", "png", "gif", "html", "tiff", "mp4", "svg", "webp"];
 const MODES: DisclaimerMode[] = ["required", "omit"];
 
 const CHANNEL_ALIASES: Record<string, Channel> = {
@@ -370,6 +400,8 @@ const KIND_ALIASES: Record<string, FileKind> = {
   tiff: "tiff",
   tif: "tiff",
   mp4: "mp4",
+  svg: "svg",
+  webp: "webp",
 };
 
 export function parseFormats(raw: unknown): FormatSpec[] {

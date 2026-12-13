@@ -2,20 +2,19 @@ import { DEFAULT_AI, type AiSettings, type GeminiApiMode, type ImageSize, type O
 import { AGE_MARK, DISCLAIMER, disclaimerText, OFFER_TITLE } from "../shared/brand";
 import { parseFormats, STARTER_FORMATS } from "../shared/formats";
 import { buildManifest, deliveryTree } from "../shared/naming";
-import { diagramRefusal, isLayoutDiagram, SELECT_MASTERS_COPY } from "../shared/masters";
+import { diagramRefusal, isLayoutDiagram, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason, type MasterLookup } from "../shared/masters";
 import { ROLE_LABEL } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
 import type { MasterInfo, PluginToUi, QaIssue, UiToPlugin } from "../shared/messages";
-import { outpaintImage } from "./gemini";
+import { generateStill, outpaintImage } from "./gemini";
 
 const GROUPS: { channel: Channel; title: string; meta: string }[] = [
   { channel: "ooh", title: "OOH · статика", meta: "TIFF и JPG-превью, лист «ТТ_Статика»" },
-  { channel: "dooh", title: "DOOH · цифра", meta: "кадр под MP4, плагин ролик не пишет" },
+  { channel: "dooh", title: "DOOH · цифра", meta: "кадр под MP4; Play на таймлайне Motion держит длительность" },
   { channel: "digital", title: "Digital", meta: "папка подрядчика, без первой строки дисклеймера" },
-  { channel: "ai", title: "AI-ролик", meta: "9:16, без дисклеймера, не оффер 140 дней" },
+  { channel: "ai", title: "AI-ролик", meta: "на «Ресайзы»: Play на таймлайне Motion" },
 ];
 
-const NEED_MASTERS = "Выделите на холсте KV_Trail и KV_Trail1. Слайды «Slide 16:9» выделять не нужно.";
 const NEED_FORMATS = "Включите хотя бы один формат на вкладке «Форматы».";
 
 let formats: FormatSpec[] = STARTER_FORMATS.map((format) => ({ ...format }));
@@ -26,7 +25,14 @@ let issues: QaIssue[] = [];
 let applyingAi = false;
 let busy = false;
 let selectionKnown = false;
+let scope: MasterLookup = "pending";
+let origin = "";
 let shownBlock = "";
+let shownInfo = "";
+let qaRan = false;
+let statusCore = "";
+let statusTail = "";
+let statusWarnings = 0;
 
 const selection = must<HTMLDivElement>("selection");
 const slots = must<HTMLDivElement>("slots");
@@ -94,6 +100,8 @@ window.onmessage = (event: MessageEvent) => {
   if (message.type === "selection") {
     selectionKnown = true;
     masters = message.masters;
+    scope = message.scope;
+    origin = message.origin ?? "";
     renderSlots();
     return;
   }
@@ -106,10 +114,17 @@ window.onmessage = (event: MessageEvent) => {
     return;
   }
   if (message.type === "generated") {
+    if (message.source) logLine(message.source);
     for (const warning of message.warnings) logLine(warning);
+    if (message.playback) logLine(message.playback);
     const painted = message.painted > 0 ? ` Фонов дорисовано: ${message.painted}.` : "";
-    const extra = message.warnings.length ? ` Замечания: ${message.warnings.length}.` : "";
-    setStatus(`Собрано кадров: ${message.count}.${painted}${extra}`);
+    const notes = (message.notes ?? []).join(" ");
+    const note = notes ? ` ${notes}` : "";
+    const from = message.source ? `${message.source} ` : "";
+    statusWarnings = message.warnings.length;
+    statusCore = `${from}Собрано кадров: ${message.count}.${painted}${note}`;
+    statusTail = message.playback ? ` ${message.playback}` : "";
+    publishPackStatus(statusWarnings);
     return;
   }
   if (message.type === "done") {
@@ -120,9 +135,15 @@ window.onmessage = (event: MessageEvent) => {
     void replyImage(message);
     return;
   }
+  if (message.type === "gen-still") {
+    void replyStill(message);
+    return;
+  }
   if (message.type === "qa") {
     issues = message.issues;
+    qaRan = true;
     renderQa();
+    publishPackStatus(statusWarnings + issues.length);
     showTab(issues.length > 0 ? "qa" : "ship");
     return;
   }
@@ -130,10 +151,7 @@ window.onmessage = (event: MessageEvent) => {
 };
 
 function blockReason(): string | null {
-  const diagram = masters.find((item) => isLayoutDiagram(item.name));
-  if (diagram) return diagramRefusal(diagram.name);
-  if (masters.length === 0) return NEED_MASTERS;
-  return null;
+  return selectionBlockReason(scope, masters.map((item) => item.name));
 }
 
 function refuse(text: string): void {
@@ -146,13 +164,22 @@ function syncBlockStatus(): void {
   const note = blockReason() ?? "";
   const current = status.textContent ?? "";
   const showingBlock = shownBlock !== "" && current === shownBlock;
+  const showingInfo = shownInfo !== "" && current === shownInfo;
   if (note) {
-    if (current === "" || showingBlock) setStatus(note, true);
+    if (current === "" || showingBlock || showingInfo) setStatus(note, true);
     shownBlock = note;
+    shownInfo = "";
     return;
   }
-  if (showingBlock) setStatus("");
+  if (origin) {
+    if (current === "" || showingBlock || showingInfo) setStatus(origin, false);
+    shownInfo = origin;
+    shownBlock = "";
+    return;
+  }
+  if (showingBlock || showingInfo) setStatus("");
   shownBlock = "";
+  shownInfo = "";
 }
 
 function onGenerate(): void {
@@ -160,9 +187,9 @@ function onGenerate(): void {
     refuse("Сборка уже идёт. Нажмите «Стоп», чтобы прервать.");
     return;
   }
-  const reason = blockReason();
-  if (reason) {
-    refuse(reason);
+  const diagram = scope === "selection" ? masters.find((item) => isLayoutDiagram(item.name)) : undefined;
+  if (diagram) {
+    refuse(diagramRefusal(diagram.name));
     return;
   }
   const chosen = chosenFormats();
@@ -171,7 +198,7 @@ function onGenerate(): void {
     showTab("formats");
     return;
   }
-  if (chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
+  if (masters.length > 0 && chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
     refuse("Для digital нужно имя подрядчика.");
     showTab("master");
     return;
@@ -199,21 +226,24 @@ function chosenFormats(): FormatSpec[] {
 }
 
 function renderSlots(): void {
-  const diagram = masters.find((item) => isLayoutDiagram(item.name));
+  const diagram = scope === "selection" ? masters.find((item) => isLayoutDiagram(item.name)) : undefined;
   syncBlockStatus();
-  selection.classList.toggle("bad", Boolean(diagram));
+  selection.classList.toggle("bad", Boolean(diagram) || scope === "missing");
   if (diagram) {
     selection.textContent = diagramRefusal(diagram.name);
     slots.innerHTML = "";
     return;
   }
   if (masters.length === 0) {
-    selection.textContent = SELECT_MASTERS_COPY;
+    selection.textContent = scope === "missing" ? NO_CONTRACTOR_MASTERS : SELECT_MASTERS_COPY;
     slots.innerHTML = "";
     return;
   }
   selection.innerHTML = masters
-    .map((item) => `<strong>${escapeHtml(item.name)}</strong> — ${item.width}×${item.height}`)
+    .map((item) => {
+      const page = item.page ? ` · страница «${escapeHtml(item.page)}»` : "";
+      return `<strong>${escapeHtml(item.name)}</strong> — ${item.width}×${item.height}${page}`;
+    })
     .join("<br>");
   const roles = masters[0].slots.map((slot) => slot.role);
   slots.innerHTML = roles.map((role) => {
@@ -306,9 +336,16 @@ function renderTree(): void {
   tree.textContent = deliveryTree(manifest.files);
 }
 
+function publishPackStatus(remarkCount: number): void {
+  if (!statusCore) return;
+  setStatus(`${statusCore} Замечания: ${remarkCount}.${statusTail}`);
+}
+
 function renderQa(): void {
   if (issues.length === 0) {
-    qaList.innerHTML = `<div class="hint">После сборки здесь появятся ошибки охранных полей, иерархии, дисклеймера и полноты пакета.</div>`;
+    qaList.innerHTML = qaRan
+      ? `<div class="hint">Замечаний нет.</div>`
+      : `<div class="hint">После сборки здесь появятся ошибки охранных полей, иерархии, дисклеймера и полноты пакета.</div>`;
     return;
   }
   qaList.innerHTML = issues.map((item, index) => {
@@ -356,13 +393,28 @@ function showTab(name: string): void {
   });
 }
 
+function safeLabel(format: FormatSpec): string {
+  const left = format.safeLeftPx;
+  const right = format.safeRightPx;
+  const top = format.safeTopPx;
+  const bottom = format.safeBottomPx;
+  if (left == null && right == null && top == null && bottom == null) return `поле ${format.safePx}px`;
+  const l = left ?? 0;
+  const r = right ?? l;
+  const t = top ?? 0;
+  const b = bottom ?? t;
+  if (l === r && t === b && l === t) return `поле ${l}px`;
+  if (l === r && t === b) return `поле ${l}px по бокам, ${t}px сверху и снизу`;
+  return `поле слева ${l}, справа ${r}, сверху ${t}, снизу ${b}`;
+}
+
 function meta(format: FormatSpec): string {
   const bits: string[] = [];
   if (format.channel === "ooh") {
-    bits.push(`${format.sizeLabel} мм`, `кадр ${format.widthPx}×${format.heightPx}`, `поле ${format.safePx}px`);
+    bits.push(`${format.sizeLabel} мм`, `кадр ${format.widthPx}×${format.heightPx}`, safeLabel(format));
     if (format.dpi) bits.push(`${format.dpi} dpi`);
   } else {
-    bits.push(`${format.widthPx}×${format.heightPx}`, `поле ${format.safePx}px`, format.fileKind);
+    bits.push(`${format.widthPx}×${format.heightPx}`, safeLabel(format), format.fileKind);
   }
   if (format.durationSec) bits.push(`${format.durationSec} с`);
   if (format.maxKb) bits.push(format.maxKb % 1024 === 0 ? `до ${format.maxKb / 1024} МБ` : `до ${format.maxKb} КБ`);
@@ -415,6 +467,19 @@ function logLine(text: string): void {
 async function replyImage(message: Extract<PluginToUi, { type: "gen" }>): Promise<void> {
   try {
     const bytes = await outpaintImage(message.bytes, message.ratio, message.settings);
+    send({ type: "gen-result", id: message.id, bytes });
+  } catch (error) {
+    send({
+      type: "gen-result",
+      id: message.id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+}
+
+async function replyStill(message: Extract<PluginToUi, { type: "gen-still" }>): Promise<void> {
+  try {
+    const bytes = await generateStill(message.prompt, message.ratio, message.settings);
     send({ type: "gen-result", id: message.id, bytes });
   } catch (error) {
     send({

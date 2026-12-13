@@ -76,6 +76,10 @@
       widthPx,
       heightPx,
       safePx: Math.max(insetX, insetY),
+      safeTopPx: insetY,
+      safeRightPx: insetX,
+      safeBottomPx: insetY,
+      safeLeftPx: insetX,
       fileKind: "tiff",
       disclaimer: "required",
       defaultOn: (_a = args.defaultOn) != null ? _a : false,
@@ -99,6 +103,10 @@
       widthPx: args.width,
       heightPx: args.height,
       safePx: (_c = args.safePx) != null ? _c : stated > 0 ? stated : area,
+      safeTopPx: args.safeTopPx,
+      safeRightPx: args.safeRightPx,
+      safeBottomPx: args.safeBottomPx,
+      safeLeftPx: args.safeLeftPx,
       fileKind: "mp4",
       disclaimer: args.disclaimer,
       defaultOn: (_d = args.defaultOn) != null ? _d : false,
@@ -118,13 +126,18 @@
       widthPx: args.width,
       heightPx: args.height,
       safePx: (_b = args.safePx) != null ? _b : 0,
+      safeTopPx: args.safeTopPx,
+      safeRightPx: args.safeRightPx,
+      safeBottomPx: args.safeBottomPx,
+      safeLeftPx: args.safeLeftPx,
       fileKind: (_c = args.fileKind) != null ? _c : "jpg",
       disclaimer: (_d = args.disclaimer) != null ? _d : "required",
       defaultOn: (_e = args.defaultOn) != null ? _e : false,
       hint: args.hint,
       maxKb: args.maxKb,
       maxTextShare: args.maxTextShare,
-      adLabel: args.adLabel
+      adLabel: args.adLabel,
+      ageMark: args.ageMark
     };
   }
   var OOH = [
@@ -250,8 +263,12 @@
       durationSec: 10,
       disclaimer: "required",
       disclaimerPx: 12,
-      safePx: 100,
-      hint: "1000\xD7500, \u0432 \u0441\u043A\u043E\u0431\u043A\u0430\u0445 \u0422\u0422 800\xD7400. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
+      safePx: 0,
+      safeTopPx: 50,
+      safeBottomPx: 50,
+      safeLeftPx: 100,
+      safeRightPx: 100,
+      hint: "1000\xD7500, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043F\u043E\u043B\u0435 800\xD7400 \u043F\u043E \u0446\u0435\u043D\u0442\u0440\u0443: 100 px \u0441\u043B\u0435\u0432\u0430 \u0438 \u0441\u043F\u0440\u0430\u0432\u0430, 50 px \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
     }),
     motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6\xD73 1440\xD7720 \xB7 10 \u0441", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440\xD7720, 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
     motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
@@ -282,11 +299,11 @@
     banner({ id: "dig-vk-600x600", title: "VK 1:1", width: 600, height: 600, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
     banner({ id: "dig-vk-1080x1350", title: "VK 4:5", width: 1080, height: 1350, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
     banner({ id: "dig-vk-1080x607", title: "VK 16:9", width: 1080, height: 607, maxKb: 1024, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
-    banner({ id: "dig-vk-256x256", title: "VK \u0438\u043A\u043E\u043D\u043A\u0430", width: 256, height: 256, maxKb: 1024, hint: "\u0418\u043A\u043E\u043D\u043A\u0430 256\xD7256, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-vk-256x256", title: "VK \u0438\u043A\u043E\u043D\u043A\u0430", width: 256, height: 256, maxKb: 1024, disclaimer: "omit", ageMark: false, hint: "\u0418\u043A\u043E\u043D\u043A\u0430 256\xD7256, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043E\u0444\u0444\u0435\u0440\u0430 \u0438 18+ \u043D\u0435 \u0441\u0442\u0430\u0432\u044F\u0442\u0441\u044F." }),
     banner({ id: "dig-avito-n-600x1200", title: "Avito \u043D\u0430\u0442\u0438\u0432 1:2", width: 600, height: 1200, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-avito-n-472x628", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:4", width: 472, height: 628, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-avito-n-720x240", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:1", width: 720, height: 240, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
-    banner({ id: "dig-avito-logo-50x50", title: "Avito \u043B\u043E\u0433\u043E\u0442\u0438\u043F", width: 50, height: 50, maxKb: 250, hint: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438 50\xD750, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPEG \u0438\u043B\u0438 PNG, \u0434\u043E 250 \u041A\u0411." }),
+    banner({ id: "dig-avito-logo-50x50", title: "Avito \u043B\u043E\u0433\u043E\u0442\u0438\u043F", width: 50, height: 50, maxKb: 250, disclaimer: "omit", ageMark: false, hint: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438 50\xD750, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPEG \u0438\u043B\u0438 PNG, \u0434\u043E 250 \u041A\u0411. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043E\u0444\u0444\u0435\u0440\u0430 \u0438 18+ \u043D\u0435 \u0441\u0442\u0430\u0432\u044F\u0442\u0441\u044F." }),
     ...PROGRAMMATIC.map(([width, height, on]) => banner({
       id: `dig-prg-${width}x${height}`,
       title: `Programmatic ${width}\xD7${height}`,
@@ -307,7 +324,7 @@
     banner({ id: "dig-avito-m-472x472", title: "Avito \u043C\u0435\u0434\u0438\u0430 472\xD7472", width: 472, height: 472, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-avito-m-1372x512", title: "Avito \u043C\u0435\u0434\u0438\u0430 1372\xD7512", width: 1372, height: 512, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-fm-1000x750", title: "Formats Media \u0422\u0413\u0411", width: 1e3, height: 750, maxKb: 1024, hint: "\u0422\u0413\u0411 4:3, 1000\xD7750. JPG \u0438\u043B\u0438 PNG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-gnezdo-400x400", title: "Gnezdo \u0422\u0413\u0411", width: 400, height: 400, maxKb: 200, hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7400. JPEG, PNG \u0438\u043B\u0438 WEBP.", adLabel: AD_LABEL }),
+    banner({ id: "dig-gnezdo-400x400", title: "Gnezdo \u0422\u0413\u0411", width: 400, height: 400, fileKind: "webp", maxKb: 200, hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7400. \u0421\u0434\u0430\u0447\u0430 \u2014 WEBP \u0434\u043E 200 \u041A\u0411. \u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG, \u043D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 WEBP \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/convert-delivery.mjs.", adLabel: AD_LABEL }),
     banner({
       id: "dig-rent-400x300",
       title: "Native Rent 4:3",
@@ -315,15 +332,19 @@
       height: 300,
       maxKb: 400,
       disclaimer: "omit",
-      safePx: 30,
+      safePx: 0,
+      safeTopPx: 30,
+      safeBottomPx: 30,
+      safeLeftPx: 0,
+      safeRightPx: 0,
       hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7300, \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C. \u0412 \u0422\u0422 \u0443 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043F\u0440\u043E\u0447\u0435\u0440\u043A. \u0417\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u0432 \u0446\u0435\u043D\u0442\u0440\u0435: \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443 \u043C\u043E\u0436\u0435\u0442 \u0441\u0440\u0435\u0437\u0430\u0442\u044C\u0441\u044F \u0434\u043E 10%, \u043F\u043E \u0431\u043E\u043A\u0430\u043C \u043D\u0435\u0442.",
       adLabel: AD_LABEL
     }),
-    banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL })
+    banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, fileKind: "svg", maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL })
   ];
   var AI = [
     motion({
@@ -336,12 +357,12 @@
       maxKb: 51200,
       disclaimer: "omit",
       defaultOn: true,
-      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 \u0438\u0437 \u0447\u0435\u0442\u044B\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432, \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs."
+      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432 \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
     })
   ];
   var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
   var CHANNELS = ["ooh", "dooh", "digital", "ai"];
-  var KINDS = ["jpg", "png", "gif", "html", "tiff", "mp4"];
+  var KINDS = ["jpg", "png", "gif", "html", "tiff", "mp4", "svg", "webp"];
   var MODES = ["required", "omit"];
   var CHANNEL_ALIASES = {
     ooh: "ooh",
@@ -366,7 +387,9 @@
     htm: "html",
     tiff: "tiff",
     tif: "tiff",
-    mp4: "mp4"
+    mp4: "mp4",
+    svg: "svg",
+    webp: "webp"
   };
   function parseFormats(raw) {
     const rows = asRows(raw);
@@ -526,17 +549,99 @@
     return key === "1" || key === "true" || key === "\u0434\u0430" || key === "yes";
   }
 
+  // src/shared/masters.ts
+  var NO_CONTRACTOR_MASTERS = "\u0412 \u044D\u0442\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 KV_Trail \u0438 KV_Trail1. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043F\u043B\u0430\u0433\u0438\u043D \u0442\u0430\u043C. \u041F\u0443\u0441\u0442\u043E\u0439 \u0445\u043E\u043B\u0441\u0442 \u044D\u0442\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0451\u0442.";
+  var DOCUMENT_MASTER_SOURCE = "\u0421\u0431\u043E\u0440\u043A\u0430 \u0438\u0434\u0451\u0442 \u0441 KV_Trail \u0438 KV_Trail1 \u0438\u0437 \u044D\u0442\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430.";
+  var FALLBACK_NAMES = /* @__PURE__ */ new Set([
+    "\u043C\u0430\u0441\u0442\u0435\u0440 \u2014 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430",
+    "\u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u2014 \u043D\u0435 kv_trail"
+  ]);
+  function normalize(name) {
+    return name.trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
+  }
+  function isLayoutDiagram(name) {
+    return normalize(name).startsWith("slide 16:9");
+  }
+  function diagramRefusal(name) {
+    return `\xAB${name}\xBB \u2014 \u044D\u0442\u043E \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0430 \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438\u043B\u0438 KV_Trail1.`;
+  }
+  function masterPageNote(masters, currentPage) {
+    var _a, _b;
+    const away = masters.filter((master) => master.page && master.page !== currentPage);
+    if (away.length === 0) return null;
+    const groups = /* @__PURE__ */ new Map();
+    for (const master of away) {
+      const page = (_a = master.page) != null ? _a : "";
+      const names = (_b = groups.get(page)) != null ? _b : [];
+      names.push(master.name);
+      groups.set(page, names);
+    }
+    const parts = [];
+    groups.forEach((names, page) => {
+      const verb = names.length > 1 ? "\u0432\u0437\u044F\u0442\u044B" : "\u0432\u0437\u044F\u0442";
+      parts.push(`${names.join(" \u0438 ")} ${verb} \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B \xAB${page}\xBB`);
+    });
+    const pronoun = away.length > 1 ? "\u0438\u0445" : "\u0435\u0433\u043E";
+    return `${parts.join("; ")}. \u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C ${pronoun} \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.`;
+  }
+  function contractorMasterKind(name) {
+    const normalized = normalize(name);
+    if (normalized === "kv_trail1" || normalized.startsWith("kv_trail1 ") || normalized.startsWith("kv_trail1_")) {
+      return "vertical";
+    }
+    if (normalized === "kv_trail" || normalized.startsWith("kv_trail ") || normalized.startsWith("kv_trail_")) {
+      return "horizontal";
+    }
+    return null;
+  }
+  function isFallbackMasterName(name) {
+    return FALLBACK_NAMES.has(normalize(name));
+  }
+  function masterScore(node) {
+    const kind = contractorMasterKind(node.name);
+    const exact = kind === "vertical" ? "kv_trail1" : "kv_trail";
+    const bonus = normalize(node.name) === exact ? 1e12 : 0;
+    return bonus + Math.max(0, node.width) * Math.max(0, node.height);
+  }
+  function chooseContractorMasters(nodes, preferred) {
+    const best = /* @__PURE__ */ new Map();
+    for (const node of nodes) {
+      const kind = contractorMasterKind(node.name);
+      if (!kind) continue;
+      const current = best.get(kind);
+      if (!current || preferMaster(node, current, preferred)) best.set(kind, node);
+    }
+    const ordered = [];
+    const horizontal = best.get("horizontal");
+    const vertical = best.get("vertical");
+    if (horizontal) ordered.push(horizontal);
+    if (vertical) ordered.push(vertical);
+    return ordered;
+  }
+  function preferMaster(candidate, current, preferred) {
+    const candidatePick = (preferred == null ? void 0 : preferred.has(candidate)) ? 1 : 0;
+    const currentPick = (preferred == null ? void 0 : preferred.has(current)) ? 1 : 0;
+    if (candidatePick !== currentPick) return candidatePick > currentPick;
+    return masterScore(candidate) > masterScore(current);
+  }
+
   // src/plugin/bridge.ts
   var pending = /* @__PURE__ */ new Map();
   var sequence = 0;
   function requestImage(payload) {
+    return enqueue("gen", payload, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0438");
+  }
+  function requestStill(payload) {
+    return enqueue("gen-still", payload, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442 \u043A\u0430\u0434\u0440\u0430");
+  }
+  function enqueue(type, payload, timeoutMessage) {
     const id = sequence + 1;
     sequence = id;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         if (!pending.has(id)) return;
         pending.delete(id);
-        reject(new Error("\u0442\u0430\u0439\u043C\u0430\u0443\u0442 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0438"));
+        reject(new Error(timeoutMessage));
       }, 25e4);
       pending.set(id, {
         resolve: (bytes) => {
@@ -548,13 +653,7 @@
           reject(error);
         }
       });
-      figma.ui.postMessage({
-        type: "gen",
-        id,
-        bytes: payload.bytes,
-        ratio: payload.ratio,
-        settings: payload.settings
-      });
+      figma.ui.postMessage(__spreadValues({ type, id }, payload));
     });
   }
   function settleImage(id, error, bytes) {
@@ -613,17 +712,17 @@
     ["logo", "ozon bank line"],
     ["logo", "ic_m_multicolor_heart_filled"]
   ];
-  function normalize(name) {
+  function normalize2(name) {
     return name.trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
   }
   function isProtectedVisual(name) {
-    const normalized = normalize(name);
+    const normalized = normalize2(name);
     if (normalized === "kv" || /^kv[\s._-]/.test(normalized)) return true;
     return /^140[\s._-]*1(?:\.[a-z0-9]+)?$/.test(normalized);
   }
   function roleFromName(name) {
     var _a;
-    const normalized = normalize(name);
+    const normalized = normalize2(name);
     if (!normalized) return null;
     if (isProtectedVisual(normalized)) return "visual";
     for (const [role, phrase] of PHRASES) {
@@ -712,18 +811,22 @@
   }
   function placeLayer(box, masterW, masterH, width, height, clamp, inset) {
     if (box.w <= 0 || box.h <= 0 || masterW <= 0 || masterH <= 0) return { k: 1, x: box.x, y: box.y };
+    const insetX = typeof inset === "number" ? inset : inset.x;
+    const insetY = typeof inset === "number" ? inset : inset.y;
     const scale = Math.sqrt(width * height / (masterW * masterH));
-    let factor = scale;
+    let factor = scale > 0 ? scale : 1;
     if (clamp) {
-      if (box.w * factor > width * 0.92) factor = width * 0.92 / box.w;
-      if (box.h * factor > height * 0.92) factor = height * 0.92 / box.h;
+      const roomW = Math.max(1, width - insetX * 2);
+      const roomH = Math.max(1, height - insetY * 2);
+      factor = Math.min(factor, roomW / box.w, roomH / box.h);
     }
+    if (!(factor > 0)) factor = 1;
     const nextW = box.w * factor;
     const nextH = box.h * factor;
     return {
-      k: Math.max(0.01, factor),
-      x: axisPos(box.x, box.w, masterW, width, nextW, scale, clamp, inset),
-      y: axisPos(box.y, box.h, masterH, height, nextH, scale, clamp, inset)
+      k: factor,
+      x: axisPos(box.x, box.w, masterW, width, nextW, factor, clamp, insetX),
+      y: axisPos(box.y, box.h, masterH, height, nextH, factor, clamp, insetY)
     };
   }
   function isFullBleed(box, masterW, masterH) {
@@ -818,6 +921,231 @@
     return merged;
   }
 
+  // src/shared/checks.ts
+  function outsideSafe(box, frame, inset, tolerance = 1) {
+    const pad = typeof inset === "number" ? { top: inset, right: inset, bottom: inset, left: inset } : inset;
+    return box.x < pad.left - tolerance || box.y < pad.top - tolerance || box.x + box.w > frame.w - pad.right + tolerance || box.y + box.h > frame.h - pad.bottom + tolerance;
+  }
+  function expectsAgeMark(spec) {
+    var _a;
+    return (_a = spec.ageMark) != null ? _a : spec.channel !== "ai";
+  }
+  function readingOrderIssues(sizes) {
+    const issues = [];
+    const { headline, subhead, disclaimer } = sizes;
+    if (headline != null && subhead != null && headline <= subhead) {
+      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u043F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430");
+    }
+    if (subhead != null && disclaimer != null && subhead <= disclaimer) {
+      issues.push("\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
+    }
+    if (headline != null && disclaimer != null && headline <= disclaimer) {
+      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
+    }
+    return issues;
+  }
+  function overlapRatio(a, b) {
+    const width = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const height = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const area = a.w * a.h;
+    if (area <= 0) return 0;
+    return width * height / area;
+  }
+  var PLACEHOLDER = /lorem|ipsum|\bxxx+\b|todo|placeholder|ваш текст|текст заголовка/i;
+  function proofIssues(text) {
+    const issues = [];
+    if (PLACEHOLDER.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430");
+    if (/[ \t]{2,}/.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0434\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u0440\u043E\u0431\u0435\u043B");
+    return issues;
+  }
+  function offerMissing(text) {
+    return !/льгот/i.test(text) && !/140/.test(text);
+  }
+  var LIMITATION_NOTICE = [
+    /шрифта мастера нет/i,
+    /ключ gemini не указан/i,
+    /коммерческие кадры ролика нужны от gemini/i,
+    /видеослой в файл не вставлен/i,
+    /узкий формат/i,
+    /оста[её]тся черновиком/i,
+    /таймлайн motion не записался/i,
+    /таймлайн motion на кадре/i
+  ];
+  function isLimitationNotice(text) {
+    return LIMITATION_NOTICE.some((pattern) => pattern.test(text));
+  }
+  function countedRemarks(messages) {
+    return messages.filter((text) => !isLimitationNotice(text));
+  }
+  var OVERLAP_SLOTS = ["logo", "headline", "subhead", "cta", "visual", "disclaimer", "age"];
+  function overlayAllowed(slot, other, name) {
+    if (other !== "visual") return false;
+    return slot === "age" || /heart/i.test(name);
+  }
+  function blockingOverlap(a, b) {
+    if (a.slot === b.slot) return false;
+    if (overlayAllowed(a.slot, b.slot, a.name) || overlayAllowed(b.slot, a.slot, b.name)) return false;
+    return Math.max(overlapRatio(a, b), overlapRatio(b, a)) > 0.03;
+  }
+  function intersects(a, b) {
+    return overlapRatio(a, b) > 0 || overlapRatio(b, a) > 0;
+  }
+  var ART_BLOCKERS = ["logo", "headline", "subhead", "cta", "disclaimer"];
+  function artRoomFor(blocks, frameW, frameH, pad) {
+    const safe = safeRegion(frameW, frameH, pad);
+    const blockers = blocks.filter((block) => ART_BLOCKERS.includes(block.slot));
+    const rightEdge = blockers.reduce((edge, block) => Math.max(edge, block.x + block.w), safe.x);
+    const rightW = safe.x + safe.w - rightEdge;
+    const bottomBar = blockers.find((block) => block.slot === "disclaimer" && block.w >= safe.w * 0.55 && block.y > safe.y + safe.h * 0.35);
+    if (rightW >= safe.w * 0.12 && rightW >= 24) {
+      let y2 = safe.y;
+      let bottom2 = safe.y + safe.h;
+      if (bottomBar) bottom2 = Math.min(bottom2, bottomBar.y);
+      return { x: rightEdge, y: y2, w: Math.max(1, rightW), h: Math.max(1, bottom2 - y2) };
+    }
+    const under = blockers.filter((block) => block.slot !== "disclaimer").reduce((edge, block) => Math.max(edge, block.y + block.h), safe.y);
+    let y = under;
+    let bottom = safe.y + safe.h;
+    if (bottomBar) bottom = Math.min(bottom, bottomBar.y);
+    if (bottom - y < 8) {
+      if (bottomBar && bottomBar.y - safe.y >= 8) return { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, bottomBar.y - safe.y) };
+      return safe;
+    }
+    return { x: safe.x, y, w: safe.w, h: Math.max(1, bottom - y) };
+  }
+  function clearRoom(obstacle, frameW, frameH) {
+    const options = [];
+    if (obstacle.y > 1) options.push({ x: 0, y: 0, w: frameW, h: obstacle.y });
+    const below = obstacle.y + obstacle.h;
+    if (below < frameH - 1) options.push({ x: 0, y: below, w: frameW, h: frameH - below });
+    if (obstacle.x > 1) options.push({ x: 0, y: 0, w: obstacle.x, h: frameH });
+    const right = obstacle.x + obstacle.w;
+    if (right < frameW - 1) options.push({ x: right, y: 0, w: frameW - right, h: frameH });
+    const pool = options.filter((option) => option.w >= 4 && option.h >= 4);
+    if (pool.length === 0) return frameBox(frameW, frameH);
+    return pool.reduce((best, option) => option.w * option.h > best.w * best.h ? option : best);
+  }
+  function frameBox(frameW, frameH) {
+    return { x: 0, y: 0, w: Math.max(1, frameW), h: Math.max(1, frameH) };
+  }
+  function safeRegion(frameW, frameH, pad) {
+    return {
+      x: pad.left,
+      y: pad.top,
+      w: Math.max(1, frameW - pad.left - pad.right),
+      h: Math.max(1, frameH - pad.top - pad.bottom)
+    };
+  }
+  function regionFor(block, frameW, frameH, pad) {
+    if (block.slot === "visual" || block.slot === "disclaimer" || block.slot === "age") return frameBox(frameW, frameH);
+    return safeRegion(frameW, frameH, pad);
+  }
+  function fitInside(block, region) {
+    let w = block.w;
+    let h = block.h;
+    if (w > region.w) {
+      const k = region.w / Math.max(1, w);
+      w = region.w;
+      h *= k;
+    }
+    if (h > region.h) {
+      const k = region.h / Math.max(1, h);
+      h *= k;
+      w *= k;
+    }
+    w = Math.max(1, w);
+    h = Math.max(1, h);
+    const x = Math.min(Math.max(region.x, block.x), region.x + region.w - w);
+    const y = Math.min(Math.max(region.y, block.y), region.y + region.h - h);
+    return __spreadProps(__spreadValues({}, block), { x, y, w, h });
+  }
+  function pushOut(mover, obstacle, frameW, frameH) {
+    const next = __spreadValues({}, mover);
+    const overlapW = Math.min(mover.x + mover.w, obstacle.x + obstacle.w) - Math.max(mover.x, obstacle.x);
+    const overlapH = Math.min(mover.y + mover.h, obstacle.y + obstacle.h) - Math.max(mover.y, obstacle.y);
+    if (overlapH <= overlapW) {
+      if (mover.y + mover.h / 2 <= obstacle.y + obstacle.h / 2) next.y = obstacle.y - mover.h;
+      else next.y = obstacle.y + obstacle.h;
+    } else if (mover.x + mover.w / 2 <= obstacle.x + obstacle.w / 2) next.x = obstacle.x - mover.w;
+    else next.x = obstacle.x + obstacle.w;
+    next.x = Math.min(Math.max(0, next.x), Math.max(0, frameW - next.w));
+    next.y = Math.min(Math.max(0, next.y), Math.max(0, frameH - next.h));
+    return next;
+  }
+  var MOVE_RANK = {
+    logo: 0,
+    disclaimer: 1,
+    headline: 2,
+    subhead: 3,
+    cta: 4,
+    age: 5,
+    visual: 6
+  };
+  function separatePair(a, b, frameW, frameH, pad) {
+    var _a, _b;
+    if (!blockingOverlap(a, b)) return null;
+    if (a.slot === "visual" || b.slot === "visual") {
+      const visualIsA = a.slot === "visual";
+      const visual = visualIsA ? a : b;
+      const other = visualIsA ? b : a;
+      let fitted = fitInside(visual, clearRoom(other, frameW, frameH));
+      if (blockingOverlap(fitted, other)) {
+        fitted = fitInside(__spreadProps(__spreadValues({}, fitted), { w: Math.max(4, fitted.w * 0.85), h: Math.max(4, fitted.h * 0.85) }), clearRoom(other, frameW, frameH));
+      }
+      return visualIsA ? { a: fitted, b: other } : { a: other, b: fitted };
+    }
+    const moveA = ((_a = MOVE_RANK[a.slot]) != null ? _a : 4) >= ((_b = MOVE_RANK[b.slot]) != null ? _b : 4);
+    const mover = moveA ? a : b;
+    const obstacle = moveA ? b : a;
+    let pushed = fitInside(pushOut(mover, obstacle, frameW, frameH), regionFor(mover, frameW, frameH, pad));
+    if (blockingOverlap(pushed, obstacle)) {
+      const shrunk = __spreadProps(__spreadValues({}, pushed), {
+        w: Math.max(4, pushed.w * 0.85),
+        h: Math.max(4, pushed.h * 0.85)
+      });
+      pushed = fitInside(pushOut(shrunk, obstacle, frameW, frameH), regionFor(shrunk, frameW, frameH, pad));
+    }
+    return moveA ? { a: pushed, b } : { a, b: pushed };
+  }
+  function placeBadge(block, obstacles, frameW, frameH) {
+    const fitted = fitInside(block, frameBox(frameW, frameH));
+    const spots = [
+      fitted,
+      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: 0 }),
+      __spreadProps(__spreadValues({}, fitted), { x: 0, y: 0 }),
+      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) }),
+      __spreadProps(__spreadValues({}, fitted), { x: 0, y: Math.max(0, frameH - fitted.h) })
+    ];
+    const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
+    const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
+    if (free) return free;
+    const offArt = inside.find((spot) => obstacles.filter((item) => item.slot === "visual").every((item) => !intersects(spot, item)));
+    return offArt != null ? offArt : fitted;
+  }
+  function settleBlocks(blocks, frameW, frameH, pad) {
+    const room = artRoomFor(blocks, frameW, frameH, pad);
+    const next = blocks.map((block) => block.slot === "visual" ? fitInside(__spreadValues({}, block), room) : fitInside(__spreadValues({}, block), regionFor(block, frameW, frameH, pad)));
+    for (let pass = 0; pass < 16; pass += 1) {
+      let moved = false;
+      for (let i = 0; i < next.length; i += 1) {
+        for (let j = i + 1; j < next.length; j += 1) {
+          const pair = separatePair(next[i], next[j], frameW, frameH, pad);
+          if (!pair) continue;
+          if (pair.a !== next[i] || pair.b !== next[j]) moved = true;
+          next[i] = pair.a;
+          next[j] = pair.b;
+        }
+      }
+      if (!moved) break;
+    }
+    const obstacles = next.filter((block) => block.slot === "visual" || block.slot === "disclaimer" || block.slot === "logo" || block.slot === "headline");
+    for (let index = 0; index < next.length; index += 1) {
+      if (next[index].slot !== "age") continue;
+      next[index] = placeBadge(next[index], obstacles, frameW, frameH);
+    }
+    return next;
+  }
+
   // src/shared/layout.ts
   function aspectOf(width, height) {
     const ratio = width / height;
@@ -842,13 +1170,14 @@
     const maxY = Math.max(...items.map((item) => item.y + item.h));
     const blockW = Math.max(1, maxX - minX);
     const blockH = Math.max(1, maxY - minY);
-    const k = Math.min(zone.w / blockW, zone.h / blockH);
+    const fitted = Math.min(zone.w / blockW, zone.h / blockH);
+    const k = fitted > 0 ? fitted : 1;
     const usedW = blockW * k;
     const usedH = blockH * k;
     const originX = anchor === "center" ? zone.x + (zone.w - usedW) / 2 : zone.x;
     const originY = anchor === "center" ? zone.y + (zone.h - usedH) / 2 : zone.y;
     return items.map((item) => ({
-      k: Math.max(0.01, k),
+      k,
       x: originX + (item.x - minX) * k,
       y: originY + (item.y - minY) * k
     }));
@@ -857,30 +1186,85 @@
     if (!(logoHeight > 0)) return 0;
     return Math.round(logoHeight * (stacked ? 1 / 3 : 1));
   }
-  function shiftLogoBlock(boxes, frameW, frameH, safePx) {
-    if (boxes.length === 0 || frameW <= 0 || frameH <= 0) return boxes.map((box) => ({ x: box.x, y: box.y }));
-    const primary = boxes.reduce((best, box) => box.w * box.h > best.w * best.h ? box : best);
-    const inset = Math.max(0, safePx, edgeMarginPx(primary.h, primary.h > primary.w));
-    const minX = Math.min(...boxes.map((box) => box.x));
-    const minY = Math.min(...boxes.map((box) => box.y));
-    const maxR = Math.max(...boxes.map((box) => box.x + box.w));
-    const maxB = Math.max(...boxes.map((box) => box.y + box.h));
-    let dx = inset - minX;
-    if (maxR + dx > frameW) dx -= maxR + dx - frameW;
-    if (minX + dx < 0) dx = -minX;
-    let dy = minY < inset ? inset - minY : 0;
-    if (maxB + dy > frameH) dy -= maxB + dy - frameH;
-    if (minY + dy < 0) dy = -minY;
-    return boxes.map((box) => ({ x: box.x + dx, y: box.y + dy }));
+  function disclaimerBandPx(width, height, safeH, statedPx = 0) {
+    const areaFloor = Math.ceil(Math.max(0, height) * DISCLAIMER_MIN_AREA);
+    const aspect = aspectOf(width, height);
+    const ratio = aspect === "strip" ? 0.36 : aspect === "skyscraper" ? 0.2 : 0.16;
+    const designed = Math.max(20, Math.round(Math.max(0, height) * ratio));
+    const room = Math.max(4, Math.round(Math.max(0, safeH)));
+    const band = Math.max(areaFloor, statedPx, Math.min(designed, Math.round(room * 0.42)));
+    return Math.max(4, Math.min(band, room));
+  }
+  function uniformInset(width, height, inset) {
+    const safe = Math.max(0, Math.min(inset, Math.floor(width / 4), Math.floor(height / 4)));
+    return { top: safe, right: safe, bottom: safe, left: safe };
+  }
+  function safeInsets(width, height, format) {
+    var _a, _b, _c, _d;
+    const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+    if (!custom) return uniformInset(width, height, format.safePx);
+    return {
+      top: Math.max(0, (_a = format.safeTopPx) != null ? _a : 0),
+      right: Math.max(0, (_b = format.safeRightPx) != null ? _b : 0),
+      bottom: Math.max(0, (_c = format.safeBottomPx) != null ? _c : 0),
+      left: Math.max(0, (_d = format.safeLeftPx) != null ? _d : 0)
+    };
   }
   function safeBounds(width, height, inset) {
-    const safe = Math.max(0, Math.min(inset, Math.floor(width / 4), Math.floor(height / 4)));
+    const pad = typeof inset === "number" ? uniformInset(width, height, inset) : inset;
     return {
-      x: safe,
-      y: safe,
-      w: Math.max(1, width - safe * 2),
-      h: Math.max(1, height - safe * 2)
+      x: pad.left,
+      y: pad.top,
+      w: Math.max(1, width - pad.left - pad.right),
+      h: Math.max(1, height - pad.top - pad.bottom)
     };
+  }
+  function disclaimerBarBox(frameW, frameH, safe, statedPx = 0) {
+    const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+    const designed = disclaimerBandPx(frameW, frameH, safe.h, statedPx);
+    const width = Math.max(1, Math.round(Math.min(frameW, safe.w)));
+    const room = Math.max(1, Math.round(Math.min(safe.h, frameH)));
+    const needed = Math.ceil(minArea / width);
+    if (needed <= room) {
+      const height2 = Math.min(room, Math.max(designed, needed, 4));
+      const y = Math.round(safe.y + safe.h - height2);
+      return {
+        x: Math.round(safe.x),
+        y: Math.max(0, Math.min(y, frameH - height2)),
+        w: width,
+        h: height2
+      };
+    }
+    const fullW = Math.max(1, Math.round(frameW));
+    const height = Math.min(frameH, Math.max(4, designed, Math.ceil(minArea / fullW)));
+    return { x: 0, y: Math.max(0, frameH - height), w: fullW, h: height };
+  }
+  function growDisclaimerBox(frameW, frameH, band, textH, pad) {
+    const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+    let w = Math.max(1, band.w);
+    let h = Math.max(4, band.h, textH + pad * 2);
+    let x = band.x;
+    let y = band.y + band.h - h;
+    if (w * h < minArea) {
+      const taller = Math.ceil(minArea / w);
+      if (taller <= frameH) {
+        y -= taller - h;
+        h = taller;
+      } else {
+        x = 0;
+        w = Math.max(1, frameW);
+        h = Math.min(frameH, Math.max(h, Math.ceil(minArea / w)));
+        y = frameH - h;
+      }
+    }
+    if (y < 0) {
+      h += y;
+      y = 0;
+    }
+    if (y + h > frameH) h = frameH - y;
+    if (x < 0) x = 0;
+    if (x + w > frameW) w = frameW - x;
+    return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
   }
   var SPLIT_RATIO = 1.4;
   function compositionOf(width, height) {
@@ -889,6 +1273,7 @@
     return "stack";
   }
   function planFrame(input, statedLegalPx = 0) {
+    var _a;
     const W = Math.max(1, input.width);
     const H = Math.max(1, input.height);
     const composition = compositionOf(W, H);
@@ -908,29 +1293,37 @@
     logoH = Math.max(4, logoH);
     const logoW = logoH * aspect;
     const short = Math.min(W, H);
-    const margin = Math.round(Math.max(safe, Math.min(logoH * marginShare, short * 0.14)));
+    const brandCap = Math.min(logoH * marginShare, short * 0.14);
+    const pad = (_a = input.insets) != null ? _a : { top: safe, right: safe, bottom: safe, left: safe };
+    const marginL = Math.round(Math.max(pad.left, brandCap));
+    const marginR = Math.round(Math.max(pad.right, brandCap));
+    const marginT = Math.round(Math.max(pad.top, brandCap));
+    const marginB = Math.round(Math.max(pad.bottom, brandCap));
+    const margin = marginL;
     const gap = Math.max(4, Math.round(composition === "row" ? logoH * 0.5 : Math.max(margin * 0.5, logoH * 0.5)));
-    const marginV = composition === "row" ? Math.round(Math.max(safe, H * 0.08, 2)) : margin;
+    const marginV = composition === "row" ? Math.round(Math.max(pad.top, H * 0.08, 2)) : marginT;
     const logo = {
-      x: margin,
-      y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : margin,
+      x: marginL,
+      y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : marginT,
       w: logoW,
       h: logoH
     };
-    const age = { x: W - margin - input.ageW, y: composition === "row" ? marginV : margin };
+    const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
     const floor = (zoneW) => Math.max(
       Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
       Math.round(statedLegalPx)
     );
     if (composition === "row") {
       const textX = logo.x + logo.w + gap * 1.5;
-      const rest = Math.max(10, W - margin - textX);
+      const rest = Math.max(10, W - marginR - textX);
       const textW2 = rest * (input.legal ? 0.32 : 0.5);
       const legalW = input.legal ? rest * 0.36 : 0;
       const fixedH = H - marginV * 2;
       return {
         composition,
         margin,
+        marginRight: marginR,
+        marginBottom: marginB,
         gap,
         logo,
         age,
@@ -939,96 +1332,56 @@
       };
     }
     if (composition === "split") {
-      const colW = (W - margin * 2 - gap) * 0.46;
+      const colW = (W - marginL - marginR - gap) * 0.46;
       const textY2 = logo.y + logo.h + gap;
       return {
         composition,
         margin,
+        marginRight: marginR,
+        marginBottom: marginB,
         gap,
         logo,
         age,
-        text: { x: margin, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
-        legal: input.legal ? { x: margin, w: colW, bottom: H - margin, minH: floor(colW), maxH: H * 0.45 } : null
+        text: { x: marginL, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
+        legal: input.legal ? { x: marginL, w: colW, bottom: H - marginB, minH: floor(colW), maxH: H * 0.45 } : null
       };
     }
     const textY = logo.y + logo.h + gap;
-    const textW = W - margin * 2;
+    const textW = W - marginL - marginR;
     return {
       composition,
       margin,
+      marginRight: marginR,
+      marginBottom: marginB,
       gap,
       logo,
       age,
-      text: { x: margin, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
-      legal: input.legal ? { x: margin, w: textW, bottom: H - margin, minH: floor(textW), maxH: H * 0.3 } : null
+      text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
+      legal: input.legal ? { x: marginL, w: textW, bottom: H - marginB, minH: floor(textW), maxH: H * 0.3 } : null
     };
   }
   function visualZone(plan, width, height, textBottom, textRight, legalTop, legalRight, topRightBottom) {
+    var _a, _b;
     const { margin, gap } = plan;
+    const marginRight = (_a = plan.marginRight) != null ? _a : margin;
+    const marginBottom = (_b = plan.marginBottom) != null ? _b : margin;
     if (plan.composition === "row") {
       const x = Math.max(textRight, legalRight != null ? legalRight : textRight) + gap;
-      return { zone: { x, y: plan.text.y, w: Math.max(1, width - margin - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
+      return { zone: { x, y: plan.text.y, w: Math.max(1, width - marginRight - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
     }
     if (plan.composition === "split") {
       const x = plan.text.x + plan.text.w + gap * 2;
       const y2 = topRightBottom + gap;
       return {
-        zone: { x, y: y2, w: Math.max(1, width - margin - x), h: Math.max(1, height - margin - y2) },
+        zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y2) },
         open: { l: false, r: true, t: true, b: true }
       };
     }
     const y = textBottom + gap;
-    const bottom = (legalTop != null ? legalTop : height - margin) - gap;
+    const bottom = (legalTop != null ? legalTop : height - marginBottom) - gap;
     return {
-      zone: { x: margin, y, w: Math.max(1, width - margin * 2), h: Math.max(1, bottom - y) },
+      zone: { x: margin, y, w: Math.max(1, width - margin - marginRight), h: Math.max(1, bottom - y) },
       open: { l: true, r: true, t: false, b: true }
-    };
-  }
-  function trimUnderText(visible, text) {
-    if (!text || text.w <= 0 || text.h <= 0) return visible;
-    const dx = visible.x + visible.w / 2 - (text.x + text.w / 2);
-    const dy = visible.y + visible.h / 2 - (text.y + text.h / 2);
-    if (Math.abs(dy) / visible.h >= Math.abs(dx) / visible.w) {
-      if (dy <= 0) return visible;
-      const cut2 = Math.min(text.y + text.h, visible.y + visible.h) - visible.y;
-      if (cut2 <= 0 || cut2 > visible.h * 0.4) return visible;
-      return { x: visible.x, y: visible.y + cut2, w: visible.w, h: visible.h - cut2 };
-    }
-    if (dx <= 0) return visible;
-    const cut = Math.min(text.x + text.w, visible.x + visible.w) - visible.x;
-    if (cut <= 0 || cut > visible.w * 0.4) return visible;
-    return { x: visible.x + cut, y: visible.y, w: visible.w - cut, h: visible.h };
-  }
-  var BLEED_SLACK = 1.3;
-  function placeVisual(visible, bleed, zone, open, frameW, frameH) {
-    const eff = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
-    const left = eff.l ? 0 : zone.x;
-    const right = eff.r ? frameW : zone.x + zone.w;
-    const top = eff.t ? 0 : zone.y;
-    const bottom = eff.b ? frameH : zone.y + zone.h;
-    const zw = Math.max(1, right - left);
-    const zh = Math.max(1, bottom - top);
-    const vw = Math.max(1, visible.w);
-    const vh = Math.max(1, visible.h);
-    const kW = zw / vw * (eff.l && eff.r ? BLEED_SLACK : 1);
-    const kH = zh / vh * (eff.t && eff.b ? BLEED_SLACK : 1);
-    const k = Math.max(0.01, Math.min(kW, kH));
-    const w = vw * k;
-    const h = vh * k;
-    const along = (start, size, used, lead, trail) => {
-      if (used <= size) {
-        if (lead && !trail) return start;
-        if (trail && !lead) return start + size - used;
-        return start + (size - used) / 2;
-      }
-      if (lead && !trail) return start + size - used;
-      return start;
-    };
-    return {
-      k,
-      x: along(left, zw, w, eff.l, eff.r),
-      y: along(top, zh, h, eff.t, eff.b),
-      clip: { x: left, y: top, w: zw, h: zh }
     };
   }
   function typeLimits(width, height, composition = compositionOf(width, height)) {
@@ -1076,12 +1429,6 @@
     const box = node.absoluteBoundingBox;
     const origin = frame.absoluteTransform;
     if (!box) return { x: node.x, y: node.y, w: node.width, h: node.height };
-    return { x: box.x - origin[0][2], y: box.y - origin[1][2], w: box.width, h: box.height };
-  }
-  function renderBoxOf(node, frame) {
-    const box = "absoluteRenderBounds" in node ? node.absoluteRenderBounds : null;
-    if (!box) return boxOf(node, frame);
-    const origin = frame.absoluteTransform;
     return { x: box.x - origin[0][2], y: box.y - origin[1][2], w: box.width, h: box.height };
   }
   function moveBoxTo(node, frame, x, y) {
@@ -1136,13 +1483,12 @@
       if (!child.children.some((inner) => isLogoMark(inner.name))) continue;
       figma.ungroup(child);
     }
-    for (const child of flat.children) {
-      if (child.type !== "TEXT") continue;
-      const role = roleFromName(child.name);
-      if (role !== "headline" && role !== "subhead" && role !== "cta") continue;
-      collapseSpaces(child);
-    }
+    collapseDoubleSpaces(flat);
     return flat;
+  }
+  function collapseDoubleSpaces(frame) {
+    const nodes = frame.findAll((node) => node.type === "TEXT");
+    for (const node of nodes) collapseSpaces(node);
   }
   function collapseSpaces(node) {
     try {
@@ -1158,6 +1504,17 @@
   function sanitizeFilePart(input) {
     const cleaned = input.trim().replace(/\s+/g, "_").replace(/[\\/:*?"<>|]/g, "").replace(/_+/g, "_").replace(/^_|_$/g, "");
     return cleaned || "maket";
+  }
+  function sourceNote(format) {
+    if (format.fileKind === "gif") {
+      return "\u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 GIF \u0441 \u043B\u0438\u043C\u0438\u0442\u043E\u043C \u0432\u0435\u0441\u0430 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs. \u0412 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441.";
+    }
+    if (format.fileKind === "webp") {
+      return "\u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 WEBP \u0441 \u043B\u0438\u043C\u0438\u0442\u043E\u043C \u0432\u0435\u0441\u0430 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs.";
+    }
+    if (format.fileKind === "svg") return "Figma \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.";
+    if (format.fileKind === "html") return "\u041A\u0430\u0434\u0440 \u2014 \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A. HTML \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u0432 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441.";
+    return "";
   }
   function weightLabel(maxKb) {
     return maxKb % 1024 === 0 ? `${maxKb / 1024} \u041C\u0411` : `${maxKb} \u041A\u0411`;
@@ -1179,7 +1536,7 @@
           folder: size,
           filename: `${size}_${name}_tiff.tiff`,
           kind: "print-tiff",
-          note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u0432 \u0441\u0434\u0430\u0447\u0443 \u043A\u043B\u0430\u0434\u0451\u0442\u0441\u044F TIFF."
+          note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
         }
       ];
     }
@@ -1204,13 +1561,13 @@
           kind: "ai-mp4",
           note: deliveryNote(
             format,
-            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u041F\u043B\u0430\u0433\u0438\u043D \u043A\u043B\u0430\u0434\u0451\u0442 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0443. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/assemble-ai-film.mjs."
+            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
           )
         }
       ];
     }
     const owner = sanitizeFilePart(contractor);
-    const base = format.fileKind === "gif" || format.fileKind === "html" ? "\u041A\u0430\u0434\u0440 \u2014 \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A. HTML \u0438 GIF \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u0432 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441." : "";
+    const base = sourceNote(format);
     const note = deliveryNote(format, base).trim();
     return [
       {
@@ -1228,59 +1585,69 @@
   }
 
   // src/shared/aiFilm.ts
+  var AI_FILM_SECTION = "AI-\u0440\u043E\u043B\u0438\u043A \xB7 \u0438\u0433\u0440\u0430\u0442\u044C";
+  var AI_MOTION_FRAME = "AI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion";
+  var AI_PLAY_GESTURE = "\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion.";
+  var AI_PROTOTYPE_GESTURE = "\u0421\u043D\u0438\u043C\u0438\u0442\u0435 \u0432\u044B\u0434\u0435\u043B\u0435\u043D\u0438\u0435 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Prototype \u2192 Present: \u044D\u0442\u043E \u0430\u043D\u0438\u043C\u0430\u0446\u0438\u044F \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F\u0430, \u0437\u0430\u043F\u0438\u0441\u044C \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0435 \u0432\u0441\u0442\u0430\u043B\u0430.";
+  var AI_SUBTITLE_BAR = "#005AFF";
+  var AI_SUBTITLE_BAR_H = 120;
+  var AI_WORDMARK = "Ozon \u0411\u0430\u043D\u043A";
+  var AI_STILL_RATIO = "9:16";
+  var AI_STILL_NEED_KEY = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini: \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 Nano Banana.";
+  var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u043A\u0430\u0434\u0440\u043E\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
   var AI_FILM_JSON = `
 {
   "width": 1080,
   "height": 1920,
   "maxSec": 10,
   "maxMb": 50,
-  "character": "the same young woman in every shot: about 25, shoulder-length chestnut hair, warm friendly face, chunky bright blue (#005AFF) knitted sweater",
-  "style": "stylized 3D animated feature film look, soft matte plastic and glass materials, natural soft daylight, bright positive mood, Ozon Bank palette: primary blue #005AFF with pink #FF0078 and lime #9BF050 accents, vertical 9:16",
-  "negative": "neon lighting, dark moody scene, text, letters, watermark, logos, credit card, extra fingers, deformed hands, distorted face, flicker, morphing",
-  "logoFromSec": 8.6,
+  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF with sparing pink #FF0078 and lime #9BF050",
+  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 8.7,
   "shots": [
     {
       "index": 1,
       "durationSec": 2.6,
-      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u0441\u0442\u0430\u0442\u0438\u0447\u043D\u0430\u044F \u043A\u0430\u043C\u0435\u0440\u0430, \u0433\u043E\u0441\u0442\u0438\u043D\u0430\u044F",
+      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u0437\u0430\u0434\u0438, \u0442\u0438\u0445\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430",
       "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
-      "prompt": "She sits on a soft rug by a low wooden coffee table in a cozy bright living room and carefully places the last paper banknote on top of a small neat pyramid of banknotes, gentle smile. Banknotes are plain, no readable numbers. Medium shot, static camera."
+      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
     },
     {
       "index": 2,
-      "durationSec": 1.2,
-      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u0440\u0443\u043A\u0438, \u0441\u0431\u043E\u043A\u0443",
+      "durationSec": 1,
+      "angle": "\u0422\u0440\u0438 \u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438 \u0441\u0437\u0430\u0434\u0438, \u043F\u0430\u043B\u043E\u0447\u043A\u0430",
       "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
-      "prompt": "Close-up of her hand pulling a slim wooden magic wand from behind her back and flicking it, small pink and lime sparkles. Side angle, shallow depth of field."
+      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
     },
     {
       "index": 3,
-      "durationSec": 1.8,
-      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u0440\u0430\u043A\u0443\u0440\u0441, \u043A\u0430\u043C\u0435\u0440\u0430 \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442\u0441\u044F",
-      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u043E\u0431\u0440\u0430\u0437\u0443\u0435\u0442\u0441\u044F \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
-      "prompt": "Low angle, camera slowly tilting up: a transparent glass protective dome with a soft blue #005AFF sheen grows over her and the banknote pyramid, blue light on her face, cozy room around."
+      "durationSec": 2.5,
+      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u043A\u0443\u043F\u043E\u043B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442",
+      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
+      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
     },
     {
       "index": 4,
       "durationSec": 2.4,
-      "angle": "\u041E\u0431\u0449\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430, \u0444\u0438\u0440\u043C\u0435\u043D\u043D\u044B\u0439 \u0441\u0438\u043D\u0438\u0439 \u0433\u0440\u0430\u0434\u0438\u0435\u043D\u0442",
+      "angle": "\u0428\u0438\u0440\u0435, \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430",
       "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
-      "prompt": "Wide shot from outside the glass dome against a soft blue-to-light-blue gradient: matte plastic lightning bolts, glossy pink phone-call icons and lime chat bubbles fly in and shatter against the dome into sparks, she stays calm inside. No text on the bubbles."
+      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
     },
     {
       "index": 5,
-      "durationSec": 1.8,
-      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430, \u043D\u0430\u0435\u0437\u0434; \u043F\u044D\u043A\u0448\u043E\u0442",
-      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
-      "prompt": "Close-up of her face inside the dome, she smiles and winks at the camera, slow push-in, background softly fills with blue #005AFF. Leave the left half of the lower frame clear for the logo.",
+      "durationSec": 1.5,
+      "angle": "\u0427\u0438\u0441\u0442\u043E\u0435 \u0441\u0438\u043D\u0435\u0435 \u043F\u043E\u043B\u0435",
+      "action": "\u0427\u0438\u0441\u0442\u043E\u0435 \u0441\u0438\u043D\u0435\u0435 \u043F\u043E\u043B\u0435. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
+      "prompt": "Clean end card, an almost empty blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area.",
       "lockup": "Ozon \u0411\u0430\u043D\u043A"
     }
   ],
   "cues": [
-    { "startSec": 0.2, "endSec": 2.6, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
-    { "startSec": 2.9, "endSec": 5.6, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
-    { "startSec": 5.7, "endSec": 8.0, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
-    { "startSec": 8.1, "endSec": 9.7, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
+    { "startSec": 0.2, "endSec": 2.45, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
+    { "startSec": 2.6, "endSec": 5.5, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
+    { "startSec": 5.55, "endSec": 8.35, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
+    { "startSec": 8.4, "endSec": 9.95, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
   ]
 }
 `;
@@ -1296,12 +1663,25 @@
     }
     return cursor;
   }
-  function shotSubtitle(shot, film = AI_FILM) {
+  function fullPrompt(shot, film = AI_FILM) {
+    return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
+  }
+  function filmStillCacheKey(index, prompt, model, size, apiMode) {
+    return `${index}
+${model}
+${size}
+${apiMode}
+${prompt}`;
+  }
+  function shotCue(shot, film = AI_FILM) {
     var _a;
     const start = shotStartSec(shot, film.shots);
     const mid = start + shot.durationSec / 2;
-    const cue = (_a = film.cues.find((item) => item.startSec <= mid && mid < item.endSec)) != null ? _a : film.cues.find((item) => item.startSec < start + shot.durationSec && item.endSec > start);
-    return cue ? cue.text : "";
+    return (_a = film.cues.find((item) => item.startSec <= mid && mid < item.endSec)) != null ? _a : film.cues.find((item) => item.startSec < start + shot.durationSec && item.endSec > start);
+  }
+  function shotSubtitle(shot, film = AI_FILM) {
+    var _a, _b;
+    return (_b = (_a = shotCue(shot, film)) == null ? void 0 : _a.text) != null ? _b : "";
   }
   function durationToken(sec) {
     const rounded = Math.round(sec * 10) / 10;
@@ -1309,6 +1689,173 @@
   }
   function shotFrameName(stem, shot) {
     return `${stem}_${String(shot.index).padStart(2, "0")}_${durationToken(shot.durationSec)}`;
+  }
+  function playableShotName(stem, shot, subtitle) {
+    const line = subtitle.replace(/\s+/g, " ").trim();
+    const base = shotFrameName(stem, shot);
+    return line ? `${base} \xB7 ${line}` : base;
+  }
+  function afterTimeoutMs(durationSec) {
+    const sec = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 1;
+    return Math.max(1, Math.round(sec * 1e3));
+  }
+  function shotOpacityKeys(startSec, durationSec, totalSec, last, fadeSec = 0.24) {
+    const total = roundSec(totalSec);
+    const start = roundSec(Math.min(Math.max(0, startSec), total));
+    const end = roundSec(Math.min(total, Math.max(start, startSec + durationSec)));
+    const room = Math.max(0.05, end - start);
+    const fade = Math.min(Math.max(0.05, fadeSec), room / 3);
+    const keys = [];
+    const push = (t, value, ease) => {
+      const time = roundSec(Math.max(0, Math.min(total, t)));
+      const prev = keys[keys.length - 1];
+      if (prev && prev.t === time) keys[keys.length - 1] = { t: time, value, ease };
+      else keys.push({ t: time, value, ease });
+    };
+    if (start <= 0) push(0, 1, "HOLD");
+    else {
+      push(0, 0, "HOLD");
+      push(start - fade, 0, "HOLD");
+      push(start, 1, "EASE_IN_AND_OUT");
+    }
+    if (!last && end > start) {
+      push(end, 1, "HOLD");
+      push(end + fade, 0, "EASE_IN_AND_OUT");
+    }
+    return keys;
+  }
+  function subtitleOpacityKeys(startSec, endSec) {
+    const fade = 0.16;
+    const start = roundSec(startSec);
+    const end = roundSec(endSec);
+    return tidy([
+      { t: 0, value: 0, ease: "HOLD" },
+      { t: start - fade, value: 0, ease: "HOLD" },
+      { t: start, value: 1, ease: "EASE_IN_AND_OUT" },
+      { t: Math.max(start, end - fade), value: 1, ease: "HOLD" },
+      { t: end, value: 0, ease: "EASE_IN_AND_OUT" }
+    ]);
+  }
+  function filmAnimClips(film = AI_FILM) {
+    var _a;
+    if (film.shots.length < 1) return [];
+    const t = shotStarts(film);
+    const end = (index) => roundSec(t[index] + film.shots[index].durationSec);
+    const clips = [];
+    film.shots.forEach((shot, index) => {
+      var _a2;
+      const move = kenBurns(index);
+      const begin = (_a2 = t[index]) != null ? _a2 : 0;
+      const stop = end(index);
+      clips.push({
+        role: `still-${shot.index}`,
+        tracks: [
+          ...scaleTracks([
+            { t: begin, value: move.scale0, ease: "HOLD" },
+            { t: stop, value: move.scale1, ease: "EASE_IN_AND_OUT" }
+          ]),
+          track("TRANSLATION_X", [
+            { t: begin, value: move.x0, ease: "HOLD" },
+            { t: stop, value: move.x1, ease: "EASE_IN_AND_OUT" }
+          ]),
+          track("TRANSLATION_Y", [
+            { t: begin, value: move.y0, ease: "HOLD" },
+            { t: stop, value: move.y1, ease: "EASE_IN_AND_OUT" }
+          ])
+        ]
+      });
+    });
+    const card = (_a = t[Math.min(4, t.length - 1)]) != null ? _a : 0;
+    const from = film.logoFromSec;
+    const arrived = roundSec(from + 0.55);
+    clips.push({
+      role: "logo",
+      tracks: [
+        track("OPACITY", [
+          { t: card, value: 0, ease: "HOLD" },
+          { t: from, value: 0, ease: "HOLD" },
+          { t: arrived, value: 1, ease: "EASE_IN_AND_OUT" }
+        ])
+      ]
+    });
+    film.cues.forEach((cue, index) => {
+      clips.push({
+        role: `cue-${index + 1}`,
+        tracks: [track("OPACITY", subtitleOpacityKeys(cue.startSec, cue.endSec))]
+      });
+    });
+    return clips;
+  }
+  function kenBurns(index) {
+    var _a;
+    const moves = [
+      { scale0: 1, scale1: 1.035, x0: 12, y0: 16, x1: -14, y1: -10 },
+      { scale0: 1.03, scale1: 1, x0: -16, y0: 8, x1: 12, y1: -6 },
+      { scale0: 1, scale1: 1.04, x0: 8, y0: 18, x1: -8, y1: -14 },
+      { scale0: 1.03, scale1: 1.005, x0: -14, y0: -10, x1: 16, y1: 8 },
+      { scale0: 1, scale1: 1.02, x0: -6, y0: 8, x1: 0, y1: 0 }
+    ];
+    return (_a = moves[index]) != null ? _a : moves[moves.length - 1];
+  }
+  function shotStarts(film) {
+    const starts = [];
+    let cursor = 0;
+    for (const shot of film.shots) {
+      starts.push(roundSec(cursor));
+      cursor += shot.durationSec;
+    }
+    return starts;
+  }
+  function track(property, points) {
+    return { property, keys: tidy(points) };
+  }
+  function scaleTracks(points) {
+    const keys = tidy(points);
+    return [
+      { property: "SCALE_X", keys },
+      { property: "SCALE_Y", keys }
+    ];
+  }
+  function tidy(points, limit = 10) {
+    const sorted = points.map((key) => __spreadProps(__spreadValues({}, key), { t: roundSec(Math.max(0, Math.min(limit, key.t))) })).sort((a, b) => a.t - b.t);
+    const keys = [];
+    for (const key of sorted) {
+      const prev = keys[keys.length - 1];
+      if (prev && prev.t === key.t) keys[keys.length - 1] = key;
+      else keys.push(key);
+    }
+    return keys;
+  }
+  function roundSec(sec) {
+    return Math.round(sec * 1e3) / 1e3;
+  }
+  function logoClearBox(frameW, frameH, widthOverHeight) {
+    const aspect = widthOverHeight > 0 ? widthOverHeight : 4;
+    const stacked = aspect < 1;
+    const ratio = 1 / aspect;
+    const limit = Math.max(1, frameH - AI_SUBTITLE_BAR_H - 24);
+    let width = Math.max(1, Math.round(frameW * 0.42));
+    let height = Math.max(1, Math.round(width * ratio));
+    const fit = (w, h) => {
+      const inset = edgeMarginPx(h, stacked);
+      const yLow = limit - h;
+      const y = Math.max(inset, Math.min(yLow, Math.max(inset, limit - h)));
+      return {
+        x: Math.max(0, Math.min(inset, Math.max(0, frameW - w))),
+        y: Math.max(0, Math.min(y, Math.max(0, frameH - h))),
+        w: Math.max(1, Math.min(w, frameW)),
+        h: Math.max(1, Math.min(h, frameH))
+      };
+    };
+    for (let guard = 0; guard < 12; guard += 1) {
+      const inset = edgeMarginPx(height, stacked);
+      const fitsWidth = inset + width <= frameW - 4;
+      const fitsHeight = inset + height <= limit;
+      if (fitsWidth && fitsHeight) return fit(width, height);
+      width = Math.max(1, Math.floor(width * 0.85));
+      height = Math.max(1, Math.round(width * ratio));
+    }
+    return fit(width, height);
   }
   function clock(sec) {
     const total = Math.max(0, Math.round(sec * 1e3));
@@ -1322,19 +1869,24 @@
       `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
       `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.`,
       "",
-      "\u0428\u041E\u0422\u042B (\u0432\u0438\u0434\u0435\u043E\u043C\u043E\u0434\u0435\u043B\u044C, image-to-video: \u043A\u0430\u0434\u0440 \u0438\u0437 Figma \u043A\u0430\u043A \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0439)"
+      "\u0428\u041E\u0422\u042B"
     ];
     for (const shot of film.shots) {
       const start = shotStartSec(shot, film.shots);
       lines.push(`${String(shot.index).padStart(2, "0")} \xB7 ${clock(start)}\u2013${clock(start + shot.durationSec)} \xB7 ${shot.angle}`);
       lines.push(shot.action);
+      lines.push(shot.prompt);
       lines.push("");
     }
     lines.push("\u0413\u041E\u041B\u041E\u0421 \u0417\u0410 \u041A\u0410\u0414\u0420\u041E\u041C (\u0441\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439 \u0442\u0435\u043C\u043F, \u0431\u0435\u0437 \u0443\u0441\u043A\u043E\u0440\u0435\u043D\u0438\u044F)");
     for (const cue of film.cues) lines.push(`${clock(cue.startSec)}\u2013${clock(cue.endSec)} ${cue.text}`);
     lines.push("");
-    lines.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u0444\u0430\u0439\u043B\u043E\u043C \u043F\u0440\u0438 \u0441\u0431\u043E\u0440\u043A\u0435, \u0441 ${film.logoFromSec} \u0441. \u041C\u043E\u0434\u0435\u043B\u044C \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0435 \u0440\u0438\u0441\u0443\u0435\u0442.`);
-    lines.push(`node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
+    lines.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441 ${film.logoFromSec} \u0441: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0437\u043D\u0430\u043A\u0430 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430, \u0441\u043B\u0435\u0432\u0430 \u0441\u043D\u0438\u0437\u0443. \u0415\u0441\u043B\u0438 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430. \u041D\u0430 \u0441\u0438\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \u0431\u0435\u043B\u043E\u0435, \u043D\u0430 \u0442\u0451\u043F\u043B\u043E\u043C \u2014 \u0441\u0438\u043D\u0435\u0435.`);
+    lines.push("");
+    lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE}`);
+    lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana, 9:16: \u043C\u0435\u0434\u043B\u0435\u043D\u043D\u044B\u0439 Ken Burns \u0438 \u043D\u0430\u043F\u043B\u044B\u0432 \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+    lines.push(AI_STILL_NEED_KEY);
+    lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
     return lines.join("\n").trim();
   }
 
@@ -1410,6 +1962,25 @@
     }
     node.fontSize = best;
     return best;
+  }
+  function contain(node, box) {
+    if (node.width <= 0 || node.height <= 0) return;
+    const scale = Math.min(box.w / node.width, box.h / node.height);
+    scaleNode(node, scale);
+    node.x = box.x + (box.w - node.width) / 2;
+    node.y = box.y + (box.h - node.height) / 2;
+  }
+  function scaleNode(node, scale) {
+    if (Math.abs(scale - 1) < 1e-4) return;
+    const container = node.type === "FRAME" || node.type === "GROUP" || node.type === "COMPONENT" || node.type === "INSTANCE" || node.type === "BOOLEAN_OPERATION";
+    if (container) {
+      node.rescale(scale);
+      return;
+    }
+    if ("resize" in node) {
+      const resizable = node;
+      resizable.resize(Math.max(1, node.width * scale), Math.max(1, node.height * scale));
+    }
   }
   function scaleLayer(node, factor) {
     if (factor <= 0 || Math.abs(factor - 1) < 1e-4) return;
@@ -1584,242 +2155,150 @@
 
   // src/plugin/aiStoryboard.ts
   var WHITE = { r: 1, g: 1, b: 1 };
-  function buildAiStoryboard(format, campaign, contractor) {
+  var ROOM = "#F6F1E8";
+  var BLEED = 1.16;
+  function buildAiStoryboard(format, campaign, contractor, stills = /* @__PURE__ */ new Map()) {
     const files = filesFor(format, campaign, contractor);
     const delivery = files[0];
     const stem = layerNameFor(files);
-    const frames = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename));
-    frames.push(drawShotList(stem, delivery.filename));
-    return frames;
+    const shots = AI_FILM.shots.map((shot) => {
+      var _a;
+      return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : "");
+    });
+    return [wrapMotionStage(shots), drawShotList(stem, delivery.filename)];
   }
-  function drawShot(format, shot, stem, deliveryFile) {
-    const width = format.widthPx;
-    const height = format.heightPx;
-    const sx = width / AI_FILM.width;
-    const sy = height / AI_FILM.height;
-    const scale = Math.min(sx, sy);
-    const light = shot.index === 1 || shot.index === 3;
+  function wrapMotionStage(shots) {
+    var _a, _b, _c, _d;
+    const stage = figma.createFrame();
+    figma.currentPage.appendChild(stage);
+    const width = (_b = (_a = shots[0]) == null ? void 0 : _a.width) != null ? _b : AI_FILM.width;
+    const height = (_d = (_c = shots[0]) == null ? void 0 : _c.height) != null ? _d : AI_FILM.height;
+    stage.resize(width, height);
+    stage.clipsContent = true;
+    stage.name = AI_MOTION_FRAME;
+    stage.fills = [{ type: "SOLID", color: rgb(ROOM) }];
+    stage.setPluginData("pack", "motion");
+    stage.setPluginData("mode", "motion");
+    stage.setPluginData("durationSec", String(totalDurationSec()));
+    for (const shot of shots) {
+      stage.appendChild(shot);
+      shot.x = 0;
+      shot.y = 0;
+      shot.setPluginData("mode", "motion");
+    }
+    AI_FILM.cues.forEach((cue, index) => {
+      makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
+    });
+    return stage;
+  }
+  function drawShot(format, shot, stem, deliveryFile, hash) {
+    const width = AI_FILM.width;
+    const height = AI_FILM.height;
+    const subtitle = shotSubtitle(shot);
+    const hasStill = hash.length > 0;
     const frame = figma.createFrame();
     figma.currentPage.appendChild(frame);
     frame.resize(width, height);
     frame.clipsContent = true;
-    frame.name = shotFrameName(stem, shot);
-    frame.fills = [{ type: "SOLID", color: rgb(background(shot.index)) }];
+    frame.name = playableShotName(stem, shot, subtitle);
+    frame.fills = [{ type: "SOLID", color: rgb(background(shot.index, hasStill)) }];
     frame.exportSettings = [{ format: "PNG", contentsOnly: true, suffix: "" }];
     frame.setPluginData("pack", "frame");
     frame.setPluginData("formatId", format.id);
-    frame.setPluginData("mode", "storyboard");
+    frame.setPluginData("mode", "motion");
     frame.setPluginData("sourceMaster", "ai-brief");
-    frame.setPluginData("hasArt", "1");
+    frame.setPluginData("hasArt", hasStill ? "1" : "0");
     frame.setPluginData("layerName", frame.name);
     frame.setPluginData("deliveryFile", deliveryFile);
     frame.setPluginData("shot", String(shot.index));
     frame.setPluginData("durationSec", String(shot.durationSec));
     frame.setPluginData("angle", shot.angle);
     frame.setPluginData("prompt", shot.prompt);
+    frame.setPluginData("subtitle", subtitle);
     frame.setPluginData("spec", JSON.stringify({
       id: format.id,
       channel: format.channel,
       title: format.title,
-      widthPx: format.widthPx,
-      heightPx: format.heightPx,
+      widthPx: width,
+      heightPx: height,
       safePx: format.safePx,
       disclaimer: "omit",
-      sizeLabel: format.sizeLabel
+      sizeLabel: format.sizeLabel,
+      ageMark: false
     }));
-    const ink = light ? rgb(BRAND_COLORS.blueDark) : WHITE;
-    paintBeat(frame, shot, sx, sy);
-    placeText(frame, "shot-time", `${String(shot.index).padStart(2, "0")} \xB7 ${shot.durationSec.toFixed(1)} \u0441 \xB7 ${shot.angle}`, {
-      x: n(72, sx),
-      y: n(64, sy),
-      width: width - n(144, sx),
-      maxHeight: n(72, sy),
-      size: n(42, scale),
-      min: 16,
-      color: ink,
-      bold: true
-    });
-    placeText(frame, "action", shot.action, {
-      x: n(72, sx),
-      y: n(160, sy),
-      width: width - n(144, sx),
-      maxHeight: n(220, sy),
-      size: n(40, scale),
-      min: 16,
-      color: ink
-    });
-    placeText(frame, "shot-prompt", `\u041F\u0440\u043E\u043C\u043F\u0442 \u0434\u043B\u044F \u0432\u0438\u0434\u0435\u043E\u043C\u043E\u0434\u0435\u043B\u0438 (+ \u0433\u0435\u0440\u043E\u0438\u043D\u044F \u0438 \u0441\u0442\u0438\u043B\u044C \u0438\u0437 \u0441\u0446\u0435\u043D\u0430\u0440\u0438\u044F): ${shot.prompt}`, {
-      x: n(72, sx),
-      y: n(1320, sy),
-      width: width - n(144, sx),
-      maxHeight: n(200, sy),
-      size: n(22, scale),
-      min: 12,
-      color: light ? rgb(BRAND_COLORS.blue) : rgb(BRAND_COLORS.blueCalm)
-    });
-    const bar = figma.createRectangle();
-    bar.name = "subtitle-bar";
-    bar.resize(width - n(96, sx), n(250, sy));
-    bar.cornerRadius = n(28, scale);
-    bar.fills = [{ type: "SOLID", color: light ? rgb(BRAND_COLORS.blue) : WHITE }];
-    frame.appendChild(bar);
-    bar.x = n(48, sx);
-    bar.y = height - n(310, sy);
-    const subtitle = shotSubtitle(shot);
-    bar.visible = subtitle.length > 0;
-    placeText(frame, "subtitle", subtitle || " ", {
-      x: n(80, sx),
-      y: height - n(286, sy),
-      width: width - n(160, sx),
-      maxHeight: n(210, sy),
-      size: n(40, scale),
-      min: 16,
-      color: light ? WHITE : rgb(BRAND_COLORS.blueDark),
-      bold: true,
-      align: "CENTER"
-    });
+    if (hasStill) placeStill(frame, hash, shot);
+    else paintNeedKey(frame);
     return frame;
+  }
+  function paintShotSubtitle(frame) {
+    if (frame.children.some((child) => child.name === "subtitle-bar")) return;
+    const text = frame.getPluginData("subtitle");
+    if (!text) return;
+    makeSubtitleBar(frame, text);
+  }
+  function placeStill(frame, hash, shot) {
+    const width = Math.round(AI_FILM.width * BLEED);
+    const height = Math.round(AI_FILM.height * BLEED);
+    const node = figma.createRectangle();
+    node.name = "\u043A\u0430\u0434\u0440";
+    node.resize(width, height);
+    node.fills = [{ type: "IMAGE", imageHash: hash, scaleMode: "FILL" }];
+    frame.appendChild(node);
+    node.x = Math.round((AI_FILM.width - width) / 2);
+    node.y = Math.round((AI_FILM.height - height) / 2);
+    node.setPluginData("anim", `still-${shot.index}`);
+  }
+  function paintNeedKey(frame) {
+    const text = figma.createText();
+    text.name = "still-status";
+    text.fontName = uiFont("Regular");
+    text.characters = AI_STILL_NEED_KEY;
+    text.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueDark) }];
+    text.textAutoResize = "WIDTH_AND_HEIGHT";
+    text.textAlignHorizontal = "CENTER";
+    frame.appendChild(text);
+    const maxWidth = AI_FILM.width - 120;
+    let size = 28;
+    text.fontSize = size;
+    while (size > 16 && text.width > maxWidth) {
+      size -= 1;
+      text.fontSize = size;
+    }
+    text.x = Math.round((frame.width - text.width) / 2);
+    text.y = 720;
   }
   function drawShotList(stem, deliveryFile) {
     const frame = figma.createFrame();
     figma.currentPage.appendChild(frame);
-    frame.resize(840, 1920);
+    frame.resize(960, 2680);
     frame.clipsContent = true;
     frame.name = `${stem}_shotlist`;
-    frame.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueCalm) }];
+    frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
     frame.setPluginData("pack", "shotlist");
     frame.setPluginData("deliveryFile", deliveryFile);
     placeText(frame, "shot-list", shotListText(deliveryFile), {
       x: 48,
       y: 48,
-      width: 744,
-      maxHeight: 1824,
-      size: 28,
-      min: 14,
+      width: 864,
+      maxHeight: 2580,
+      size: 24,
+      min: 13,
       color: rgb(BRAND_COLORS.blueDark)
     });
     return frame;
   }
-  function paintBeat(frame, shot, sx, sy) {
-    var _a;
-    const ox = n(140, sx);
-    const oy = n(420, sy);
-    if (shot.index === 1) paintHome(frame, ox, oy, sx, sy);
-    else if (shot.index === 2) paintWand(frame, ox, oy, sx, sy);
-    else if (shot.index === 3) paintDome(frame, ox, oy, sx, sy);
-    else if (shot.index === 4) paintShield(frame, ox, oy, sx, sy);
-    else paintLockup(frame, (_a = shot.lockup) != null ? _a : "Ozon \u0411\u0430\u043D\u043A", sx, sy);
-  }
-  function paintHome(frame, ox, oy, sx, sy) {
-    rect(frame, "\u043F\u043E\u043B", ox, oy + n(520, sy), n(800, sx), n(36, sy), rgb(BRAND_COLORS.blueSoft), n(8, sx));
-    figure(frame, ox + n(40, sx), oy, sx, sy);
-    cash(frame, ox + n(420, sx), oy + n(340, sy), sx, sy);
-  }
-  function paintWand(frame, ox, oy, sx, sy) {
-    rect(frame, "\u0440\u0443\u043A\u0430", ox + n(120, sx), oy + n(260, sy), n(360, sx), n(170, sy), rgb(BRAND_COLORS.blueLight), n(80, sx));
-    const wand = rect(frame, "\u043F\u0430\u043B\u043E\u0447\u043A\u0430", ox + n(420, sx), oy + n(40, sy), n(30, sx), n(380, sy), rgb(BRAND_COLORS.magenta), n(12, sx));
-    wand.rotation = -38;
-    ellipse(frame, "\u0438\u0441\u043A\u0440\u0430", ox + n(620, sx), oy + n(20, sy), n(48, sx), n(48, sy), rgb(BRAND_COLORS.greenLight));
-    ellipse(frame, "\u0438\u0441\u043A\u0440\u0430", ox + n(700, sx), oy + n(110, sy), n(30, sx), n(30, sy), rgb(BRAND_COLORS.magentaLight));
-  }
-  function paintDome(frame, ox, oy, sx, sy) {
-    ring(frame, "\u043A\u0443\u043F\u043E\u043B", ox + n(40, sx), oy + n(20, sy), n(720, sx), n(560, sy), rgb(BRAND_COLORS.blue), n(16, sx));
-    figure(frame, ox + n(180, sx), oy + n(120, sy), sx, sy);
-    cash(frame, ox + n(460, sx), oy + n(400, sy), sx, sy);
-  }
-  function paintShield(frame, ox, oy, sx, sy) {
-    ring(frame, "\u043A\u0443\u043F\u043E\u043B", ox + n(80, sx), oy + n(40, sy), n(640, sx), n(500, sy), rgb(BRAND_COLORS.blueLight), n(18, sx));
-    figure(frame, ox + n(220, sx), oy + n(100, sy), sx, sy);
-    bolt(frame, ox + n(20, sx), oy + n(30, sy), 28, sx, sy);
-    bolt(frame, ox + n(620, sx), oy + n(10, sy), -36, sx, sy);
-    bubble(frame, ox + n(30, sx), oy + n(280, sy), sx, sy);
-    bubble(frame, ox + n(650, sx), oy + n(240, sy), sx, sy);
-    bubble(frame, ox + n(600, sx), oy + n(420, sy), sx, sy);
-  }
-  function paintLockup(frame, lockup, sx, sy) {
-    ellipse(frame, "\u043B\u0438\u0446\u043E", n(390, sx), n(460, sy), n(300, sx), n(300, sy), rgb(BRAND_COLORS.blueLight));
-    ellipse(frame, "\u0433\u043B\u0430\u0437", n(470, sx), n(560, sy), n(36, sx), n(36, sy), WHITE);
-    ellipse(frame, "\u0433\u043B\u0430\u0437", n(580, sx), n(560, sy), n(36, sx), n(36, sy), WHITE);
-    const smile = figma.createEllipse();
-    smile.name = "\u0443\u043B\u044B\u0431\u043A\u0430";
-    smile.resize(n(120, sx), n(70, sy));
-    smile.fills = [];
-    smile.strokes = [{ type: "SOLID", color: WHITE }];
-    smile.strokeWeight = Math.max(4, n(10, sx));
-    smile.strokeAlign = "CENTER";
-    frame.appendChild(smile);
-    smile.x = n(480, sx);
-    smile.y = n(620, sy);
-    placeText(frame, "lockup", `${lockup} \u2014 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0444\u0430\u0439\u043B\u043E\u043C`, {
-      x: n(96, sx),
-      y: n(860, sy),
-      width: frame.width - n(192, sx),
-      maxHeight: n(220, sy),
-      size: n(72, Math.min(sx, sy)),
-      min: 24,
-      color: WHITE,
-      bold: true,
-      align: "LEFT"
-    });
-  }
-  function figure(frame, x, y, sx, sy) {
-    ellipse(frame, "\u0433\u043E\u043B\u043E\u0432\u0430", x + n(70, sx), y, n(180, sx), n(180, sy), rgb(BRAND_COLORS.blue));
-    rect(frame, "\u0444\u0438\u0433\u0443\u0440\u0430", x + n(40, sx), y + n(160, sy), n(240, sx), n(340, sy), rgb(BRAND_COLORS.blue), n(80, sx));
-  }
-  function cash(frame, x, y, sx, sy) {
-    for (let index = 0; index < 5; index += 1) {
-      rect(
-        frame,
-        "\u043A\u0443\u043F\u044E\u0440\u0430",
-        x,
-        y - n(index * 26, sy),
-        n(250, sx),
-        n(64, sy),
-        rgb(index % 2 === 0 ? BRAND_COLORS.green : BRAND_COLORS.greenLight),
-        n(8, sx)
-      );
-    }
-  }
-  function bolt(frame, x, y, rotation, sx, sy) {
-    const node = rect(frame, "\u043C\u043E\u043B\u043D\u0438\u044F", x, y, n(28, sx), n(180, sy), rgb(BRAND_COLORS.greenLight), n(8, sx));
-    node.rotation = rotation;
-  }
-  function bubble(frame, x, y, sx, sy) {
-    rect(frame, "\u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u0435", x, y, n(150, sx), n(84, sy), rgb(BRAND_COLORS.magenta), n(24, sx));
-  }
-  function rect(parent, name, x, y, width, height, color, radius) {
-    const node = figma.createRectangle();
-    node.name = name;
-    node.resize(Math.max(1, width), Math.max(1, height));
-    node.cornerRadius = radius;
-    node.fills = [{ type: "SOLID", color }];
-    parent.appendChild(node);
-    node.x = x;
-    node.y = y;
-    return node;
-  }
-  function ellipse(parent, name, x, y, width, height, color) {
-    const node = figma.createEllipse();
-    node.name = name;
-    node.resize(Math.max(1, width), Math.max(1, height));
-    node.fills = [{ type: "SOLID", color }];
-    parent.appendChild(node);
-    node.x = x;
-    node.y = y;
-    return node;
-  }
-  function ring(parent, name, x, y, width, height, color, weight) {
-    const node = figma.createEllipse();
-    node.name = name;
-    node.resize(Math.max(1, width), Math.max(1, height));
-    node.fills = [];
-    node.strokes = [{ type: "SOLID", color }];
-    node.strokeWeight = Math.max(2, weight);
-    node.strokeAlign = "CENTER";
-    parent.appendChild(node);
-    node.x = x;
-    node.y = y;
-    return node;
+  function makeSubtitleBar(parent, text, role) {
+    const bar = figma.createFrame();
+    bar.name = "subtitle-bar";
+    bar.resize(AI_FILM.width, AI_SUBTITLE_BAR_H);
+    bar.clipsContent = true;
+    bar.fills = [{ type: "SOLID", color: rgb(AI_SUBTITLE_BAR) }];
+    parent.appendChild(bar);
+    bar.x = 0;
+    bar.y = AI_FILM.height - AI_SUBTITLE_BAR_H;
+    if (role) bar.setPluginData("anim", role);
+    placeOneLine(bar, text);
+    return bar;
   }
   function placeText(parent, name, characters, box) {
     var _a;
@@ -1837,10 +2316,30 @@
     if (box.align) text.textAlignHorizontal = box.align;
     return text;
   }
-  function background(index) {
-    if (index === 1 || index === 3) return BRAND_COLORS.blueCalm;
-    if (index === 4) return BRAND_COLORS.blueLight;
-    return BRAND_COLORS.blue;
+  function placeOneLine(bar, characters) {
+    const text = figma.createText();
+    text.name = "subtitle";
+    text.fontName = uiFont("Bold");
+    text.characters = characters;
+    text.fills = [{ type: "SOLID", color: WHITE }];
+    text.textAutoResize = "WIDTH_AND_HEIGHT";
+    text.textAlignHorizontal = "CENTER";
+    text.lineHeight = { unit: "PERCENT", value: 100 };
+    bar.appendChild(text);
+    const maxWidth = AI_FILM.width - 80;
+    let size = 32;
+    text.fontSize = size;
+    while (size > 18 && text.width > maxWidth) {
+      size -= 1;
+      text.fontSize = size;
+    }
+    text.x = Math.round((bar.width - text.width) / 2);
+    text.y = Math.round((bar.height - text.height) / 2);
+    return text;
+  }
+  function background(index, hasStill) {
+    if (index === 5 && hasStill) return BRAND_COLORS.blue;
+    return ROOM;
   }
   function rgb(hex) {
     const raw = hex.replace("#", "");
@@ -1850,8 +2349,392 @@
       b: Number.parseInt(raw.slice(4, 6), 16) / 255
     };
   }
-  function n(value, scale) {
-    return Math.round(value * scale);
+
+  // src/plugin/filmStills.ts
+  var cache = /* @__PURE__ */ new Map();
+  async function loadFilmStills(settings, log, cancelled2) {
+    const hashes = /* @__PURE__ */ new Map();
+    const total = AI_FILM.shots.length;
+    if (!settings.apiKey.trim()) return { hashes, needKey: true, ready: 0, stopped: false };
+    log(`AI-\u0440\u043E\u043B\u0438\u043A: Nano Banana \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 ${total} \u043A\u0430\u0434\u0440\u043E\u0432 9:16. \u042D\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F.`);
+    let needKey = false;
+    for (const shot of AI_FILM.shots) {
+      if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
+      const prompt = fullPrompt(shot);
+      const key = filmStillCacheKey(shot.index, prompt, settings.model, settings.size, settings.apiMode);
+      const cached = cache.get(key);
+      if (cached) {
+        log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u0443\u0436\u0435 \u0435\u0441\u0442\u044C, \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E.`);
+        const hash = placeHash(cached, log, shot.index, total);
+        if (hash) hashes.set(shot.index, hash);
+        else {
+          cache.delete(key);
+          needKey = true;
+        }
+        continue;
+      }
+      log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442 \u043A\u0430\u0434\u0440\u2026`);
+      try {
+        const bytes = copyBytes(await requestStill({ prompt, ratio: AI_STILL_RATIO, settings }));
+        cache.set(key, bytes);
+        const hash = placeHash(bytes, log, shot.index, total);
+        if (hash) {
+          hashes.set(shot.index, hash);
+          log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u0433\u043E\u0442\u043E\u0432.`);
+        } else {
+          cache.delete(key);
+          needKey = true;
+        }
+      } catch (error) {
+        needKey = true;
+        const text = scrub(error instanceof Error ? error.message : String(error), settings.apiKey);
+        log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0441\u044F (${text}).`);
+      }
+      if (cancelled2()) return { hashes, needKey, ready: hashes.size, stopped: true };
+    }
+    return { hashes, needKey, ready: hashes.size, stopped: false };
+  }
+  function placeHash(bytes, log, index, total) {
+    try {
+      return figma.createImage(bytes).hash;
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      log(`AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${index} \u0438\u0437 ${total}: \u043A\u0430\u0434\u0440 \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043B\u0441\u044F (${text}).`);
+      return null;
+    }
+  }
+  function copyBytes(bytes) {
+    const copy = new Uint8Array(bytes.byteLength);
+    copy.set(bytes);
+    return copy;
+  }
+  function scrub(text, apiKey) {
+    const secret = apiKey.trim();
+    const clean = secret ? text.split(secret).join("\u2026") : text;
+    return clean.replace(/\s+/g, " ").slice(0, 180);
+  }
+
+  // src/plugin/filmPlayback.ts
+  var CUT = { type: "DISSOLVE", easing: { type: "LINEAR" }, duration: 0 };
+  function applyFilmMotion(stage, shots) {
+    var _a;
+    const ordered = shots.filter((frame) => frame.getPluginData("pack") === "frame" && frame.getPluginData("shot")).sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
+    if (ordered.length === 0) return "\u043D\u0435\u0442 \u0448\u043E\u0442\u043E\u0432 \u0440\u043E\u043B\u0438\u043A\u0430";
+    let cursor = 0;
+    const spans = ordered.map((frame, index) => {
+      const raw = Number(frame.getPluginData("durationSec"));
+      const duration = Number.isFinite(raw) && raw > 0 ? raw : 0;
+      const start = Math.round(cursor * 1e3) / 1e3;
+      cursor += duration;
+      return { frame, start, duration, last: index === ordered.length - 1 };
+    });
+    const total = Math.round(cursor * 1e3) / 1e3;
+    if (!(total > 0)) return "\u0434\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u0430";
+    try {
+      const early = stage.timelines[0];
+      if (early) stage.setTimelineDuration(early.id, total);
+      else {
+        writeOpacity(ordered[0], [{ t: 0, value: 1 }]);
+        const created = (_a = stage.timelines[0]) != null ? _a : ordered[0].timelines[0];
+        const host = stage.timelines[0] ? stage : ordered[0];
+        if (created) host.setTimelineDuration(created.id, total);
+      }
+      for (const span of spans) {
+        const keys = shotOpacityKeys(span.start, span.duration, total, span.last);
+        writeOpacity(span.frame, keys);
+      }
+      const owner = stage.timelines[0] ? stage : ordered[0];
+      const timeline = owner.timelines[0];
+      if (!timeline) return "\u0443 \u043A\u0430\u0434\u0440\u0430 \u043D\u0435\u0442 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0430 Motion";
+      owner.setTimelineDuration(timeline.id, total);
+      writeAnimClips(stage);
+      stage.setPluginData("motion", "animatic");
+      stage.setPluginData("durationSec", String(total));
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+  function applyHoldTimeline(frame, durationSec) {
+    const duration = Math.round(durationSec * 1e3) / 1e3;
+    if (!(duration > 0)) return "\u0434\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0435 \u0437\u0430\u0434\u0430\u043D\u0430";
+    try {
+      writeOpacity(frame, [{ t: 0, value: 1 }]);
+      const timeline = frame.timelines[0];
+      if (!timeline) return "\u0443 \u043A\u0430\u0434\u0440\u0430 \u043D\u0435\u0442 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0430 Motion";
+      frame.setTimelineDuration(timeline.id, duration);
+      frame.setPluginData("motion", "hold");
+      frame.setPluginData("durationSec", String(duration));
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+  function releaseFilmStage(stage, shots) {
+    const parent = stage.parent;
+    if (!parent || !("appendChild" in parent)) return;
+    let x = stage.x;
+    const y = stage.y;
+    for (const shot of shots) {
+      if (shot.removed) continue;
+      clearMotionTree(shot);
+      paintShotSubtitle(shot);
+      parent.appendChild(shot);
+      shot.x = x;
+      shot.y = y;
+      x += shot.width + 80;
+    }
+    if (!stage.removed) stage.remove();
+  }
+  function writeOpacity(node, keys) {
+    writeFloat(node, "OPACITY", keys.map((key) => {
+      var _a;
+      return {
+        t: key.t,
+        value: key.value,
+        ease: (_a = key.ease) != null ? _a : "HOLD"
+      };
+    }));
+  }
+  function writeAnimClips(stage) {
+    const clips = new Map(filmAnimClips().map((clip) => [clip.role, clip]));
+    const tagged = stage.findAll((node) => node.getPluginData("anim").length > 0);
+    for (const node of tagged) {
+      const clip = clips.get(node.getPluginData("anim"));
+      if (!clip) continue;
+      for (const item of clip.tracks) writeFloat(node, item.property, item.keys);
+    }
+  }
+  function writeFloat(node, property, keys) {
+    const first = keys[0];
+    if (!first) return;
+    if (property === "OPACITY" && "opacity" in node) node.opacity = first.value;
+    node.applyManualKeyframeTrack(
+      { type: "PROPERTY", name: property },
+      {
+        baseValue: { type: "FLOAT", value: first.value },
+        keyframes: keys.map((key) => ({
+          timelinePosition: key.t,
+          easing: { type: key.ease },
+          value: { type: "FLOAT", value: key.value }
+        }))
+      }
+    );
+  }
+  var MOTION_PROPS = ["OPACITY", "TRANSLATION_X", "TRANSLATION_Y", "SCALE_X", "SCALE_Y", "ROTATION"];
+  function clearMotionTree(node) {
+    for (const name of MOTION_PROPS) {
+      try {
+        node.removeManualKeyframeTrack({ type: "PROPERTY", name });
+      } catch (e) {
+      }
+    }
+    if ("opacity" in node) node.opacity = 1;
+    if ("children" in node) {
+      for (const child of node.children) clearMotionTree(child);
+    }
+  }
+  async function linkFilmPrototype(frames) {
+    const ordered = frames.filter((frame) => frame.getPluginData("pack") === "frame" && frame.getPluginData("shot")).sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
+    if (ordered.length === 0) return null;
+    try {
+      for (let index = 0; index < ordered.length - 1; index += 1) {
+        const wait = afterTimeoutMs(Number(ordered[index].getPluginData("durationSec")));
+        const jump = {
+          type: "NODE",
+          destinationId: ordered[index + 1].id,
+          navigation: "NAVIGATE",
+          transition: CUT
+        };
+        await ordered[index].setReactionsAsync([
+          { trigger: { type: "AFTER_TIMEOUT", timeout: wait }, action: jump, actions: [jump] }
+        ]);
+      }
+      await ordered[ordered.length - 1].setReactionsAsync([]);
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+  async function markFilmStart(page, first) {
+    try {
+      const kept = [];
+      for (const point of page.flowStartingPoints) {
+        if (point.nodeId === first.id) continue;
+        const node = await figma.getNodeByIdAsync(point.nodeId);
+        if (node) kept.push({ nodeId: point.nodeId, name: point.name });
+      }
+      page.flowStartingPoints = [{ nodeId: first.id, name: "AI-\u0440\u043E\u043B\u0438\u043A" }, ...kept];
+      return null;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  }
+  async function placeClosingLogo(frame) {
+    const found = await findClosingLogo();
+    if ((found == null ? void 0 : found.kind) === "image") {
+      const box2 = logoClearBox(frame.width, frame.height, found.w / found.h);
+      const lockup2 = makeLockup(frame, box2);
+      const rect = figma.createRectangle();
+      rect.name = "\u043B\u043E\u0433\u043E\u0442\u0438\u043F";
+      rect.resize(Math.max(1, box2.w), Math.max(1, box2.h));
+      rect.fills = [{ type: "IMAGE", imageHash: found.hash, scaleMode: "FIT" }];
+      lockup2.appendChild(rect);
+      rect.x = 0;
+      rect.y = 0;
+      frame.setPluginData("logo", "image");
+      return "image";
+    }
+    if ((found == null ? void 0 : found.kind) === "vector") {
+      let copy = null;
+      let lockup2 = null;
+      try {
+        await loadTreeFonts([found.node]);
+        copy = found.node.type === "COMPONENT" ? found.node.createInstance() : found.node.clone();
+        frame.appendChild(copy);
+        stripHearts(copy);
+        if (copy.width < 1 || copy.height < 1) throw new Error("\u043F\u0443\u0441\u0442\u043E\u0439 \u043B\u043E\u0433\u043E\u0442\u0438\u043F");
+        const box2 = logoClearBox(frame.width, frame.height, copy.width / Math.max(1, copy.height));
+        lockup2 = makeLockup(frame, box2);
+        lockup2.appendChild(copy);
+        contain(copy, { x: 0, y: 0, w: box2.w, h: box2.h });
+        frame.setPluginData("logo", "vector");
+        return "vector";
+      } catch (e) {
+        copy == null ? void 0 : copy.remove();
+        lockup2 == null ? void 0 : lockup2.remove();
+      }
+    }
+    const box = logoClearBox(frame.width, frame.height, 4);
+    const lockup = makeLockup(frame, box);
+    lockup.name = AI_WORDMARK;
+    const text = figma.createText();
+    text.name = AI_WORDMARK;
+    text.fontName = uiFont("Bold");
+    text.characters = AI_WORDMARK;
+    text.fills = [{ type: "SOLID", color: inkOn(frame) }];
+    lockup.appendChild(text);
+    text.x = 0;
+    text.y = 0;
+    fitText(text, Math.max(4, box.w), Math.max(4, box.h), Math.max(24, Math.round(box.h * 0.72)), 24);
+    text.textAlignHorizontal = "LEFT";
+    text.y = Math.max(0, (lockup.height - text.height) / 2);
+    frame.setPluginData("logo", "wordmark");
+    return "wordmark";
+  }
+  function makeLockup(frame, box) {
+    const lockup = figma.createFrame();
+    lockup.name = "\u043B\u043E\u0433\u043E\u0442\u0438\u043F";
+    lockup.resize(Math.max(1, box.w), Math.max(1, box.h));
+    lockup.fills = [];
+    lockup.clipsContent = true;
+    frame.appendChild(lockup);
+    lockup.x = box.x;
+    lockup.y = box.y;
+    lockup.setPluginData("anim", "logo");
+    tagLogo(lockup);
+    return lockup;
+  }
+  function inkOn(frame) {
+    const fills = frame.fills;
+    if (fills !== figma.mixed && Array.isArray(fills)) {
+      const paint = fills.find((item) => item.type === "SOLID" && item.visible !== false);
+      if (paint && paint.color.b > 0.8 && paint.color.r < 0.25 && paint.color.g < 0.6) return { r: 1, g: 1, b: 1 };
+    }
+    return hexColor(BRAND_COLORS.blue);
+  }
+  function hexColor(hex) {
+    const raw = hex.replace("#", "");
+    return {
+      r: Number.parseInt(raw.slice(0, 2), 16) / 255,
+      g: Number.parseInt(raw.slice(2, 4), 16) / 255,
+      b: Number.parseInt(raw.slice(4, 6), 16) / 255
+    };
+  }
+  function tagLogo(node) {
+    node.setPluginData("slot", "logo");
+    node.setPluginData("slotW", String(Math.round(node.width)));
+    node.setPluginData("slotH", String(Math.round(node.height)));
+  }
+  async function findClosingLogo() {
+    let image = null;
+    let imageArea = Infinity;
+    let vector = null;
+    let vectorArea = Infinity;
+    for (const page of figma.root.children) {
+      if (page.type !== "PAGE") continue;
+      await page.loadAsync();
+      const named = page.findAll((node) => logoRoot(node));
+      for (const node of named) {
+        const picture = smallestImage(node);
+        if (picture) {
+          const area2 = picture.w * picture.h;
+          if (area2 < imageArea) {
+            imageArea = area2;
+            image = { kind: "image", hash: picture.hash, w: picture.w, h: picture.h };
+          }
+          continue;
+        }
+        if (!containsVector(node) || node.width < 1 || node.height < 1) continue;
+        const area = node.width * node.height;
+        if (area < vectorArea) {
+          vectorArea = area;
+          vector = node;
+        }
+      }
+    }
+    if (image) return image;
+    if (vector) return { kind: "vector", node: vector };
+    return null;
+  }
+  function logoRoot(node) {
+    if (isLogoMark(node.name) || contractorMasterKind(node.name)) return false;
+    if (blockedContext(node)) return false;
+    return roleFromName(node.name) === "logo";
+  }
+  function blockedContext(node) {
+    let current = node;
+    while (current && current.type !== "PAGE" && current.type !== "DOCUMENT") {
+      if ("getPluginData" in current && current.getPluginData("pack")) return true;
+      if ("name" in current && (isLayoutDiagram(current.name) || isFallbackMasterName(current.name))) return true;
+      current = current.parent;
+    }
+    return false;
+  }
+  function directImageHash(node) {
+    if (!("fills" in node) || !Array.isArray(node.fills)) return null;
+    for (const paint of node.fills) {
+      if (paint.type === "IMAGE" && paint.visible !== false && paint.imageHash) return paint.imageHash;
+    }
+    return null;
+  }
+  function smallestImage(node) {
+    let best = null;
+    const visit = (current, skipHeart) => {
+      if (skipHeart && isLogoMark(current.name)) return;
+      const hash = directImageHash(current);
+      if (hash && current.width > 1 && current.height > 1) {
+        const area = current.width * current.height;
+        if (!best || area < best.w * best.h) best = { hash, w: current.width, h: current.height };
+      }
+      if ("children" in current) {
+        for (const child of current.children) visit(child, true);
+      }
+    };
+    visit(node, false);
+    return best;
+  }
+  function containsVector(node) {
+    if (node.type === "VECTOR" || node.type === "BOOLEAN_OPERATION") return true;
+    if (!("children" in node)) return false;
+    return node.children.some((child) => !isLogoMark(child.name) && containsVector(child));
+  }
+  function stripHearts(node) {
+    if (!("children" in node) || node.type === "INSTANCE") return;
+    for (const child of [...node.children]) {
+      if (isLogoMark(child.name)) child.remove();
+      else stripHearts(child);
+    }
   }
 
   // src/plugin/measure.ts
@@ -1873,61 +2756,6 @@
       current = current.parent;
     }
     return false;
-  }
-
-  // src/shared/masters.ts
-  var FALLBACK_NAMES = /* @__PURE__ */ new Set([
-    "\u043C\u0430\u0441\u0442\u0435\u0440 \u2014 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430",
-    "\u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u2014 \u043D\u0435 kv_trail"
-  ]);
-  function normalize2(name) {
-    return name.trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
-  }
-  function isLayoutDiagram(name) {
-    return normalize2(name).startsWith("slide 16:9");
-  }
-  function diagramRefusal(name) {
-    return `\xAB${name}\xBB \u2014 \u044D\u0442\u043E \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0430 \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438\u043B\u0438 KV_Trail1.`;
-  }
-  function contractorMasterKind(name) {
-    const normalized = normalize2(name);
-    if (normalized === "kv_trail1" || normalized.startsWith("kv_trail1 ") || normalized.startsWith("kv_trail1_")) {
-      return "vertical";
-    }
-    if (normalized === "kv_trail" || normalized.startsWith("kv_trail ") || normalized.startsWith("kv_trail_")) {
-      return "horizontal";
-    }
-    return null;
-  }
-  function isFallbackMasterName(name) {
-    return FALLBACK_NAMES.has(normalize2(name));
-  }
-  function masterScore(node) {
-    const kind = contractorMasterKind(node.name);
-    const exact = kind === "vertical" ? "kv_trail1" : "kv_trail";
-    const bonus = normalize2(node.name) === exact ? 1e12 : 0;
-    return bonus + Math.max(0, node.width) * Math.max(0, node.height);
-  }
-  function chooseContractorMasters(nodes, preferred) {
-    const best = /* @__PURE__ */ new Map();
-    for (const node of nodes) {
-      const kind = contractorMasterKind(node.name);
-      if (!kind) continue;
-      const current = best.get(kind);
-      if (!current || preferMaster(node, current, preferred)) best.set(kind, node);
-    }
-    const ordered = [];
-    const horizontal = best.get("horizontal");
-    const vertical = best.get("vertical");
-    if (horizontal) ordered.push(horizontal);
-    if (vertical) ordered.push(vertical);
-    return ordered;
-  }
-  function preferMaster(candidate, current, preferred) {
-    const candidatePick = (preferred == null ? void 0 : preferred.has(candidate)) ? 1 : 0;
-    const currentPick = (preferred == null ? void 0 : preferred.has(current)) ? 1 : 0;
-    if (candidatePick !== currentPick) return candidatePick > currentPick;
-    return masterScore(candidate) > masterScore(current);
   }
 
   // src/plugin/slots.ts
@@ -1966,9 +2794,10 @@
     return marked >= 1 ? "slots" : "scale";
   }
   function describeSelection() {
-    return figma.currentPage.selection.filter(isMasterNode).map(describeMaster);
+    const page = figma.currentPage.name;
+    return figma.currentPage.selection.filter(isMasterNode).map((node) => describeMaster(node, page));
   }
-  function describeMaster(node) {
+  function describeMaster(node, page) {
     const slots = findSlots(node);
     return {
       id: node.id,
@@ -1976,6 +2805,7 @@
       width: Math.round(node.width),
       height: Math.round(node.height),
       mode: slotMode(slots),
+      page,
       slots: ROLES.map((role) => {
         var _a;
         return {
@@ -2001,35 +2831,22 @@
     return chooseContractorMasters(found);
   }
   async function resolveMasters(selected) {
-    const notes = [];
     const diagram = selected.find((node) => isLayoutDiagram(node.name));
     if (diagram) throw new Error(diagramRefusal(diagram.name));
     const usable = selected.filter((node) => node.getPluginData("fallback") !== "1" && !isFallbackMasterName(node.name));
     const picked = usable.filter((node) => contractorMasterKind(node.name));
-    if (picked.length > 0) {
-      const fromFile2 = await findContractorMasters();
-      const masters = chooseContractorMasters([...picked, ...fromFile2], new Set(picked));
-      const extras = usable.filter((node) => !contractorMasterKind(node.name));
-      const added = masters.filter((node) => !picked.includes(node));
-      if (added.length > 0) {
-        notes.push(`\u0418\u0437 \u0444\u0430\u0439\u043B\u0430 \u0434\u043E\u0431\u0430\u0432\u043B\u0435\u043D\u044B \u043C\u0430\u0441\u0442\u0435\u0440\u0430: ${added.map((node) => node.name).join(", ")}.`);
-      }
-      return { masters: [...masters, ...extras], notes };
-    }
-    if (usable.length > 0) {
-      notes.push("\u0414\u043B\u044F \u043E\u0444\u0444\u0435\u0440\u0430 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438 KV_Trail1 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430 \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440.");
-      return { masters: usable, notes };
-    }
     const fromFile = await findContractorMasters();
-    if (fromFile.length > 0) {
-      notes.push("\u0427\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u043D\u0435 \u0438\u0441\u043F\u043E\u043B\u044C\u0437\u0443\u0435\u0442\u0441\u044F: \u0441\u0431\u043E\u0440\u043A\u0430 \u0438\u0434\u0451\u0442 \u0441 KV_Trail \u0438 KV_Trail1 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430.");
-      return { masters: fromFile, notes };
-    }
-    if (selected.length > 0) {
-      notes.push("\u042D\u0442\u043E \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A, \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440 \u0438\u0437 \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \u0438 \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438 KV_Trail1.");
-      return { masters: selected, notes };
-    }
-    return { masters: [], notes };
+    const masters = chooseContractorMasters([...picked, ...fromFile], picked.length > 0 ? new Set(picked) : void 0);
+    if (masters.length === 0) return { masters: [], source: "" };
+    const pageNote = masterPageNote(
+      masters.map((node) => {
+        var _a;
+        return { name: node.name, page: (_a = pageOf(node)) == null ? void 0 : _a.name };
+      }),
+      figma.currentPage.name
+    );
+    const source = pageNote != null ? pageNote : picked.length === 0 ? DOCUMENT_MASTER_SOURCE : "";
+    return { masters, source };
   }
   function pageOf(node) {
     let parent = node.parent;
@@ -2062,25 +2879,22 @@
     ooh: "OOH \xB7 \u0441\u0442\u0430\u0442\u0438\u043A\u0430",
     dooh: "DOOH \xB7 \u0446\u0438\u0444\u0440\u0430",
     digital: "Digital",
-    ai: "AI-\u0440\u043E\u043B\u0438\u043A"
+    ai: AI_FILM_SECTION
   };
   var cancelled = false;
   function cancelGeneration() {
     cancelled = true;
   }
   async function generatePack(request) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     cancelled = false;
     const campaign = request.campaign.trim();
     const contractor = request.contractor.trim();
     if (!campaign) throw new Error("\u041D\u0443\u0436\u043D\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043C\u0430\u043A\u0435\u0442\u0430");
     if (request.formats.length === 0) throw new Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u043E\u0434\u0438\u043D \u0444\u043E\u0440\u043C\u0430\u0442");
-    if (request.formats.some((format) => format.channel === "digital") && !contractor) {
-      throw new Error("\u0414\u043B\u044F digital \u043D\u0443\u0436\u043D\u043E \u0438\u043C\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430: \u043E\u043D\u043E \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u043F\u0430\u043F\u043A\u043E\u0439 \u0438 \u043F\u0440\u0435\u0444\u0438\u043A\u0441\u043E\u043C \u0444\u0430\u0439\u043B\u0430");
-    }
     const needsMaster = request.formats.some((format) => format.channel !== "ai");
     const masters = [];
-    const notes = [];
+    let source = "";
     if (needsMaster) {
       const selected = [];
       for (const id of request.masterIds) {
@@ -2089,10 +2903,11 @@
       }
       const resolved = await resolveMasters(selected);
       masters.push(...resolved.masters);
-      notes.push(...resolved.notes);
-      if (masters.length === 0) {
-        throw new Error("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438 KV_Trail1 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430 \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB");
-      }
+      source = resolved.source;
+      if (masters.length === 0) throw new Error(NO_CONTRACTOR_MASTERS);
+    }
+    if (request.formats.some((format) => format.channel === "digital") && !contractor) {
+      throw new Error("\u0414\u043B\u044F digital \u043D\u0443\u0436\u043D\u043E \u0438\u043C\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430: \u043E\u043D\u043E \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u043F\u0430\u043F\u043A\u043E\u0439 \u0438 \u043F\u0440\u0435\u0444\u0438\u043A\u0441\u043E\u043C \u0444\u0430\u0439\u043B\u0430");
     }
     const named = masters.some((master) => master.children.some((child) => roleFromName(child.name)));
     await loadTreeFonts(masters);
@@ -2101,17 +2916,22 @@
     clearPack(page);
     page.setPluginData("campaign", campaign);
     page.setPluginData("contractor", contractor);
-    const warnings = [...notes];
+    const warnings = [];
     if (needsMaster && !named) {
       warnings.push("\u0421\u043B\u043E\u0438 \u043D\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u044B. \u041C\u0430\u0441\u0448\u0442\u0430\u0431 \u0438 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0430 \u0441\u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442, \u043D\u043E \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043D\u0435 \u043E\u0442\u043B\u0438\u0447\u0438\u0442 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u043E\u0442 \u0444\u043E\u043D\u0430. \u041D\u0430\u0437\u043E\u0432\u0438\u0442\u0435 \u0441\u043B\u043E\u0438 \u0438\u043B\u0438 \u043F\u043E\u043C\u0435\u0442\u044C\u0442\u0435 #bg \u0438 #fix.");
     }
     const grouped = /* @__PURE__ */ new Map();
     const completed = [];
-    const cache = /* @__PURE__ */ new Map();
+    const cache2 = /* @__PURE__ */ new Map();
     let count = 0;
     let painted = 0;
     let notedKey = false;
     let notedAi = false;
+    let notedFilmKey = false;
+    let filmReady = false;
+    let playback = "";
+    let gesture = "";
+    const filmRuns = [];
     for (const format of request.formats) {
       if (cancelled) {
         warnings.push("\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430.");
@@ -2122,20 +2942,44 @@
       if (spec.channel === "ai") {
         if (!notedAi) {
           notedAi = true;
-          warnings.push("AI-\u0440\u043E\u043B\u0438\u043A \u2014 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 1080\xD71920, \u043F\u044F\u0442\u044C \u0448\u043E\u0442\u043E\u0432 \u0441 \u0440\u0430\u0437\u043D\u044B\u043C\u0438 \u0440\u0430\u043A\u0443\u0440\u0441\u0430\u043C\u0438, 9,8 \u0441, \u0431\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430. \u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u0442\u0430\u0440\u0442\u043E\u0432\u044B\u0435 \u0434\u043B\u044F \u0432\u0438\u0434\u0435\u043E\u043C\u043E\u0434\u0435\u043B\u0438, \u043D\u0435 \u0444\u0438\u043D\u0430\u043B\u044C\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs \u0438\u0437 \u0432\u0438\u0434\u0435\u043E-\u0448\u043E\u0442\u043E\u0432, \u0437\u0430\u043F\u0438\u0441\u0438 \u0434\u0438\u043A\u0442\u043E\u0440\u0430 \u0438 \u0444\u0430\u0439\u043B\u0430 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430.");
+          if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
+            warnings.push(`${label}: \u0432 \u0422\u0417 \u043A\u0430\u0434\u0440 1080\xD71920. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB \u0441\u043E\u0431\u0440\u0430\u043D \u0432 \u044D\u0442\u043E\u043C \u0440\u0430\u0437\u043C\u0435\u0440\u0435.`);
+          }
         }
-        if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
-          warnings.push(`${label}: \u0432 \u0422\u0417 \u043A\u0430\u0434\u0440 1080\xD71920. \u0420\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 \u0441\u043E\u0431\u0440\u0430\u043D\u0430 \u0432 \u0440\u0430\u0437\u043C\u0435\u0440\u0435 \u0444\u043E\u0440\u043C\u0430\u0442\u0430, \u0441\u043A\u0440\u0438\u043F\u0442 \u043F\u0440\u0438 \u0441\u0431\u043E\u0440\u043A\u0435 \u043F\u0440\u0438\u0432\u043E\u0434\u0438\u0442 PNG \u043A 1080\xD71920.`);
+        const stillRun = await loadFilmStills(request.ai, postLog, () => cancelled);
+        if (stillRun.needKey && !notedFilmKey) {
+          notedFilmKey = true;
+          postLog(AI_STILL_NEED_KEY);
+          if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
         }
-        const board = buildAiStoryboard(spec, campaign, contractor);
+        if (stillRun.ready > 0) filmReady = true;
+        const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes);
+        const stage = board.find((node) => node.getPluginData("pack") === "motion");
+        const shots = (stage ? stage.children : board).filter(
+          (node) => node.type === "FRAME" && node.getPluginData("pack") === "frame"
+        );
+        const last = shots[shots.length - 1];
+        if (last) {
+          try {
+            const placed = await placeClosingLogo(last);
+            postLog(placed === "wordmark" ? "\u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430: \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430." : "\u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u0442\u043E\u0438\u0442 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430.");
+          } catch (error) {
+            warnings.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0433\u043E \u043A\u0430\u0434\u0440\u0430: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        if (stage && shots.length > 0) filmRuns.push({ stage, shots });
         const list = (_a = grouped.get(spec.channel)) != null ? _a : [];
         list.push(...board);
         grouped.set(spec.channel, list);
         completed.push(spec.id);
-        const shots = board.filter((node) => node.getPluginData("pack") === "frame").length;
-        count += shots;
+        count += shots.length;
         figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
-        postLog(`${label}: \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430, ${shots} \u0448\u043E\u0442\u043E\u0432`);
+        const stillNote = stillRun.ready > 0 ? `, \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana: ${stillRun.ready} \u0438\u0437 ${AI_FILM.shots.length}` : "";
+        postLog(`${label}: \u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, ${shots.length} \u0448\u043E\u0442\u043E\u0432 \u0432 \u043A\u0430\u0434\u0440\u0435 \xAB${AI_MOTION_FRAME}\xBB${stillNote}.`);
+        if (stillRun.stopped) {
+          warnings.push("\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430.");
+          break;
+        }
         continue;
       }
       const master = chooseMaster(masters, spec.widthPx, spec.heightPx);
@@ -2149,7 +2993,7 @@
       }
       if (plan.needed && art && request.ai.enabled && request.ai.apiKey) {
         const key = `${master.id}|${plan.ratio}|${request.ai.size}|${request.ai.anchor}|${request.ai.keep ? 1 : 0}|${request.ai.extra}`;
-        if (!cache.has(key)) {
+        if (!cache2.has(key)) {
           postLog(`${label}: \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0430 \u0444\u043E\u043D\u0430 ${plan.ratio} \u0438\u0437 \xAB${master.name}\xBB\u2026`);
           try {
             const plate = await exportPlate(master);
@@ -2158,16 +3002,16 @@
               warnings.push("\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430.");
               break;
             }
-            cache.set(key, figma.createImage(out).hash);
+            cache2.set(key, figma.createImage(out).hash);
             painted += 1;
           } catch (error) {
-            cache.set(key, null);
+            cache2.set(key, null);
             const text = error instanceof Error ? error.message : String(error);
             warnings.push(`${label}: ${text}. \u041A\u0430\u0434\u0440 \u0441\u043E\u0431\u0440\u0430\u043D \u0431\u0435\u0437 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0438.`);
             postLog(`${label}: ${text}`);
           }
         }
-        imageHash = (_b = cache.get(key)) != null ? _b : null;
+        imageHash = (_b = cache2.get(key)) != null ? _b : null;
       }
       try {
         const frame = buildFrame(master, spec, campaign, contractor, imageHash, art, warnings);
@@ -2198,11 +3042,57 @@
       cursorY += height + 160;
       made.push(...frames);
     }
-    if (made.length > 0) {
-      figma.currentPage.selection = made;
-      figma.viewport.scrollAndZoomIntoView(made);
+    let playHead = null;
+    if (filmRuns.length > 0) {
+      let motionOk = true;
+      for (const run of filmRuns) {
+        const motionError = applyFilmMotion(run.stage, run.shots);
+        if (!motionError) {
+          playHead = run.stage;
+          continue;
+        }
+        motionOk = false;
+        warnings.push(`\u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043B\u0441\u044F: ${motionError}. \u041A\u0430\u0434\u0440\u044B \u043E\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u044B \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F\u043E\u043C.`);
+        releaseFilmStage(run.stage, run.shots);
+        const linkError = await linkFilmPrototype(run.shots);
+        if (linkError) warnings.push(`\u0421\u0432\u044F\u0437\u0438 \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F\u0430 \u043D\u0435 \u0432\u0441\u0442\u0430\u043B\u0438: ${linkError}. \u041A\u0430\u0434\u0440\u044B \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB \u0443\u0436\u0435 \u043B\u0435\u0436\u0430\u0442 \u043F\u043E \u043F\u043E\u0440\u044F\u0434\u043A\u0443.`);
+        const first = run.shots[0];
+        playHead = first != null ? first : null;
+        if (!first) continue;
+        const startError = await markFilmStart(page, first);
+        if (startError) warnings.push(`\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u0430\u044F \u0442\u043E\u0447\u043A\u0430 Prototype \u043D\u0435 \u0432\u0441\u0442\u0430\u043B\u0430: ${startError}. ${AI_PROTOTYPE_GESTURE}`);
+      }
+      if (motionOk) {
+        playback = filmReady ? AI_PLAYBACK : `${AI_STILL_NEED_KEY} ${AI_PLAY_GESTURE}`;
+        gesture = AI_PLAY_GESTURE;
+        playHead = filmRuns[0].stage;
+      } else {
+        const head = filmReady ? "\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. " : `${AI_STILL_NEED_KEY} `;
+        playback = `${head}AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PROTOTYPE_GESTURE}`;
+        gesture = AI_PROTOTYPE_GESTURE;
+      }
     }
-    return { count, warnings, painted };
+    const doohFrames = (_d = grouped.get("dooh")) != null ? _d : [];
+    let held = 0;
+    let holdError = "";
+    for (const frame of doohFrames) {
+      if (frame.removed) continue;
+      const sec = Number(frame.getPluginData("durationSec"));
+      if (!(sec > 0)) continue;
+      const error = applyHoldTimeline(frame, sec);
+      if (error) holdError = error;
+      else held += 1;
+    }
+    if (holdError) warnings.push(`\u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0430 \u043A\u0430\u0434\u0440\u0435 DOOH \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043B\u0441\u044F: ${holdError}`);
+    else if (held > 0) postLog(`DOOH: ${held} \u043A\u0430\u0434\u0440\u043E\u0432 \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u2014 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F \u0432\u0441\u044E \u0434\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C \u0440\u043E\u043B\u0438\u043A\u0430.`);
+    if (made.length > 0) {
+      const visible = made.filter((node) => !node.removed);
+      const focus = playHead && !playHead.removed ? [playHead] : visible;
+      if (focus.length > 0) figma.currentPage.selection = focus;
+      if (visible.length > 0) figma.viewport.scrollAndZoomIntoView(visible);
+    }
+    const notes = warnings.filter((text) => isLimitationNotice(text));
+    return { count, warnings: countedRemarks(warnings), notes, painted, source, playback, gesture };
   }
   function chooseMaster(masters, width, height) {
     const seen = masters.map((node) => __spreadValues({ node }, visualSize(node)));
@@ -2278,6 +3168,7 @@
       for (const child of [...copy.children]) {
         if (!isPlate(facts(child, copy.width, copy.height))) child.remove();
       }
+      stripProtected(copy);
       const wide = copy.width >= copy.height;
       const edge = Math.max(1, Math.min(2048, Math.round(wide ? copy.width : copy.height)));
       return await copy.exportAsync({
@@ -2295,7 +3186,8 @@
     figma.currentPage.appendChild(raw);
     const frame = prepareCopy(raw);
     try {
-      replaceMissingFonts(frame, format, warnings);
+      replaceMissingFonts(frame);
+      collapseDoubleSpaces(frame);
       const masterW = frame.width;
       const masterH = frame.height;
       const items = frame.children.map((child) => {
@@ -2319,7 +3211,11 @@
       frame.setPluginData("mode", imageHash ? "adapt-ai" : reflow ? "design" : "adapt");
       frame.setPluginData("sourceMaster", master.name);
       frame.setPluginData("hasArt", art || imageHash || carriesOfferImage(master) ? "1" : "0");
+      const insets = safeInsets(format.widthPx, format.heightPx, format);
       frame.setPluginData("layerName", frame.name);
+      if (format.channel === "dooh" && format.durationSec && format.durationSec > 0) {
+        frame.setPluginData("durationSec", String(format.durationSec));
+      }
       frame.setPluginData("spec", JSON.stringify({
         id: format.id,
         channel: format.channel,
@@ -2327,9 +3223,14 @@
         widthPx: format.widthPx,
         heightPx: format.heightPx,
         safePx: format.safePx,
+        safeTop: insets.top,
+        safeRight: insets.right,
+        safeBottom: insets.bottom,
+        safeLeft: insets.left,
         disclaimer: format.disclaimer,
         sizeLabel: format.sizeLabel,
-        maxTextShare: format.maxTextShare
+        maxTextShare: format.maxTextShare,
+        ageMark: drawsAgeMark(format)
       }));
       frame.exportSettings = [{ format: exportKind(format), contentsOnly: true, suffix: "" }];
       const pending2 = [];
@@ -2361,10 +3262,11 @@
         frame.fills = [{ type: "IMAGE", imageHash, scaleMode: "FILL" }];
       }
       hideNestedDisclaimer(frame);
-      const age = createAgeMark(format, photo);
+      const age = drawsAgeMark(format) ? createAgeMark(format, photo) : null;
       if (reflow) composeFrame(frame, format, pending2, age, photo, masterW, masterH, warnings);
       else adaptFrame(frame, format, pending2, age, photo, masterW, masterH, warnings);
       if (format.maxTextShare && format.maxTextShare > 0) keepTextShare(frame, format.maxTextShare);
+      polishFrame(frame, format);
       addGuide(frame, format);
       return frame;
     } catch (error) {
@@ -2374,11 +3276,9 @@
   }
   var TEXT_ROLES = ["headline", "subhead", "cta"];
   function composeFrame(frame, format, pending2, age, photo, masterW, masterH, warnings) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     const W = format.widthPx;
     const H = format.heightPx;
-    const masterText = pending2.filter((item) => item.role === "headline" || item.role === "subhead" || item.role === "cta" || item.role === "logo" && !isLogoMark(item.node.name));
-    const textInMaster = masterText.length > 0 ? unionBox(masterText.map((item) => renderBoxOf(item.node, frame))) : null;
     const logos = pending2.filter((item) => item.role === "logo" && !isLogoMark(item.node.name));
     const marks = pending2.filter((item) => item.role === "logo" && isLogoMark(item.node.name));
     const logoBlock = logos.length > 0 ? unionBox(logos.map((item) => item.box)) : null;
@@ -2388,11 +3288,12 @@
       safePx: format.safePx,
       logoAspect: logoBlock ? logoBlock.w / logoBlock.h : 4,
       stackedLogo: largestIsStacked(logos.map((item) => item.box)),
-      ageW: age.width,
-      ageH: age.height,
+      ageW: (_a = age == null ? void 0 : age.width) != null ? _a : 0,
+      ageH: (_b = age == null ? void 0 : age.height) != null ? _b : 0,
       legal: format.disclaimer === "required",
-      textShare: format.maxTextShare
-    }, (_a = format.disclaimerMinPx) != null ? _a : 0);
+      textShare: format.maxTextShare,
+      insets: customInsets(format)
+    }, (_c = format.disclaimerMinPx) != null ? _c : 0);
     const limits = typeLimits(W, H, plan.composition);
     const settled = /* @__PURE__ */ new Set();
     const fail = (item, error) => {
@@ -2411,7 +3312,7 @@
       });
     }
     const lineY = plan.logo.y + plan.logo.h / 2;
-    let cursorRight = W - plan.margin;
+    let cursorRight = W - plan.marginRight;
     for (const item of marks) {
       try {
         const size = plan.logo.h * 0.85;
@@ -2426,15 +3327,17 @@
         fail(item, error);
       }
     }
-    frame.appendChild(age);
-    if (marks.length > 0) {
-      age.x = cursorRight - age.width;
-      age.y = lineY - age.height / 2;
-    } else {
-      age.x = plan.age.x;
-      age.y = plan.composition === "row" ? plan.age.y : Math.max(plan.age.y, lineY - age.height / 2);
+    if (age) {
+      frame.appendChild(age);
+      if (marks.length > 0) {
+        age.x = cursorRight - age.width;
+        age.y = lineY - age.height / 2;
+      } else {
+        age.x = plan.age.x;
+        age.y = plan.composition === "row" ? plan.age.y : Math.max(plan.age.y, lineY - age.height / 2);
+      }
     }
-    const topRightBottom = Math.max(age.y + age.height, ...marks.map((item) => item.node.y + item.node.height));
+    const topRightBottom = Math.max(age ? age.y + age.height : plan.logo.y + plan.logo.h, ...marks.map((item) => item.node.y + item.node.height));
     const text = placeTexts(pending2, plan.text, limits, plan.composition === "row", settled, format, warnings);
     let legal = null;
     if (plan.legal) {
@@ -2442,12 +3345,12 @@
       frame.appendChild(legal);
     }
     let beforeVisual = legal ? legal.x + legal.width : text.right;
-    if (plan.composition === "row" && marks.length === 0) {
+    if (age && plan.composition === "row" && marks.length === 0) {
       age.x = beforeVisual + plan.gap * 0.6;
       age.y = plan.text.y;
       beforeVisual = age.x + age.width;
     }
-    const { zone, open } = visualZone(
+    const { zone } = visualZone(
       plan,
       W,
       H,
@@ -2459,35 +3362,17 @@
     );
     const visuals = pending2.filter((item) => item.role === "visual" && !settled.has(item.node));
     if (visuals.length > 0) {
-      const group = unionBox(visuals.map((item) => item.box));
-      const shown = (_b = intersect(group, { x: 0, y: 0, w: masterW, h: masterH })) != null ? _b : group;
-      const seen = trimUnderText(shown, textInMaster);
-      const bleed = {
-        l: group.x < -1 && shown.x <= 1,
-        r: group.x + group.w > masterW + 1 && shown.x + shown.w >= masterW - 1,
-        t: group.y < -1 && shown.y <= 1,
-        b: group.y + group.h > masterH + 1 && shown.y + shown.h >= masterH - 1
-      };
-      const fit = placeVisual(seen, bleed, zone, open, W, H);
-      const clip = figma.createFrame();
-      clip.name = "KV-crop";
-      clip.fills = [];
-      clip.clipsContent = true;
-      frame.insertChild(firstContentIndex(frame), clip);
-      clip.x = fit.clip.x;
-      clip.y = fit.clip.y;
-      clip.resizeWithoutConstraints(Math.max(1, fit.clip.w), Math.max(1, fit.clip.h));
-      for (const item of visuals) {
+      const room = zoneInside(zone, legal, W, H);
+      const fitted = fitCluster(visuals.map((item) => item.box), room, "center");
+      visuals.forEach((item, index) => {
         try {
-          scaleLayer(item.node, fit.k);
-          clip.appendChild(item.node);
-          moveBoxTo(item.node, frame, fit.x + (item.box.x - seen.x) * fit.k, fit.y + (item.box.y - seen.y) * fit.k);
+          placeScaled(item, frame, fitted[index]);
+          tag(item.node, "visual", item.node.width, item.node.height);
           settled.add(item.node);
         } catch (error) {
           fail(item, error);
         }
-      }
-      tag(clip, "visual", clip.width, clip.height);
+      });
     }
     for (const item of pending2) {
       if (settled.has(item.node)) continue;
@@ -2495,33 +3380,52 @@
         const placed = placeLayer(item.box, masterW, masterH, W, H, !item.plate, item.plate ? 0 : format.safePx);
         placeScaled(item, frame, placed);
         if (item.plate) item.node.setPluginData("plate", "1");
-        const slot = (_c = item.role) != null ? _c : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
+        const slot = (_d = item.role) != null ? _d : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
         if (slot) tag(item.node, slot, item.node.width, item.node.height);
       } catch (error) {
         fail(item, error);
       }
     }
     if (legal) frame.appendChild(legal);
-    frame.appendChild(age);
+    if (age) {
+      frame.appendChild(age);
+      clampNode(age, W, H);
+    }
   }
   function placeScaled(item, frame, placed) {
     scaleLayer(item.node, placed.k);
     moveBoxTo(item.node, frame, placed.x, placed.y);
   }
-  function firstContentIndex(frame) {
-    let index = 0;
-    frame.children.forEach((child, position) => {
-      if (child.getPluginData("plate") === "1" || child.getPluginData("slot") === "bg") index = position + 1;
-    });
-    return index;
+  function zoneInside(zone, legal, frameW, frameH) {
+    let x = Math.max(0, zone.x);
+    let y = Math.max(0, zone.y);
+    let right = Math.min(frameW, zone.x + zone.w);
+    let bottom = Math.min(frameH, zone.y + zone.h);
+    if (legal) {
+      const overlapsX = legal.x < right && legal.x + legal.width > x;
+      const overlapsY = legal.y < bottom && legal.y + legal.height > y;
+      if (overlapsX && overlapsY) {
+        if (legal.width >= (right - x) * 0.6 && legal.y > y) bottom = Math.min(bottom, legal.y);
+        else if (legal.x <= x + (right - x) * 0.5) x = Math.max(x, legal.x + legal.width);
+        else right = Math.min(right, legal.x);
+      }
+    }
+    return { x, y, w: Math.max(1, right - x), h: Math.max(1, bottom - y) };
   }
-  function intersect(a, b) {
-    const x = Math.max(a.x, b.x);
-    const y = Math.max(a.y, b.y);
-    const r = Math.min(a.x + a.w, b.x + b.w);
-    const bottom = Math.min(a.y + a.h, b.y + b.h);
-    if (r <= x || bottom <= y) return null;
-    return { x, y, w: r - x, h: bottom - y };
+  function clampNode(node, frameW, frameH) {
+    if (node.width > frameW || node.height > frameH) {
+      const k = Math.min(frameW / Math.max(1, node.width), frameH / Math.max(1, node.height));
+      scaleLayer(node, Math.max(1e-4, k));
+    }
+    node.x = Math.max(0, Math.min(node.x, Math.max(0, frameW - node.width)));
+    node.y = Math.max(0, Math.min(node.y, Math.max(0, frameH - node.height)));
+  }
+  function stripProtected(node) {
+    if (!("children" in node)) return;
+    for (const child of [...node.children]) {
+      if (isProtectedVisual(child.name)) child.remove();
+      else stripProtected(child);
+    }
   }
   function placeTexts(pending2, zone, limits, centerVertically, settled, format, warnings) {
     const present = TEXT_ROLES.filter((role) => pending2.some((item) => item.role === role));
@@ -2570,60 +3474,53 @@
     var _a, _b;
     const W = format.widthPx;
     const H = format.heightPx;
-    const sx = W / Math.max(1, masterW);
-    const sy = H / Math.max(1, masterH);
-    const k = Math.sqrt(sx * sy);
-    const safe = safeBounds(W, H, format.safePx);
-    const logos = [];
-    for (const item of pending2) {
+    const safe = safeBounds(W, H, (_a = customInsets(format)) != null ? _a : format.safePx);
+    const bar = format.disclaimer === "required" ? disclaimerBarBox(W, H, safe, (_b = format.disclaimerMinPx) != null ? _b : 0) : null;
+    const room = bar ? { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, Math.min(safe.y + safe.h, bar.y) - safe.y) } : safe;
+    const cover = Math.min(W / Math.max(1, masterW), H / Math.max(1, masterH));
+    const originX = (W - masterW * cover) / 2;
+    const originY = (H - masterH * cover) / 2;
+    const live = pending2.filter((item) => !item.plate && item.role !== "bg");
+    const plates = pending2.filter((item) => item.plate || item.role === "bg");
+    const fitted = fitCluster(live.map((item) => item.box), room, "center");
+    const place = (item, placed) => {
+      var _a2;
+      placeScaled(item, frame, placed);
+      if (item.plate) item.node.setPluginData("plate", "1");
+      const slot = (_a2 = item.role) != null ? _a2 : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
+      if (slot) tag(item.node, slot, item.node.width, item.node.height);
+    };
+    for (const item of plates) {
       try {
-        placeScaled(item, frame, { k, x: item.box.x * sx, y: item.box.y * sy });
-        if (item.node.type === "TEXT" && item.role) {
-          const room = safe.x + safe.w - item.node.x;
-          if (item.node.width > room) hugText(item.node, Math.max(4, room));
-        }
-        if (item.role === "logo") logos.push(item.node);
-        if (item.plate) item.node.setPluginData("plate", "1");
-        const slot = (_a = item.role) != null ? _a : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
-        if (slot) tag(item.node, slot, item.node.width, item.node.height);
+        place(item, { k: cover, x: originX + item.box.x * cover, y: originY + item.box.y * cover });
       } catch (error) {
         warnings.push(`${format.title}: \u0441\u043B\u043E\u0439 \xAB${item.node.name}\xBB \u043D\u0435 \u0441\u0434\u0432\u0438\u043D\u0443\u043B\u0441\u044F (${error instanceof Error ? error.message : String(error)})`);
       }
     }
-    if (logos.length > 0) {
-      const block2 = unionBox(logos.map((node) => boxOf(node, frame)));
-      if (block2.x < safe.x - 1 || block2.y < safe.y - 1 || block2.x + block2.w > safe.x + safe.w + 1) {
-        const shifted = shiftLogoBlock(logos.map((node) => boxOf(node, frame)), W, H, format.safePx);
-        logos.forEach((node, index) => moveBoxTo(node, frame, shifted[index].x, shifted[index].y));
+    live.forEach((item, index) => {
+      try {
+        place(item, fitted[index]);
+      } catch (error) {
+        warnings.push(`${format.title}: \u0441\u043B\u043E\u0439 \xAB${item.node.name}\xBB \u043D\u0435 \u0441\u0434\u0432\u0438\u043D\u0443\u043B\u0441\u044F (${error instanceof Error ? error.message : String(error)})`);
       }
-    }
-    const words = logos.filter((node) => !isLogoMark(node.name));
-    const block = words.length > 0 ? unionBox(words.map((node) => boxOf(node, frame))) : null;
-    const inset = Math.max(format.safePx, block ? Math.min(block.x, W * 0.08) : 0);
-    const limits = typeLimits(W, H);
-    if (format.disclaimer === "required") {
-      const zone = {
-        x: inset,
-        w: W - inset * 2,
-        bottom: safe.y + safe.h - Math.max(0, inset - format.safePx) * 0.5,
-        minH: Math.max(Math.ceil(W * H * 0.05 / Math.max(1, W - inset * 2)), (_b = format.disclaimerMinPx) != null ? _b : 0),
-        maxH: safe.h * 0.3
-      };
-      const legal = createDisclaimer(zone, format, limits.disclaimer, headlineSizeOf(pending2), photo);
+    });
+    if (bar) {
+      const limits = typeLimits(W, H);
+      const legal = createDisclaimer({
+        x: bar.x,
+        w: bar.w,
+        bottom: bar.y + bar.h,
+        minH: bar.h,
+        maxH: Math.max(bar.h, safe.h),
+        fixedY: bar.y,
+        fixedH: bar.h
+      }, format, limits.disclaimer, headlineSizeOf(pending2), photo);
       frame.appendChild(legal);
-      for (const item of pending2) {
-        const node = item.node;
-        if (!node.parent || item.plate || item.role === "visual" || item.role === "bg") continue;
-        const box = boxOf(node, frame);
-        if (box.y + box.h > legal.y) moveBoxTo(node, frame, box.x, Math.max(safe.y, legal.y - box.h - 2));
-      }
     }
-    frame.appendChild(age);
-    const marks = logos.filter((node) => isLogoMark(node.name)).map((node) => boxOf(node, frame));
-    const lineY = block ? block.y + block.h / 2 : safe.y + age.height / 2;
-    const rightEdge = marks.length > 0 ? Math.min(...marks.map((box) => box.x)) - Math.max(4, Math.round(age.height * 0.4)) : W - inset;
-    age.x = Math.max(safe.x, rightEdge - age.width);
-    age.y = Math.max(safe.y, lineY - age.height / 2);
+    if (age) {
+      frame.appendChild(age);
+      clampNode(age, W, H);
+    }
   }
   function headlineSizeOf(pending2) {
     var _a;
@@ -2662,7 +3559,7 @@
     const maxY = Math.max(...boxes.map((box) => box.y + box.h));
     return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
   }
-  function replaceMissingFonts(frame, format, warnings) {
+  function replaceMissingFonts(frame) {
     const missing = frame.findAll((node) => node.type === "TEXT" && node.hasMissingFont);
     for (const node of missing) {
       try {
@@ -2670,16 +3567,21 @@
       } catch (e) {
       }
     }
-    if (missing.length > 0) {
-      warnings.push(`${format.title}: \u0448\u0440\u0438\u0444\u0442\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435\u0442 \u0432 \u044D\u0442\u043E\u0439 Figma, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u043D\u0430\u0431\u0440\u0430\u043D ${uiFont("Bold").family}. \u0423\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0435 GT Eesti Pro Display \u0438 \u0441\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u043D\u043E\u0432\u043E.`);
-    }
   }
   function hideNestedDisclaimer(frame) {
     for (const node of frame.findAll((child) => roleFromName(child.name) === "disclaimer")) {
       node.visible = false;
     }
   }
+  function drawsAgeMark(format) {
+    return format.channel !== "ai" && format.ageMark !== false;
+  }
+  function customInsets(format) {
+    const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+    return custom ? safeInsets(format.widthPx, format.heightPx, format) : void 0;
+  }
   function exportKind(format) {
+    if (format.fileKind === "svg") return "SVG";
     if (format.channel === "ooh" || format.fileKind === "jpg") return "JPG";
     return "PNG";
   }
@@ -2689,7 +3591,7 @@
     const wrap = figma.createFrame();
     wrap.name = "disclaimer";
     wrap.clipsContent = true;
-    wrap.fills = photo ? [{ type: "SOLID", color: hexColor(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
+    wrap.fills = photo ? [{ type: "SOLID", color: hexColor2(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
     const text = figma.createText();
     text.name = "disclaimer-text";
     text.fontName = uiFont("Regular");
@@ -2708,8 +3610,8 @@
       if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
     }
     const room = zone.fixedH != null ? zone.fixedH - pad * 2 : Math.max(floor, Math.min(zone.maxH - pad * 2, text.height));
-    while (text.height > room + 0.5 && size > limit.min) {
-      size = Math.max(limit.min, size - 0.5);
+    while (text.height > room + 0.5 && size > 4) {
+      size = Math.max(4, size - 0.5);
       text.fontSize = size;
     }
     const band = Math.max((_b = zone.fixedH) != null ? _b : Math.max(zone.minH, Math.min(zone.maxH, text.height + pad * 2)), 4);
@@ -2721,9 +3623,235 @@
     tag(wrap, "disclaimer", zone.w, band);
     return wrap;
   }
-  function hexColor(hex) {
+  function hexColor2(hex) {
     const value = parseInt(hex.replace("#", ""), 16);
     return { r: (value >> 16 & 255) / 255, g: (value >> 8 & 255) / 255, b: (value & 255) / 255 };
+  }
+  function polishFrame(frame, format) {
+    polishLegal(frame, format);
+    stripLogoShadows(frame);
+    uniformLogoScale(frame);
+    ensureAge(frame, format);
+    if (format.maxTextShare && format.maxTextShare > 0) keepTextShare(frame, format.maxTextShare);
+    enforceTypeOrder(frame);
+    polishLegal(frame, format);
+    applySettle(frame, format);
+    enforceTypeOrder(frame);
+    syncSlotBounds(frame);
+    addAdLabel(frame, format);
+    keepBadgesClear(frame);
+  }
+  function polishLegal(frame, format) {
+    if (format.disclaimer !== "required") return;
+    const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
+    if (!wrap) return;
+    const text = wrap.findOne((node) => node.type === "TEXT");
+    const pad = text ? Math.max(0, text.x) : 0;
+    if (text && text.fontSize !== figma.mixed) {
+      let size = text.fontSize;
+      while (text.height > frame.height * 0.5 && size > 4) {
+        size = Math.max(4, size - 0.5);
+        text.fontSize = size;
+      }
+    }
+    const grown = growDisclaimerBox(
+      frame.width,
+      frame.height,
+      { x: wrap.x, y: wrap.y, w: wrap.width, h: wrap.height },
+      text ? text.height : 0,
+      pad
+    );
+    wrap.resize(Math.max(4, grown.w), Math.max(4, grown.h));
+    wrap.x = grown.x;
+    wrap.y = grown.y;
+    if (text && text.fontSize !== figma.mixed) {
+      let size = text.fontSize;
+      while (text.height > wrap.height - pad + 0.5 && size > 4) {
+        size = Math.max(4, size - 0.5);
+        text.fontSize = size;
+      }
+    }
+    if (text && text.height > wrap.height - pad + 0.5) {
+      const extra = growDisclaimerBox(frame.width, frame.height, { x: wrap.x, y: wrap.y, w: wrap.width, h: wrap.height }, text.height, pad);
+      wrap.resize(Math.max(4, extra.w), Math.max(4, extra.h));
+      wrap.x = extra.x;
+      wrap.y = extra.y;
+    }
+    if (text) {
+      text.x = pad;
+      text.y = Math.max(0, wrap.height - pad - text.height);
+      const bold = uiFont("Bold");
+      for (const range of legalBoldRanges(text.characters)) {
+        if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
+      }
+    }
+    tag(wrap, "disclaimer", wrap.width, wrap.height);
+  }
+  function stripLogoShadows(frame) {
+    for (const node of frame.children) {
+      if (node.getPluginData("slot") !== "logo" || !("effects" in node) || !Array.isArray(node.effects)) continue;
+      const next = node.effects.filter((effect) => effect.type !== "DROP_SHADOW");
+      if (next.length !== node.effects.length) node.effects = next;
+    }
+  }
+  function uniformLogoScale(frame) {
+    for (const node of frame.children) {
+      if (node.getPluginData("slot") !== "logo" || !("relativeTransform" in node)) continue;
+      const transform = node.relativeTransform;
+      const sx = Math.hypot(transform[0][0], transform[1][0]);
+      const sy = Math.hypot(transform[0][1], transform[1][1]);
+      if (sx <= 1e-3 || sy <= 1e-3) continue;
+      if (Math.abs(sx - sy) / Math.max(sx, sy) <= 0.08) continue;
+      const k = sy / sx;
+      node.relativeTransform = [
+        [transform[0][0] * k, transform[0][1], transform[0][2]],
+        [transform[1][0] * k, transform[1][1], transform[1][2]]
+      ];
+    }
+  }
+  function ensureAge(frame, format) {
+    if (!drawsAgeMark(format)) return;
+    const present = frame.findAll((node) => node.visible && node.type === "TEXT" && node.name === "age-mark" && node.characters.replace(/\s+/g, "") === AGE_MARK);
+    if (present.length > 0) return;
+    const age = createAgeMark(format, false);
+    frame.appendChild(age);
+    const pad = safeInsets(format.widthPx, format.heightPx, format);
+    age.x = Math.max(pad.left, frame.width - pad.right - age.width);
+    age.y = pad.top;
+  }
+  function enforceTypeOrder(frame) {
+    const heads = slotTexts(frame, "headline");
+    const subs = slotTexts(frame, "subhead");
+    const legal = disclaimerTextNode(frame);
+    const headSize = maxTextSize(heads);
+    const subSize = maxTextSize(subs);
+    if (headSize > 0 && subSize >= headSize) setTextSize(subs, headSize - 1);
+    const top = headSize > 0 && subSize > 0 ? Math.min(maxTextSize(subs), headSize) : headSize || subSize;
+    if (legal && top > 0 && textSize(legal) >= top) setTextSize([legal], top - 1);
+    const legalSize = legal ? textSize(legal) : 0;
+    const nextHead = maxTextSize(heads);
+    if (nextHead > 0 && legalSize > 0 && nextHead <= legalSize) setTextSize(heads, legalSize + 1);
+  }
+  function slotTexts(frame, slot) {
+    const node = frame.children.find((child) => child.getPluginData("slot") === slot);
+    if (!node) return [];
+    if (node.type === "TEXT") return [node];
+    if ("findAll" in node) return node.findAll((child) => child.type === "TEXT");
+    return [];
+  }
+  function disclaimerTextNode(frame) {
+    const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer");
+    if (!wrap) return null;
+    if (wrap.type === "TEXT") return wrap;
+    if ("findOne" in wrap) return wrap.findOne((node) => node.type === "TEXT");
+    return null;
+  }
+  function maxTextSize(nodes) {
+    return nodes.reduce((best, node) => Math.max(best, textSize(node)), 0);
+  }
+  function setTextSize(nodes, size) {
+    const next = Math.max(4, size);
+    for (const node of nodes) node.fontSize = next;
+  }
+  function applySettle(frame, format) {
+    const pad = safeInsets(format.widthPx, format.heightPx, format);
+    const entries = frame.children.filter((child) => child.visible && OVERLAP_SLOTS.includes(child.getPluginData("slot"))).map((node) => {
+      const box = boxOf(node, frame);
+      const block = __spreadProps(__spreadValues({}, box), { slot: node.getPluginData("slot"), name: node.name });
+      return { node, block };
+    });
+    if (entries.length === 0) return;
+    const settled = settleBlocks(entries.map((entry) => entry.block), frame.width, frame.height, pad);
+    entries.forEach((entry, index) => applyBlock(frame, entry.node, entry.block, settled[index]));
+  }
+  function applyBlock(frame, node, before, after) {
+    if (Math.abs(before.x - after.x) < 0.5 && Math.abs(before.y - after.y) < 0.5 && Math.abs(before.w - after.w) < 0.5 && Math.abs(before.h - after.h) < 0.5) return;
+    const k = Math.min(after.w / Math.max(1, before.w), after.h / Math.max(1, before.h));
+    if (k < 0.999) scaleLayer(node, Math.max(1e-4, k));
+    moveBoxTo(node, frame, after.x, after.y);
+    if ("clipsContent" in node && node.name === "KV-crop") node.clipsContent = false;
+    const slot = node.getPluginData("slot");
+    if (slot) tag(node, slot, node.width, node.height);
+  }
+  function keepBadgesClear(frame) {
+    const avoid = frame.children.filter((child) => {
+      const slot = child.getPluginData("slot");
+      return child.visible && (slot === "visual" || slot === "disclaimer" || slot === "logo" || slot === "headline");
+    }).map((child) => boxOf(child, frame));
+    for (const node of [...frame.children]) {
+      if (node.name !== "age-mark" && node.name !== "ad-label") continue;
+      clampNode(node, frame.width, frame.height);
+      const box = boxOf(node, frame);
+      const hits = (x, y, w, h) => avoid.some((item) => {
+        const width = Math.min(x + w, item.x + item.w) - Math.max(x, item.x);
+        const height = Math.min(y + h, item.y + item.h) - Math.max(y, item.y);
+        return width > 0.5 && height > 0.5;
+      });
+      if (!hits(box.x, box.y, box.w, box.h)) continue;
+      const spots = [
+        { x: frame.width - box.w, y: 0 },
+        { x: 0, y: 0 },
+        { x: frame.width - box.w, y: frame.height - box.h },
+        { x: 0, y: frame.height - box.h }
+      ];
+      const free = spots.find((spot) => spot.x >= -0.5 && spot.y >= -0.5 && !hits(spot.x, spot.y, box.w, box.h));
+      if (!free) continue;
+      moveBoxTo(node, frame, Math.max(0, free.x), Math.max(0, free.y));
+      clampNode(node, frame.width, frame.height);
+    }
+  }
+  function syncSlotBounds(frame) {
+    for (const child of frame.children) {
+      const slot = child.getPluginData("slot");
+      if (!slot) continue;
+      if (slot === "disclaimer" && "findOne" in child) {
+        const text = child.findOne((node) => node.type === "TEXT");
+        const pad = text ? Math.max(0, text.x) : 0;
+        if (text && text.height > child.height - pad + 1) continue;
+      }
+      tag(child, slot, child.width, child.height);
+    }
+  }
+  function addAdLabel(frame, format) {
+    var _a;
+    const label = (_a = format.adLabel) == null ? void 0 : _a.trim();
+    if (!label || frame.children.some((child) => child.name === "ad-label")) return;
+    const pad = safeInsets(format.widthPx, format.heightPx, format);
+    const wrap = figma.createFrame();
+    wrap.name = "ad-label";
+    wrap.clipsContent = true;
+    wrap.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.55 }];
+    const text = figma.createText();
+    text.name = "ad-label";
+    text.fontName = uiFont("Regular");
+    text.characters = label;
+    text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+    text.textAlignHorizontal = "LEFT";
+    wrap.appendChild(text);
+    const inset = 3;
+    text.x = inset;
+    text.y = inset;
+    const maxW = Math.max(8, Math.min(frame.width - 4, Math.round(frame.width * 0.46)));
+    const maxH = Math.max(8, Math.min(frame.height - 4, Math.round(Math.max(frame.height * 0.16, 18))));
+    const limits = typeLimits(format.widthPx, format.heightPx).disclaimer;
+    fitText(text, Math.max(4, maxW - inset * 2), Math.max(4, maxH - inset * 2), Math.min(limits.max, 14), 4);
+    wrap.resize(
+      Math.max(4, Math.min(frame.width - 4, Math.ceil(text.width + inset * 2))),
+      Math.max(4, Math.min(frame.height - 4, Math.ceil(text.height + inset * 2)))
+    );
+    frame.appendChild(wrap);
+    const age = frame.children.find((child) => child.name === "age-mark");
+    let x = frame.width - pad.right - wrap.width;
+    let y = pad.top;
+    if (age && x < age.x + age.width && x + wrap.width > age.x && y < age.y + age.height && y + wrap.height > age.y) {
+      x = age.x - 4 - wrap.width;
+    }
+    if (x < 2) {
+      x = 2;
+      y = age ? Math.min(frame.height - wrap.height - 2, age.y + age.height + 4) : 2;
+    }
+    wrap.x = Math.max(2, Math.min(x, frame.width - wrap.width - 2));
+    wrap.y = Math.max(2, Math.min(y, frame.height - wrap.height - 2));
   }
   function createAgeMark(format, photo) {
     const short = Math.min(format.widthPx, format.heightPx);
@@ -2738,7 +3866,7 @@
     const pad = photo ? Math.max(3, Math.round(text.fontSize * 0.4)) : 0;
     const badge = figma.createFrame();
     badge.name = "age-mark";
-    badge.fills = photo ? [{ type: "SOLID", color: hexColor(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
+    badge.fills = photo ? [{ type: "SOLID", color: hexColor2(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
     badge.appendChild(text);
     text.x = pad;
     text.y = Math.round(pad / 2);
@@ -2752,8 +3880,9 @@
     node.setPluginData("slotH", String(Math.round(slotH)));
   }
   function addGuide(frame, format) {
-    if (format.safePx <= 0) return;
-    const safe = safeBounds(format.widthPx, format.heightPx, format.safePx);
+    const pad = safeInsets(format.widthPx, format.heightPx, format);
+    if (pad.top <= 0 && pad.right <= 0 && pad.bottom <= 0 && pad.left <= 0) return;
+    const safe = safeBounds(format.widthPx, format.heightPx, pad);
     const guide = figma.createRectangle();
     guide.name = "_safe";
     guide.x = safe.x;
@@ -2792,42 +3921,6 @@
   }
   function postLog(text) {
     figma.ui.postMessage({ type: "log", text });
-  }
-
-  // src/shared/checks.ts
-  function outsideSafe(box, frame, inset, tolerance = 1) {
-    return box.x < inset - tolerance || box.y < inset - tolerance || box.x + box.w > frame.w - inset + tolerance || box.y + box.h > frame.h - inset + tolerance;
-  }
-  function readingOrderIssues(sizes) {
-    const issues = [];
-    const { headline, subhead, disclaimer } = sizes;
-    if (headline != null && subhead != null && headline <= subhead) {
-      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u043F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430");
-    }
-    if (subhead != null && disclaimer != null && subhead <= disclaimer) {
-      issues.push("\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
-    }
-    if (headline != null && disclaimer != null && headline <= disclaimer) {
-      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
-    }
-    return issues;
-  }
-  function overlapRatio(a, b) {
-    const width = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
-    const height = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-    const area = a.w * a.h;
-    if (area <= 0) return 0;
-    return width * height / area;
-  }
-  var PLACEHOLDER = /lorem|ipsum|\bxxx+\b|todo|placeholder|ваш текст|текст заголовка/i;
-  function proofIssues(text) {
-    const issues = [];
-    if (PLACEHOLDER.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430");
-    if (/[ \t]{2,}/.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0434\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u0440\u043E\u0431\u0435\u043B");
-    return issues;
-  }
-  function offerMissing(text) {
-    return !/льгот/i.test(text) && !/140/.test(text);
   }
 
   // src/plugin/qa.ts
@@ -2871,7 +3964,7 @@
     for (const guide of page.findAll((node) => node.name === "_safe")) guide.visible = visible;
   }
   function auditFrame(frame, spec) {
-    var _a;
+    var _a, _b;
     const issues = [];
     const fail = (text, node = frame) => issues.push(issue("error", spec, node, text));
     const warn = (text, node = frame) => issues.push(issue("warn", spec, node, text));
@@ -2880,12 +3973,17 @@
     }
     const expectedName = frame.getPluginData("layerName");
     if (expectedName && frame.name !== expectedName) fail("\u0418\u043C\u044F \u0441\u043B\u043E\u044F \u0440\u0430\u0437\u043E\u0448\u043B\u043E\u0441\u044C \u0441 \u043F\u0440\u0430\u0432\u0438\u043B\u043E\u043C \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F \u0444\u0430\u0439\u043B\u043E\u0432");
+    const pad = insetsOf(spec);
     for (const child of frame.children) {
       const slot = child.getPluginData("slot");
       if (!SAFE_SLOTS.has(slot)) continue;
       const box = { x: child.x, y: child.y, w: child.width, h: child.height };
       const label = (_a = ROLE_LABEL[slot]) != null ? _a : slot;
-      if (outsideSafe(box, { w: frame.width, h: frame.height }, spec.safePx)) {
+      if (slot === "disclaimer") {
+        if (box.x < -1 || box.y < -1 || box.x + box.w > frame.width + 1 || box.y + box.h > frame.height + 1) {
+          fail("\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043A\u0440\u0430\u0439 \u043A\u0430\u0434\u0440\u0430", child);
+        }
+      } else if (outsideSafe(box, { w: frame.width, h: frame.height }, pad)) {
         fail(`\xAB${label}\xBB \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435`, child);
       }
       const slotH = Number(child.getPluginData("slotH"));
@@ -2901,7 +3999,7 @@
       fail("\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u0435\u0442 \u0441 \u0442\u0435\u043A\u0441\u0442\u043E\u043C \u0431\u0440\u0438\u0444\u0430", legalText);
     }
     if (spec.disclaimer === "required") {
-      const bar = legalNodes[0];
+      const bar = (_b = childBySlot(frame, "disclaimer")) != null ? _b : legalNodes[0];
       if (bar && bar.width * bar.height < frame.width * frame.height * 0.05 - 1) {
         fail("\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430", bar);
       }
@@ -2927,6 +4025,7 @@
     const offerParts = [];
     for (const node of frame.findAll((child) => child.type === "TEXT")) {
       const text = node;
+      if (text.name === "ad-label" || text.name === "age-mark") continue;
       if (inherited(text, "slot") === "disclaimer") continue;
       offerParts.push(text.characters);
       for (const message of proofIssues(text.characters)) proof.add(message);
@@ -2935,17 +4034,23 @@
     if (spec.channel !== "ai" && frame.getPluginData("hasArt") !== "1" && offerParts.length > 0 && offerMissing(offerParts.join("\n"))) {
       warn("\u0412 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435 \u0438 \u043F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0435 \u043D\u0435\u0442 \u043C\u0430\u0440\u043A\u0435\u0440\u0430 \u043E\u0444\u0444\u0435\u0440\u0430: \xAB\u043B\u044C\u0433\u043E\u0442\xBB \u0438\u043B\u0438 \xAB140\xBB");
     }
+    const agePresent = frame.findAll((node) => {
+      if (!node.visible || node.type !== "TEXT" || node.name !== "age-mark") return false;
+      return node.characters.replace(/\s+/g, "") === "18+";
+    }).length > 0;
+    if (expectsAgeMark(spec) && !agePresent) fail("\u041D\u0430 \u043A\u0430\u0434\u0440\u0435 \u043D\u0435\u0442 \u043E\u0442\u043C\u0435\u0442\u043A\u0438 18+");
+    if (!expectsAgeMark(spec) && agePresent) fail("\u041D\u0430 \u044D\u0442\u043E\u043C \u043A\u0430\u0434\u0440\u0435 \u043D\u0435 \u0434\u043E\u043B\u0436\u043D\u043E \u0431\u044B\u0442\u044C 18+");
     if (spec.maxTextShare && spec.maxTextShare > 0 && textShareOf(frame) > spec.maxTextShare) {
       warn(`\u0422\u0435\u043A\u0441\u0442 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u0431\u043E\u043B\u044C\u0448\u0435 ${Math.round(spec.maxTextShare * 100)}% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u2014 \u043B\u0438\u043C\u0438\u0442 VK Ads`);
     }
     return issues;
   }
-  var OVERLAP_SLOTS = ["logo", "headline", "subhead", "cta", "visual", "disclaimer", "age"];
+  var OVERLAP_SLOTS2 = ["logo", "headline", "subhead", "cta", "visual", "disclaimer", "age"];
   var SLOT_LABEL = __spreadProps(__spreadValues({}, ROLE_LABEL), { age: "18+" });
   function overlaps(frame) {
     var _a, _b;
     const full = frame.width * frame.height * 0.8;
-    const blocks = frame.children.filter((child) => child.visible && OVERLAP_SLOTS.includes(child.getPluginData("slot")) && child.getPluginData("plate") !== "1" && child.width * child.height < full);
+    const blocks = frame.children.filter((child) => child.visible && OVERLAP_SLOTS2.includes(child.getPluginData("slot")) && child.getPluginData("plate") !== "1" && child.width * child.height < full);
     const found = [];
     for (let i = 0; i < blocks.length; i += 1) {
       for (let j = i + 1; j < blocks.length; j += 1) {
@@ -2954,21 +4059,14 @@
         const slotA = a.getPluginData("slot");
         const slotB = b.getPluginData("slot");
         if (slotA === slotB) continue;
-        if (overlayAllowed(a, slotA, slotB) || overlayAllowed(b, slotB, slotA)) continue;
-        const boxA = { x: a.x, y: a.y, w: a.width, h: a.height };
-        const boxB = { x: b.x, y: b.y, w: b.width, h: b.height };
-        const share = Math.max(overlapRatio(boxA, boxB), overlapRatio(boxB, boxA));
-        if (share > 0.03) {
-          const front = slotA === "visual" ? b : a;
-          found.push({ text: `\xAB${(_a = SLOT_LABEL[slotA]) != null ? _a : slotA}\xBB \u043D\u0430\u0435\u0437\u0436\u0430\u0435\u0442 \u043D\u0430 \xAB${(_b = SLOT_LABEL[slotB]) != null ? _b : slotB}\xBB`, node: front });
-        }
+        const laidA = { x: a.x, y: a.y, w: a.width, h: a.height, slot: slotA, name: a.name };
+        const laidB = { x: b.x, y: b.y, w: b.width, h: b.height, slot: slotB, name: b.name };
+        if (!blockingOverlap(laidA, laidB)) continue;
+        const front = slotA === "visual" ? b : a;
+        found.push({ text: `\xAB${(_a = SLOT_LABEL[slotA]) != null ? _a : slotA}\xBB \u043D\u0430\u0435\u0437\u0436\u0430\u0435\u0442 \u043D\u0430 \xAB${(_b = SLOT_LABEL[slotB]) != null ? _b : slotB}\xBB`, node: front });
       }
     }
     return found;
-  }
-  function overlayAllowed(node, slot, other) {
-    if (other !== "visual") return false;
-    return slot === "disclaimer" || slot === "age" || /heart/i.test(node.name);
   }
   function distorted(node) {
     if (!("relativeTransform" in node)) return false;
@@ -3012,6 +4110,19 @@
       current = current.parent;
     }
     return "";
+  }
+  function insetsOf(spec) {
+    var _a, _b, _c, _d;
+    if (spec.safeTop == null && spec.safeRight == null && spec.safeBottom == null && spec.safeLeft == null) {
+      const inset = spec.safePx;
+      return { top: inset, right: inset, bottom: inset, left: inset };
+    }
+    return {
+      top: (_a = spec.safeTop) != null ? _a : 0,
+      right: (_b = spec.safeRight) != null ? _b : 0,
+      bottom: (_c = spec.safeBottom) != null ? _c : 0,
+      left: (_d = spec.safeLeft) != null ? _d : 0
+    };
   }
   function readSpec(frame) {
     try {
@@ -3059,11 +4170,12 @@
   }
 
   // src/code.ts
+  var running = false;
+  var documentMasters = null;
   figma.showUI(__html__, { width: 400, height: 780, themeColors: true });
   void boot();
-  var running = false;
   figma.on("selectionchange", () => {
-    post({ type: "selection", masters: describeSelection() });
+    publishMasters();
   });
   figma.ui.onmessage = (message) => {
     void handle(message);
@@ -3080,7 +4192,8 @@
     }
     const ai = readAiSettings(await figma.clientStorage.getAsync("ai-settings"));
     post({ type: "init", formats, ai });
-    post({ type: "selection", masters: describeSelection() });
+    publishMasters();
+    void scanDocumentMasters();
   }
   async function handle(message) {
     try {
@@ -3093,11 +4206,13 @@
         try {
           await figma.clientStorage.setAsync("ai-settings", message.ai);
           const result = await generatePack(message);
-          post({ type: "generated", count: result.count, warnings: result.warnings, painted: result.painted });
+          post({ type: "generated", count: result.count, warnings: result.warnings, notes: result.notes, painted: result.painted, source: result.source, playback: result.playback });
           const qa = await auditPack();
           post({ type: "qa", issues: qa.issues, frames: qa.frames });
+          const from = result.source ? `${result.source} ` : "";
           const note = result.painted > 0 ? ` \u0424\u043E\u043D\u043E\u0432 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u0430\u043D\u043E: ${result.painted}.` : "";
-          figma.notify(`\u0421\u043E\u0431\u0440\u0430\u043D\u043E \u043A\u0430\u0434\u0440\u043E\u0432: ${result.count}.${note}`);
+          const head = `${from}\u0421\u043E\u0431\u0440\u0430\u043D\u043E \u043A\u0430\u0434\u0440\u043E\u0432: ${result.count}.${note}`;
+          figma.notify(result.gesture ? `${head} ${result.gesture}` : head);
         } finally {
           running = false;
           post({ type: "done" });
@@ -3125,7 +4240,7 @@
         const note = await useContractorMasters();
         figma.notify(note);
         post({ type: "log", text: note });
-        post({ type: "selection", masters: describeSelection() });
+        publishMasters();
         return;
       }
       if (message.type === "save-formats") {
@@ -3161,6 +4276,43 @@
     if ((parent == null ? void 0 : parent.type) === "PAGE") await figma.setCurrentPageAsync(parent);
     figma.currentPage.selection = [node];
     figma.viewport.scrollAndZoomIntoView([node]);
+  }
+  function publishMasters() {
+    var _a;
+    const selected = describeSelection();
+    if (selected.some((item) => isLayoutDiagram(item.name))) {
+      post({ type: "selection", masters: selected, scope: "selection" });
+      return;
+    }
+    const picked = selected.filter((item) => contractorMasterKind(item.name));
+    if (documentMasters === null && picked.length === 0) {
+      post({ type: "selection", masters: [], scope: "pending" });
+      return;
+    }
+    const chosen = chooseContractorMasters(
+      [...picked, ...documentMasters != null ? documentMasters : []],
+      picked.length > 0 ? new Set(picked) : void 0
+    );
+    if (chosen.length === 0) {
+      post({ type: "selection", masters: [], scope: "missing" });
+      return;
+    }
+    const scope = picked.length > 0 ? "selection" : "document";
+    const origin = (_a = masterPageNote(chosen, figma.currentPage.name)) != null ? _a : void 0;
+    post(origin ? { type: "selection", masters: chosen, scope, origin } : { type: "selection", masters: chosen, scope });
+  }
+  async function scanDocumentMasters() {
+    try {
+      const nodes = await findContractorMasters();
+      documentMasters = nodes.map((node) => {
+        var _a;
+        return describeMaster(node, (_a = pageOf(node)) == null ? void 0 : _a.name);
+      });
+      publishMasters();
+    } catch (error) {
+      const text = error instanceof Error ? error.message : String(error);
+      post({ type: "error", message: text });
+    }
   }
   function post(message) {
     figma.ui.postMessage(message);

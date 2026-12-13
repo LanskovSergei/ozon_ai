@@ -122,18 +122,22 @@ function axisPos(pos, size, masterSize, targetSize, nextSize, scale, clamp, inse
 }
 function placeLayer(box, masterW, masterH, width, height, clamp, inset) {
   if (box.w <= 0 || box.h <= 0 || masterW <= 0 || masterH <= 0) return { k: 1, x: box.x, y: box.y };
+  const insetX = typeof inset === "number" ? inset : inset.x;
+  const insetY = typeof inset === "number" ? inset : inset.y;
   const scale = Math.sqrt(width * height / (masterW * masterH));
-  let factor = scale;
+  let factor = scale > 0 ? scale : 1;
   if (clamp) {
-    if (box.w * factor > width * 0.92) factor = width * 0.92 / box.w;
-    if (box.h * factor > height * 0.92) factor = height * 0.92 / box.h;
+    const roomW = Math.max(1, width - insetX * 2);
+    const roomH = Math.max(1, height - insetY * 2);
+    factor = Math.min(factor, roomW / box.w, roomH / box.h);
   }
+  if (!(factor > 0)) factor = 1;
   const nextW = box.w * factor;
   const nextH = box.h * factor;
   return {
-    k: Math.max(0.01, factor),
-    x: axisPos(box.x, box.w, masterW, width, nextW, scale, clamp, inset),
-    y: axisPos(box.y, box.h, masterH, height, nextH, scale, clamp, inset)
+    k: factor,
+    x: axisPos(box.x, box.w, masterW, width, nextW, factor, clamp, insetX),
+    y: axisPos(box.y, box.h, masterH, height, nextH, factor, clamp, insetY)
   };
 }
 function isFullBleed(box, masterW, masterH) {
@@ -211,7 +215,11 @@ function legalBoldRanges(text) {
 
 // src/shared/checks.ts
 function outsideSafe(box, frame, inset, tolerance = 1) {
-  return box.x < inset - tolerance || box.y < inset - tolerance || box.x + box.w > frame.w - inset + tolerance || box.y + box.h > frame.h - inset + tolerance;
+  const pad = typeof inset === "number" ? { top: inset, right: inset, bottom: inset, left: inset } : inset;
+  return box.x < pad.left - tolerance || box.y < pad.top - tolerance || box.x + box.w > frame.w - pad.right + tolerance || box.y + box.h > frame.h - pad.bottom + tolerance;
+}
+function expectsAgeMark(spec) {
+  return spec.ageMark ?? spec.channel !== "ai";
 }
 function readingOrderIssues(sizes) {
   const issues = [];
@@ -227,8 +235,237 @@ function readingOrderIssues(sizes) {
   }
   return issues;
 }
+function overlapRatio(a, b) {
+  const width = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+  const height = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  const area = a.w * a.h;
+  if (area <= 0) return 0;
+  return width * height / area;
+}
 function offerMissing(text) {
   return !/льгот/i.test(text) && !/140/.test(text);
+}
+var LIMITATION_NOTICE = [
+  /шрифта мастера нет/i,
+  /ключ gemini не указан/i,
+  /коммерческие кадры ролика нужны от gemini/i,
+  /видеослой в файл не вставлен/i,
+  /узкий формат/i,
+  /оста[её]тся черновиком/i,
+  /таймлайн motion не записался/i,
+  /таймлайн motion на кадре/i
+];
+function isLimitationNotice(text) {
+  return LIMITATION_NOTICE.some((pattern) => pattern.test(text));
+}
+function countedRemarks(messages) {
+  return messages.filter((text) => !isLimitationNotice(text));
+}
+var SLOT_LABEL = {
+  logo: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F",
+  headline: "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
+  subhead: "\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A",
+  visual: "\u0412\u0438\u0437\u0443\u0430\u043B",
+  cta: "\u041A\u043D\u043E\u043F\u043A\u0430",
+  disclaimer: "\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440",
+  age: "18+"
+};
+function slotLabel(slot) {
+  return SLOT_LABEL[slot] ?? slot;
+}
+function overlayAllowed(slot, other, name) {
+  if (other !== "visual") return false;
+  return slot === "age" || /heart/i.test(name);
+}
+function blockingOverlap(a, b) {
+  if (a.slot === b.slot) return false;
+  if (overlayAllowed(a.slot, b.slot, a.name) || overlayAllowed(b.slot, a.slot, b.name)) return false;
+  return Math.max(overlapRatio(a, b), overlapRatio(b, a)) > 0.03;
+}
+function intersects(a, b) {
+  return overlapRatio(a, b) > 0 || overlapRatio(b, a) > 0;
+}
+var ART_BLOCKERS = ["logo", "headline", "subhead", "cta", "disclaimer"];
+function artRoomFor(blocks, frameW, frameH, pad) {
+  const safe = safeRegion(frameW, frameH, pad);
+  const blockers = blocks.filter((block) => ART_BLOCKERS.includes(block.slot));
+  const rightEdge = blockers.reduce((edge, block) => Math.max(edge, block.x + block.w), safe.x);
+  const rightW = safe.x + safe.w - rightEdge;
+  const bottomBar = blockers.find((block) => block.slot === "disclaimer" && block.w >= safe.w * 0.55 && block.y > safe.y + safe.h * 0.35);
+  if (rightW >= safe.w * 0.12 && rightW >= 24) {
+    let y2 = safe.y;
+    let bottom2 = safe.y + safe.h;
+    if (bottomBar) bottom2 = Math.min(bottom2, bottomBar.y);
+    return { x: rightEdge, y: y2, w: Math.max(1, rightW), h: Math.max(1, bottom2 - y2) };
+  }
+  const under = blockers.filter((block) => block.slot !== "disclaimer").reduce((edge, block) => Math.max(edge, block.y + block.h), safe.y);
+  let y = under;
+  let bottom = safe.y + safe.h;
+  if (bottomBar) bottom = Math.min(bottom, bottomBar.y);
+  if (bottom - y < 8) {
+    if (bottomBar && bottomBar.y - safe.y >= 8) return { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, bottomBar.y - safe.y) };
+    return safe;
+  }
+  return { x: safe.x, y, w: safe.w, h: Math.max(1, bottom - y) };
+}
+function clearRoom(obstacle, frameW, frameH) {
+  const options = [];
+  if (obstacle.y > 1) options.push({ x: 0, y: 0, w: frameW, h: obstacle.y });
+  const below = obstacle.y + obstacle.h;
+  if (below < frameH - 1) options.push({ x: 0, y: below, w: frameW, h: frameH - below });
+  if (obstacle.x > 1) options.push({ x: 0, y: 0, w: obstacle.x, h: frameH });
+  const right = obstacle.x + obstacle.w;
+  if (right < frameW - 1) options.push({ x: right, y: 0, w: frameW - right, h: frameH });
+  const pool = options.filter((option) => option.w >= 4 && option.h >= 4);
+  if (pool.length === 0) return frameBox(frameW, frameH);
+  return pool.reduce((best, option) => option.w * option.h > best.w * best.h ? option : best);
+}
+function frameBox(frameW, frameH) {
+  return { x: 0, y: 0, w: Math.max(1, frameW), h: Math.max(1, frameH) };
+}
+function safeRegion(frameW, frameH, pad) {
+  return {
+    x: pad.left,
+    y: pad.top,
+    w: Math.max(1, frameW - pad.left - pad.right),
+    h: Math.max(1, frameH - pad.top - pad.bottom)
+  };
+}
+function regionFor(block, frameW, frameH, pad) {
+  if (block.slot === "visual" || block.slot === "disclaimer" || block.slot === "age") return frameBox(frameW, frameH);
+  return safeRegion(frameW, frameH, pad);
+}
+function fitInside(block, region) {
+  let w = block.w;
+  let h = block.h;
+  if (w > region.w) {
+    const k = region.w / Math.max(1, w);
+    w = region.w;
+    h *= k;
+  }
+  if (h > region.h) {
+    const k = region.h / Math.max(1, h);
+    h *= k;
+    w *= k;
+  }
+  w = Math.max(1, w);
+  h = Math.max(1, h);
+  const x = Math.min(Math.max(region.x, block.x), region.x + region.w - w);
+  const y = Math.min(Math.max(region.y, block.y), region.y + region.h - h);
+  return { ...block, x, y, w, h };
+}
+function pushOut(mover, obstacle, frameW, frameH) {
+  const next = { ...mover };
+  const overlapW = Math.min(mover.x + mover.w, obstacle.x + obstacle.w) - Math.max(mover.x, obstacle.x);
+  const overlapH = Math.min(mover.y + mover.h, obstacle.y + obstacle.h) - Math.max(mover.y, obstacle.y);
+  if (overlapH <= overlapW) {
+    if (mover.y + mover.h / 2 <= obstacle.y + obstacle.h / 2) next.y = obstacle.y - mover.h;
+    else next.y = obstacle.y + obstacle.h;
+  } else if (mover.x + mover.w / 2 <= obstacle.x + obstacle.w / 2) next.x = obstacle.x - mover.w;
+  else next.x = obstacle.x + obstacle.w;
+  next.x = Math.min(Math.max(0, next.x), Math.max(0, frameW - next.w));
+  next.y = Math.min(Math.max(0, next.y), Math.max(0, frameH - next.h));
+  return next;
+}
+var MOVE_RANK = {
+  logo: 0,
+  disclaimer: 1,
+  headline: 2,
+  subhead: 3,
+  cta: 4,
+  age: 5,
+  visual: 6
+};
+function separatePair(a, b, frameW, frameH, pad) {
+  if (!blockingOverlap(a, b)) return null;
+  if (a.slot === "visual" || b.slot === "visual") {
+    const visualIsA = a.slot === "visual";
+    const visual = visualIsA ? a : b;
+    const other = visualIsA ? b : a;
+    let fitted = fitInside(visual, clearRoom(other, frameW, frameH));
+    if (blockingOverlap(fitted, other)) {
+      fitted = fitInside({ ...fitted, w: Math.max(4, fitted.w * 0.85), h: Math.max(4, fitted.h * 0.85) }, clearRoom(other, frameW, frameH));
+    }
+    return visualIsA ? { a: fitted, b: other } : { a: other, b: fitted };
+  }
+  const moveA = (MOVE_RANK[a.slot] ?? 4) >= (MOVE_RANK[b.slot] ?? 4);
+  const mover = moveA ? a : b;
+  const obstacle = moveA ? b : a;
+  let pushed = fitInside(pushOut(mover, obstacle, frameW, frameH), regionFor(mover, frameW, frameH, pad));
+  if (blockingOverlap(pushed, obstacle)) {
+    const shrunk = {
+      ...pushed,
+      w: Math.max(4, pushed.w * 0.85),
+      h: Math.max(4, pushed.h * 0.85)
+    };
+    pushed = fitInside(pushOut(shrunk, obstacle, frameW, frameH), regionFor(shrunk, frameW, frameH, pad));
+  }
+  return moveA ? { a: pushed, b } : { a, b: pushed };
+}
+function placeBadge(block, obstacles, frameW, frameH) {
+  const fitted = fitInside(block, frameBox(frameW, frameH));
+  const spots = [
+    fitted,
+    { ...fitted, x: Math.max(0, frameW - fitted.w), y: 0 },
+    { ...fitted, x: 0, y: 0 },
+    { ...fitted, x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) },
+    { ...fitted, x: 0, y: Math.max(0, frameH - fitted.h) }
+  ];
+  const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
+  const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
+  if (free) return free;
+  const offArt = inside.find((spot) => obstacles.filter((item) => item.slot === "visual").every((item) => !intersects(spot, item)));
+  return offArt ?? fitted;
+}
+function settleBlocks(blocks, frameW, frameH, pad) {
+  const room = artRoomFor(blocks, frameW, frameH, pad);
+  const next = blocks.map((block) => block.slot === "visual" ? fitInside({ ...block }, room) : fitInside({ ...block }, regionFor(block, frameW, frameH, pad)));
+  for (let pass = 0; pass < 16; pass += 1) {
+    let moved = false;
+    for (let i = 0; i < next.length; i += 1) {
+      for (let j = i + 1; j < next.length; j += 1) {
+        const pair = separatePair(next[i], next[j], frameW, frameH, pad);
+        if (!pair) continue;
+        if (pair.a !== next[i] || pair.b !== next[j]) moved = true;
+        next[i] = pair.a;
+        next[j] = pair.b;
+      }
+    }
+    if (!moved) break;
+  }
+  const obstacles = next.filter((block) => block.slot === "visual" || block.slot === "disclaimer" || block.slot === "logo" || block.slot === "headline");
+  for (let index = 0; index < next.length; index += 1) {
+    if (next[index].slot !== "age") continue;
+    next[index] = placeBadge(next[index], obstacles, frameW, frameH);
+  }
+  return next;
+}
+var SAFE_CONTENT = /* @__PURE__ */ new Set(["logo", "headline", "subhead", "cta"]);
+function geometryRemarks(blocks, frameW, frameH, pad, disclaimerRequired) {
+  const issues = [];
+  for (const block of blocks) {
+    if (block.slot === "disclaimer") {
+      if (block.x < -1 || block.y < -1 || block.x + block.w > frameW + 1 || block.y + block.h > frameH + 1) {
+        issues.push("\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043A\u0440\u0430\u0439 \u043A\u0430\u0434\u0440\u0430");
+      }
+    } else if ((block.slot === "visual" || block.slot === "age") && (block.x < -1 || block.y < -1 || block.x + block.w > frameW + 1 || block.y + block.h > frameH + 1)) {
+      issues.push(`\xAB${slotLabel(block.slot)}\xBB \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043A\u0440\u0430\u0439 \u043A\u0430\u0434\u0440\u0430`);
+    } else if (SAFE_CONTENT.has(block.slot) && outsideSafe(block, { w: frameW, h: frameH }, pad)) {
+      issues.push(`\xAB${slotLabel(block.slot)}\xBB \u0432\u044B\u0445\u043E\u0434\u0438\u0442 \u0437\u0430 \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435`);
+    }
+  }
+  if (disclaimerRequired) {
+    const bar = blocks.find((block) => block.slot === "disclaimer");
+    if (!bar) issues.push("\u041D\u0435\u0442 \u043E\u0431\u044F\u0437\u0430\u0442\u0435\u043B\u044C\u043D\u043E\u0433\u043E \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
+    else if (bar.w * bar.h < frameW * frameH * 0.05 - 1) issues.push("\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430");
+  }
+  for (let i = 0; i < blocks.length; i += 1) {
+    for (let j = i + 1; j < blocks.length; j += 1) {
+      if (!blockingOverlap(blocks[i], blocks[j])) continue;
+      issues.push(`\xAB${slotLabel(blocks[i].slot)}\xBB \u043D\u0430\u0435\u0437\u0436\u0430\u0435\u0442 \u043D\u0430 \xAB${slotLabel(blocks[j].slot)}\xBB`);
+    }
+  }
+  return issues;
 }
 
 // src/shared/units.ts
@@ -254,6 +491,10 @@ function printFormat(args) {
     widthPx,
     heightPx,
     safePx: Math.max(insetX, insetY),
+    safeTopPx: insetY,
+    safeRightPx: insetX,
+    safeBottomPx: insetY,
+    safeLeftPx: insetX,
     fileKind: "tiff",
     disclaimer: "required",
     defaultOn: args.defaultOn ?? false,
@@ -276,6 +517,10 @@ function motion(args) {
     widthPx: args.width,
     heightPx: args.height,
     safePx: args.safePx ?? (stated > 0 ? stated : area),
+    safeTopPx: args.safeTopPx,
+    safeRightPx: args.safeRightPx,
+    safeBottomPx: args.safeBottomPx,
+    safeLeftPx: args.safeLeftPx,
     fileKind: "mp4",
     disclaimer: args.disclaimer,
     defaultOn: args.defaultOn ?? false,
@@ -294,13 +539,18 @@ function banner(args) {
     widthPx: args.width,
     heightPx: args.height,
     safePx: args.safePx ?? 0,
+    safeTopPx: args.safeTopPx,
+    safeRightPx: args.safeRightPx,
+    safeBottomPx: args.safeBottomPx,
+    safeLeftPx: args.safeLeftPx,
     fileKind: args.fileKind ?? "jpg",
     disclaimer: args.disclaimer ?? "required",
     defaultOn: args.defaultOn ?? false,
     hint: args.hint,
     maxKb: args.maxKb,
     maxTextShare: args.maxTextShare,
-    adLabel: args.adLabel
+    adLabel: args.adLabel,
+    ageMark: args.ageMark
   };
 }
 var OOH = [
@@ -426,8 +676,12 @@ var DOOH = [
     durationSec: 10,
     disclaimer: "required",
     disclaimerPx: 12,
-    safePx: 100,
-    hint: "1000\xD7500, \u0432 \u0441\u043A\u043E\u0431\u043A\u0430\u0445 \u0422\u0422 800\xD7400. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
+    safePx: 0,
+    safeTopPx: 50,
+    safeBottomPx: 50,
+    safeLeftPx: 100,
+    safeRightPx: 100,
+    hint: "1000\xD7500, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043F\u043E\u043B\u0435 800\xD7400 \u043F\u043E \u0446\u0435\u043D\u0442\u0440\u0443: 100 px \u0441\u043B\u0435\u0432\u0430 \u0438 \u0441\u043F\u0440\u0430\u0432\u0430, 50 px \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
   }),
   motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6\xD73 1440\xD7720 \xB7 10 \u0441", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440\xD7720, 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
@@ -458,11 +712,11 @@ var DIGITAL = [
   banner({ id: "dig-vk-600x600", title: "VK 1:1", width: 600, height: 600, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
   banner({ id: "dig-vk-1080x1350", title: "VK 4:5", width: 1080, height: 1350, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
   banner({ id: "dig-vk-1080x607", title: "VK 16:9", width: 1080, height: 607, maxKb: 1024, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
-  banner({ id: "dig-vk-256x256", title: "VK \u0438\u043A\u043E\u043D\u043A\u0430", width: 256, height: 256, maxKb: 1024, hint: "\u0418\u043A\u043E\u043D\u043A\u0430 256\xD7256, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+  banner({ id: "dig-vk-256x256", title: "VK \u0438\u043A\u043E\u043D\u043A\u0430", width: 256, height: 256, maxKb: 1024, disclaimer: "omit", ageMark: false, hint: "\u0418\u043A\u043E\u043D\u043A\u0430 256\xD7256, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043E\u0444\u0444\u0435\u0440\u0430 \u0438 18+ \u043D\u0435 \u0441\u0442\u0430\u0432\u044F\u0442\u0441\u044F." }),
   banner({ id: "dig-avito-n-600x1200", title: "Avito \u043D\u0430\u0442\u0438\u0432 1:2", width: 600, height: 1200, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
   banner({ id: "dig-avito-n-472x628", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:4", width: 472, height: 628, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
   banner({ id: "dig-avito-n-720x240", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:1", width: 720, height: 240, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
-  banner({ id: "dig-avito-logo-50x50", title: "Avito \u043B\u043E\u0433\u043E\u0442\u0438\u043F", width: 50, height: 50, maxKb: 250, hint: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438 50\xD750, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPEG \u0438\u043B\u0438 PNG, \u0434\u043E 250 \u041A\u0411." }),
+  banner({ id: "dig-avito-logo-50x50", title: "Avito \u043B\u043E\u0433\u043E\u0442\u0438\u043F", width: 50, height: 50, maxKb: 250, disclaimer: "omit", ageMark: false, hint: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438 50\xD750, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPEG \u0438\u043B\u0438 PNG, \u0434\u043E 250 \u041A\u0411. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043E\u0444\u0444\u0435\u0440\u0430 \u0438 18+ \u043D\u0435 \u0441\u0442\u0430\u0432\u044F\u0442\u0441\u044F." }),
   ...PROGRAMMATIC.map(([width, height, on]) => banner({
     id: `dig-prg-${width}x${height}`,
     title: `Programmatic ${width}\xD7${height}`,
@@ -483,7 +737,7 @@ var DIGITAL = [
   banner({ id: "dig-avito-m-472x472", title: "Avito \u043C\u0435\u0434\u0438\u0430 472\xD7472", width: 472, height: 472, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
   banner({ id: "dig-avito-m-1372x512", title: "Avito \u043C\u0435\u0434\u0438\u0430 1372\xD7512", width: 1372, height: 512, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
   banner({ id: "dig-fm-1000x750", title: "Formats Media \u0422\u0413\u0411", width: 1e3, height: 750, maxKb: 1024, hint: "\u0422\u0413\u0411 4:3, 1000\xD7750. JPG \u0438\u043B\u0438 PNG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-gnezdo-400x400", title: "Gnezdo \u0422\u0413\u0411", width: 400, height: 400, maxKb: 200, hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7400. JPEG, PNG \u0438\u043B\u0438 WEBP.", adLabel: AD_LABEL }),
+  banner({ id: "dig-gnezdo-400x400", title: "Gnezdo \u0422\u0413\u0411", width: 400, height: 400, fileKind: "webp", maxKb: 200, hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7400. \u0421\u0434\u0430\u0447\u0430 \u2014 WEBP \u0434\u043E 200 \u041A\u0411. \u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG, \u043D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 WEBP \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/convert-delivery.mjs.", adLabel: AD_LABEL }),
   banner({
     id: "dig-rent-400x300",
     title: "Native Rent 4:3",
@@ -491,15 +745,19 @@ var DIGITAL = [
     height: 300,
     maxKb: 400,
     disclaimer: "omit",
-    safePx: 30,
+    safePx: 0,
+    safeTopPx: 30,
+    safeBottomPx: 30,
+    safeLeftPx: 0,
+    safeRightPx: 0,
     hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7300, \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C. \u0412 \u0422\u0422 \u0443 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043F\u0440\u043E\u0447\u0435\u0440\u043A. \u0417\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u0432 \u0446\u0435\u043D\u0442\u0440\u0435: \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443 \u043C\u043E\u0436\u0435\u0442 \u0441\u0440\u0435\u0437\u0430\u0442\u044C\u0441\u044F \u0434\u043E 10%, \u043F\u043E \u0431\u043E\u043A\u0430\u043C \u043D\u0435\u0442.",
     adLabel: AD_LABEL
   }),
-  banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL })
+  banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, fileKind: "svg", maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL })
 ];
 var AI = [
   motion({
@@ -512,12 +770,12 @@ var AI = [
     maxKb: 51200,
     disclaimer: "omit",
     defaultOn: true,
-    hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 \u0438\u0437 \u0447\u0435\u0442\u044B\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432, \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs."
+    hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432 \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
   })
 ];
 var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
 var CHANNELS = ["ooh", "dooh", "digital", "ai"];
-var KINDS = ["jpg", "png", "gif", "html", "tiff", "mp4"];
+var KINDS = ["jpg", "png", "gif", "html", "tiff", "mp4", "svg", "webp"];
 var MODES = ["required", "omit"];
 var CHANNEL_ALIASES = {
   ooh: "ooh",
@@ -542,7 +800,9 @@ var KIND_ALIASES = {
   htm: "html",
   tiff: "tiff",
   tif: "tiff",
-  mp4: "mp4"
+  mp4: "mp4",
+  svg: "svg",
+  webp: "webp"
 };
 function parseFormats(raw) {
   const rows = asRows(raw);
@@ -725,13 +985,14 @@ function fitCluster(items, zone, anchor) {
   const maxY = Math.max(...items.map((item) => item.y + item.h));
   const blockW = Math.max(1, maxX - minX);
   const blockH = Math.max(1, maxY - minY);
-  const k = Math.min(zone.w / blockW, zone.h / blockH);
+  const fitted = Math.min(zone.w / blockW, zone.h / blockH);
+  const k = fitted > 0 ? fitted : 1;
   const usedW = blockW * k;
   const usedH = blockH * k;
   const originX = anchor === "center" ? zone.x + (zone.w - usedW) / 2 : zone.x;
   const originY = anchor === "center" ? zone.y + (zone.h - usedH) / 2 : zone.y;
   return items.map((item) => ({
-    k: Math.max(0.01, k),
+    k,
     x: originX + (item.x - minX) * k,
     y: originY + (item.y - minY) * k
   }));
@@ -742,19 +1003,102 @@ function edgeMarginPx(logoHeight, stacked) {
 }
 function shiftLogoBlock(boxes, frameW, frameH, safePx) {
   if (boxes.length === 0 || frameW <= 0 || frameH <= 0) return boxes.map((box) => ({ x: box.x, y: box.y }));
+  const safeX = typeof safePx === "number" ? safePx : safePx.x;
+  const safeY = typeof safePx === "number" ? safePx : safePx.y;
   const primary = boxes.reduce((best, box) => box.w * box.h > best.w * best.h ? box : best);
-  const inset = Math.max(0, safePx, edgeMarginPx(primary.h, primary.h > primary.w));
+  const mark = edgeMarginPx(primary.h, primary.h > primary.w);
+  const insetX = Math.max(0, safeX, mark);
+  const insetY = Math.max(0, safeY, mark);
   const minX = Math.min(...boxes.map((box) => box.x));
   const minY = Math.min(...boxes.map((box) => box.y));
   const maxR = Math.max(...boxes.map((box) => box.x + box.w));
   const maxB = Math.max(...boxes.map((box) => box.y + box.h));
-  let dx = inset - minX;
+  let dx = insetX - minX;
   if (maxR + dx > frameW) dx -= maxR + dx - frameW;
   if (minX + dx < 0) dx = -minX;
-  let dy = minY < inset ? inset - minY : 0;
+  let dy = minY < insetY ? insetY - minY : 0;
   if (maxB + dy > frameH) dy -= maxB + dy - frameH;
   if (minY + dy < 0) dy = -minY;
   return boxes.map((box) => ({ x: box.x + dx, y: box.y + dy }));
+}
+function disclaimerBandPx(width, height, safeH, statedPx = 0) {
+  const areaFloor = Math.ceil(Math.max(0, height) * DISCLAIMER_MIN_AREA);
+  const aspect = aspectOf(width, height);
+  const ratio = aspect === "strip" ? 0.36 : aspect === "skyscraper" ? 0.2 : 0.16;
+  const designed = Math.max(20, Math.round(Math.max(0, height) * ratio));
+  const room = Math.max(4, Math.round(Math.max(0, safeH)));
+  const band = Math.max(areaFloor, statedPx, Math.min(designed, Math.round(room * 0.42)));
+  return Math.max(4, Math.min(band, room));
+}
+function uniformInset(width, height, inset) {
+  const safe = Math.max(0, Math.min(inset, Math.floor(width / 4), Math.floor(height / 4)));
+  return { top: safe, right: safe, bottom: safe, left: safe };
+}
+function safeInsets(width, height, format) {
+  const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+  if (!custom) return uniformInset(width, height, format.safePx);
+  return {
+    top: Math.max(0, format.safeTopPx ?? 0),
+    right: Math.max(0, format.safeRightPx ?? 0),
+    bottom: Math.max(0, format.safeBottomPx ?? 0),
+    left: Math.max(0, format.safeLeftPx ?? 0)
+  };
+}
+function safeBounds(width, height, inset) {
+  const pad = typeof inset === "number" ? uniformInset(width, height, inset) : inset;
+  return {
+    x: pad.left,
+    y: pad.top,
+    w: Math.max(1, width - pad.left - pad.right),
+    h: Math.max(1, height - pad.top - pad.bottom)
+  };
+}
+function disclaimerBarBox(frameW, frameH, safe, statedPx = 0) {
+  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+  const designed = disclaimerBandPx(frameW, frameH, safe.h, statedPx);
+  const width = Math.max(1, Math.round(Math.min(frameW, safe.w)));
+  const room = Math.max(1, Math.round(Math.min(safe.h, frameH)));
+  const needed = Math.ceil(minArea / width);
+  if (needed <= room) {
+    const height2 = Math.min(room, Math.max(designed, needed, 4));
+    const y = Math.round(safe.y + safe.h - height2);
+    return {
+      x: Math.round(safe.x),
+      y: Math.max(0, Math.min(y, frameH - height2)),
+      w: width,
+      h: height2
+    };
+  }
+  const fullW = Math.max(1, Math.round(frameW));
+  const height = Math.min(frameH, Math.max(4, designed, Math.ceil(minArea / fullW)));
+  return { x: 0, y: Math.max(0, frameH - height), w: fullW, h: height };
+}
+function growDisclaimerBox(frameW, frameH, band, textH, pad) {
+  const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
+  let w = Math.max(1, band.w);
+  let h = Math.max(4, band.h, textH + pad * 2);
+  let x = band.x;
+  let y = band.y + band.h - h;
+  if (w * h < minArea) {
+    const taller = Math.ceil(minArea / w);
+    if (taller <= frameH) {
+      y -= taller - h;
+      h = taller;
+    } else {
+      x = 0;
+      w = Math.max(1, frameW);
+      h = Math.min(frameH, Math.max(h, Math.ceil(minArea / w)));
+      y = frameH - h;
+    }
+  }
+  if (y < 0) {
+    h += y;
+    y = 0;
+  }
+  if (y + h > frameH) h = frameH - y;
+  if (x < 0) x = 0;
+  if (x + w > frameW) w = frameW - x;
+  return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
 }
 var SPLIT_RATIO = 1.4;
 function compositionOf(width, height) {
@@ -782,29 +1126,37 @@ function planFrame(input, statedLegalPx = 0) {
   logoH = Math.max(4, logoH);
   const logoW = logoH * aspect;
   const short = Math.min(W, H);
-  const margin = Math.round(Math.max(safe, Math.min(logoH * marginShare, short * 0.14)));
+  const brandCap = Math.min(logoH * marginShare, short * 0.14);
+  const pad = input.insets ?? { top: safe, right: safe, bottom: safe, left: safe };
+  const marginL = Math.round(Math.max(pad.left, brandCap));
+  const marginR = Math.round(Math.max(pad.right, brandCap));
+  const marginT = Math.round(Math.max(pad.top, brandCap));
+  const marginB = Math.round(Math.max(pad.bottom, brandCap));
+  const margin = marginL;
   const gap = Math.max(4, Math.round(composition === "row" ? logoH * 0.5 : Math.max(margin * 0.5, logoH * 0.5)));
-  const marginV = composition === "row" ? Math.round(Math.max(safe, H * 0.08, 2)) : margin;
+  const marginV = composition === "row" ? Math.round(Math.max(pad.top, H * 0.08, 2)) : marginT;
   const logo = {
-    x: margin,
-    y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : margin,
+    x: marginL,
+    y: composition === "row" ? Math.max(marginV, (H - logoH) / 2) : marginT,
     w: logoW,
     h: logoH
   };
-  const age = { x: W - margin - input.ageW, y: composition === "row" ? marginV : margin };
+  const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
   const floor = (zoneW) => Math.max(
     Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
     Math.round(statedLegalPx)
   );
   if (composition === "row") {
     const textX = logo.x + logo.w + gap * 1.5;
-    const rest = Math.max(10, W - margin - textX);
+    const rest = Math.max(10, W - marginR - textX);
     const textW2 = rest * (input.legal ? 0.32 : 0.5);
     const legalW = input.legal ? rest * 0.36 : 0;
     const fixedH = H - marginV * 2;
     return {
       composition,
       margin,
+      marginRight: marginR,
+      marginBottom: marginB,
       gap,
       logo,
       age,
@@ -813,82 +1165,79 @@ function planFrame(input, statedLegalPx = 0) {
     };
   }
   if (composition === "split") {
-    const colW = (W - margin * 2 - gap) * 0.46;
+    const colW = (W - marginL - marginR - gap) * 0.46;
     const textY2 = logo.y + logo.h + gap;
     return {
       composition,
       margin,
+      marginRight: marginR,
+      marginBottom: marginB,
       gap,
       logo,
       age,
-      text: { x: margin, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
-      legal: input.legal ? { x: margin, w: colW, bottom: H - margin, minH: floor(colW), maxH: H * 0.45 } : null
+      text: { x: marginL, y: textY2, w: colW, h: H * (input.textShare ? 0.24 : 0.4) },
+      legal: input.legal ? { x: marginL, w: colW, bottom: H - marginB, minH: floor(colW), maxH: H * 0.45 } : null
     };
   }
   const textY = logo.y + logo.h + gap;
-  const textW = W - margin * 2;
+  const textW = W - marginL - marginR;
   return {
     composition,
     margin,
+    marginRight: marginR,
+    marginBottom: marginB,
     gap,
     logo,
     age,
-    text: { x: margin, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
-    legal: input.legal ? { x: margin, w: textW, bottom: H - margin, minH: floor(textW), maxH: H * 0.3 } : null
+    text: { x: marginL, y: textY, w: textW, h: H * (input.textShare ? 0.12 : 0.2) },
+    legal: input.legal ? { x: marginL, w: textW, bottom: H - marginB, minH: floor(textW), maxH: H * 0.3 } : null
   };
 }
 function visualZone(plan, width, height, textBottom, textRight, legalTop, legalRight, topRightBottom) {
   const { margin, gap } = plan;
+  const marginRight = plan.marginRight ?? margin;
+  const marginBottom = plan.marginBottom ?? margin;
   if (plan.composition === "row") {
     const x = Math.max(textRight, legalRight ?? textRight) + gap;
-    return { zone: { x, y: plan.text.y, w: Math.max(1, width - margin - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
+    return { zone: { x, y: plan.text.y, w: Math.max(1, width - marginRight - x), h: plan.text.h }, open: { l: false, r: true, t: true, b: true } };
   }
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
     const y2 = topRightBottom + gap;
     return {
-      zone: { x, y: y2, w: Math.max(1, width - margin - x), h: Math.max(1, height - margin - y2) },
+      zone: { x, y: y2, w: Math.max(1, width - marginRight - x), h: Math.max(1, height - marginBottom - y2) },
       open: { l: false, r: true, t: true, b: true }
     };
   }
   const y = textBottom + gap;
-  const bottom = (legalTop ?? height - margin) - gap;
+  const bottom = (legalTop ?? height - marginBottom) - gap;
   return {
-    zone: { x: margin, y, w: Math.max(1, width - margin * 2), h: Math.max(1, bottom - y) },
+    zone: { x: margin, y, w: Math.max(1, width - margin - marginRight), h: Math.max(1, bottom - y) },
     open: { l: true, r: true, t: false, b: true }
   };
 }
-var BLEED_SLACK = 1.3;
 function placeVisual(visible, bleed, zone, open, frameW, frameH) {
-  const eff = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
-  const left = eff.l ? 0 : zone.x;
-  const right = eff.r ? frameW : zone.x + zone.w;
-  const top = eff.t ? 0 : zone.y;
-  const bottom = eff.b ? frameH : zone.y + zone.h;
-  const zw = Math.max(1, right - left);
-  const zh = Math.max(1, bottom - top);
+  const left = Math.max(0, Math.min(zone.x, Math.max(0, frameW - 1)));
+  const top = Math.max(0, Math.min(zone.y, Math.max(0, frameH - 1)));
+  const right = Math.max(left + 1, Math.min(frameW, zone.x + zone.w));
+  const bottom = Math.max(top + 1, Math.min(frameH, zone.y + zone.h));
+  const zw = right - left;
+  const zh = bottom - top;
   const vw = Math.max(1, visible.w);
   const vh = Math.max(1, visible.h);
-  const kW = zw / vw * (eff.l && eff.r ? BLEED_SLACK : 1);
-  const kH = zh / vh * (eff.t && eff.b ? BLEED_SLACK : 1);
-  const k = Math.max(0.01, Math.min(kW, kH));
+  const fitted = Math.min(zw / vw, zh / vh);
+  const k = fitted > 0 ? fitted : 1;
   const w = vw * k;
   const h = vh * k;
+  const eff = { l: bleed.l && open.l, r: bleed.r && open.r, t: bleed.t && open.t, b: bleed.b && open.b };
   const along = (start, size, used, lead, trail) => {
-    if (used <= size) {
-      if (lead && !trail) return start;
-      if (trail && !lead) return start + size - used;
-      return start + (size - used) / 2;
-    }
-    if (lead && !trail) return start + size - used;
-    return start;
+    if (lead && !trail) return start;
+    if (trail && !lead) return start + Math.max(0, size - used);
+    return start + Math.max(0, size - used) / 2;
   };
-  return {
-    k,
-    x: along(left, zw, w, eff.l, eff.r),
-    y: along(top, zh, h, eff.t, eff.b),
-    clip: { x: left, y: top, w: zw, h: zh }
-  };
+  const x = along(left, zw, w, eff.l, eff.r);
+  const y = along(top, zh, h, eff.t, eff.b);
+  return { k, x, y, clip: { x, y, w, h } };
 }
 function typeLimits(width, height, composition = compositionOf(width, height)) {
   const short = Math.min(width, height);
@@ -910,6 +1259,9 @@ function typeLimits(width, height, composition = compositionOf(width, height)) {
 }
 
 // src/shared/masters.ts
+var SELECT_MASTERS_COPY = "\u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0443\u0436\u043D\u043E. \u041F\u043B\u0430\u0433\u0438\u043D \u0438\u0449\u0435\u0442 KV_Trail \u0438 KV_Trail1 \u043D\u0430 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u0445 \u0444\u0430\u0439\u043B\u0430. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0438\u0445 \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
+var NO_CONTRACTOR_MASTERS = "\u0412 \u044D\u0442\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 KV_Trail \u0438 KV_Trail1. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043F\u043B\u0430\u0433\u0438\u043D \u0442\u0430\u043C. \u041F\u0443\u0441\u0442\u043E\u0439 \u0445\u043E\u043B\u0441\u0442 \u044D\u0442\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0451\u0442.";
+var DOCUMENT_MASTER_SOURCE = "\u0421\u0431\u043E\u0440\u043A\u0430 \u0438\u0434\u0451\u0442 \u0441 KV_Trail \u0438 KV_Trail1 \u0438\u0437 \u044D\u0442\u043E\u0433\u043E \u0444\u0430\u0439\u043B\u0430.";
 var FALLBACK_NAMES = /* @__PURE__ */ new Set([
   "\u043C\u0430\u0441\u0442\u0435\u0440 \u2014 \u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430",
   "\u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A \u2014 \u043D\u0435 kv_trail"
@@ -922,6 +1274,32 @@ function isLayoutDiagram(name) {
 }
 function diagramRefusal(name) {
   return `\xAB${name}\xBB \u2014 \u044D\u0442\u043E \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0430 \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438\u043B\u0438 KV_Trail1.`;
+}
+function selectionBlockReason(scope, names) {
+  if (scope === "selection") {
+    const diagram = names.find((name) => isLayoutDiagram(name));
+    if (diagram) return diagramRefusal(diagram);
+  }
+  if (scope === "missing") return NO_CONTRACTOR_MASTERS;
+  return null;
+}
+function masterPageNote(masters, currentPage) {
+  const away = masters.filter((master) => master.page && master.page !== currentPage);
+  if (away.length === 0) return null;
+  const groups = /* @__PURE__ */ new Map();
+  for (const master of away) {
+    const page = master.page ?? "";
+    const names = groups.get(page) ?? [];
+    names.push(master.name);
+    groups.set(page, names);
+  }
+  const parts = [];
+  groups.forEach((names, page) => {
+    const verb = names.length > 1 ? "\u0432\u0437\u044F\u0442\u044B" : "\u0432\u0437\u044F\u0442";
+    parts.push(`${names.join(" \u0438 ")} ${verb} \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B \xAB${page}\xBB`);
+  });
+  const pronoun = away.length > 1 ? "\u0438\u0445" : "\u0435\u0433\u043E";
+  return `${parts.join("; ")}. \u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C ${pronoun} \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.`;
 }
 function contractorMasterKind(name) {
   const normalized = normalize2(name);
@@ -965,59 +1343,67 @@ function preferMaster(candidate, current, preferred) {
 }
 
 // src/shared/aiFilm.ts
+var AI_FILM_SECTION = "AI-\u0440\u043E\u043B\u0438\u043A \xB7 \u0438\u0433\u0440\u0430\u0442\u044C";
+var AI_PLAY_GESTURE = "\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion.";
+var AI_SUBTITLE_BAR = "#005AFF";
+var AI_SUBTITLE_BAR_H = 120;
+var AI_WORDMARK = "Ozon \u0411\u0430\u043D\u043A";
+var AI_STILL_RATIO = "9:16";
+var AI_STILL_NEED_KEY = "\u041A\u043E\u043C\u043C\u0435\u0440\u0447\u0435\u0441\u043A\u0438\u0435 \u043A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini: \u0443\u043A\u0430\u0436\u0438\u0442\u0435 \u043A\u043B\u044E\u0447 Nano Banana.";
+var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u0442\u0438\u043B\u043B\u044B Nano Banana. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u043A\u0430\u0434\u0440\u043E\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
 var AI_FILM_JSON = `
 {
   "width": 1080,
   "height": 1920,
   "maxSec": 10,
   "maxMb": 50,
-  "character": "the same young woman in every shot: about 25, shoulder-length chestnut hair, warm friendly face, chunky bright blue (#005AFF) knitted sweater",
-  "style": "stylized 3D animated feature film look, soft matte plastic and glass materials, natural soft daylight, bright positive mood, Ozon Bank palette: primary blue #005AFF with pink #FF0078 and lime #9BF050 accents, vertical 9:16",
-  "negative": "neon lighting, dark moody scene, text, letters, watermark, logos, credit card, extra fingers, deformed hands, distorted face, flicker, morphing",
-  "logoFromSec": 8.6,
+  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF with sparing pink #FF0078 and lime #9BF050",
+  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 8.7,
   "shots": [
     {
       "index": 1,
       "durationSec": 2.6,
-      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u0441\u0442\u0430\u0442\u0438\u0447\u043D\u0430\u044F \u043A\u0430\u043C\u0435\u0440\u0430, \u0433\u043E\u0441\u0442\u0438\u043D\u0430\u044F",
+      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u0437\u0430\u0434\u0438, \u0442\u0438\u0445\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430",
       "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
-      "prompt": "She sits on a soft rug by a low wooden coffee table in a cozy bright living room and carefully places the last paper banknote on top of a small neat pyramid of banknotes, gentle smile. Banknotes are plain, no readable numbers. Medium shot, static camera."
+      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
     },
     {
       "index": 2,
-      "durationSec": 1.2,
-      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u0440\u0443\u043A\u0438, \u0441\u0431\u043E\u043A\u0443",
+      "durationSec": 1,
+      "angle": "\u0422\u0440\u0438 \u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438 \u0441\u0437\u0430\u0434\u0438, \u043F\u0430\u043B\u043E\u0447\u043A\u0430",
       "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
-      "prompt": "Close-up of her hand pulling a slim wooden magic wand from behind her back and flicking it, small pink and lime sparkles. Side angle, shallow depth of field."
+      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
     },
     {
       "index": 3,
-      "durationSec": 1.8,
-      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u0440\u0430\u043A\u0443\u0440\u0441, \u043A\u0430\u043C\u0435\u0440\u0430 \u043F\u043E\u0434\u043D\u0438\u043C\u0430\u0435\u0442\u0441\u044F",
-      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u043E\u0431\u0440\u0430\u0437\u0443\u0435\u0442\u0441\u044F \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
-      "prompt": "Low angle, camera slowly tilting up: a transparent glass protective dome with a soft blue #005AFF sheen grows over her and the banknote pyramid, blue light on her face, cozy room around."
+      "durationSec": 2.5,
+      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u043A\u0443\u043F\u043E\u043B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442",
+      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
+      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
     },
     {
       "index": 4,
       "durationSec": 2.4,
-      "angle": "\u041E\u0431\u0449\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430, \u0444\u0438\u0440\u043C\u0435\u043D\u043D\u044B\u0439 \u0441\u0438\u043D\u0438\u0439 \u0433\u0440\u0430\u0434\u0438\u0435\u043D\u0442",
+      "angle": "\u0428\u0438\u0440\u0435, \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430",
       "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
-      "prompt": "Wide shot from outside the glass dome against a soft blue-to-light-blue gradient: matte plastic lightning bolts, glossy pink phone-call icons and lime chat bubbles fly in and shatter against the dome into sparks, she stays calm inside. No text on the bubbles."
+      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
     },
     {
       "index": 5,
-      "durationSec": 1.8,
-      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430, \u043D\u0430\u0435\u0437\u0434; \u043F\u044D\u043A\u0448\u043E\u0442",
-      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
-      "prompt": "Close-up of her face inside the dome, she smiles and winks at the camera, slow push-in, background softly fills with blue #005AFF. Leave the left half of the lower frame clear for the logo.",
+      "durationSec": 1.5,
+      "angle": "\u0427\u0438\u0441\u0442\u043E\u0435 \u0441\u0438\u043D\u0435\u0435 \u043F\u043E\u043B\u0435",
+      "action": "\u0427\u0438\u0441\u0442\u043E\u0435 \u0441\u0438\u043D\u0435\u0435 \u043F\u043E\u043B\u0435. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
+      "prompt": "Clean end card, an almost empty blue field. No person. Leave a large empty space on the lower left for the logo. Still frame, large quiet area.",
       "lockup": "Ozon \u0411\u0430\u043D\u043A"
     }
   ],
   "cues": [
-    { "startSec": 0.2, "endSec": 2.6, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
-    { "startSec": 2.9, "endSec": 5.6, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
-    { "startSec": 5.7, "endSec": 8.0, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
-    { "startSec": 8.1, "endSec": 9.7, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
+    { "startSec": 0.2, "endSec": 2.45, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
+    { "startSec": 2.6, "endSec": 5.5, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
+    { "startSec": 5.55, "endSec": 8.35, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
+    { "startSec": 8.4, "endSec": 9.95, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
   ]
 }
 `;
@@ -1034,13 +1420,22 @@ function shotStartSec(shot, shots = AI_FILM.shots) {
   return cursor;
 }
 function fullPrompt(shot, film = AI_FILM) {
-  return `${shot.prompt} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
+  return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
 }
-function shotSubtitle(shot, film = AI_FILM) {
+function filmStillCacheKey(index, prompt, model, size, apiMode) {
+  return `${index}
+${model}
+${size}
+${apiMode}
+${prompt}`;
+}
+function shotCue(shot, film = AI_FILM) {
   const start = shotStartSec(shot, film.shots);
   const mid = start + shot.durationSec / 2;
-  const cue = film.cues.find((item) => item.startSec <= mid && mid < item.endSec) ?? film.cues.find((item) => item.startSec < start + shot.durationSec && item.endSec > start);
-  return cue ? cue.text : "";
+  return film.cues.find((item) => item.startSec <= mid && mid < item.endSec) ?? film.cues.find((item) => item.startSec < start + shot.durationSec && item.endSec > start);
+}
+function shotSubtitle(shot, film = AI_FILM) {
+  return shotCue(shot, film)?.text ?? "";
 }
 function durationToken(sec) {
   const rounded = Math.round(sec * 10) / 10;
@@ -1048,6 +1443,170 @@ function durationToken(sec) {
 }
 function shotFrameName(stem, shot) {
   return `${stem}_${String(shot.index).padStart(2, "0")}_${durationToken(shot.durationSec)}`;
+}
+function playableShotName(stem, shot, subtitle) {
+  const line = subtitle.replace(/\s+/g, " ").trim();
+  const base = shotFrameName(stem, shot);
+  return line ? `${base} \xB7 ${line}` : base;
+}
+function afterTimeoutMs(durationSec) {
+  const sec = Number.isFinite(durationSec) && durationSec > 0 ? durationSec : 1;
+  return Math.max(1, Math.round(sec * 1e3));
+}
+function shotOpacityKeys(startSec, durationSec, totalSec, last, fadeSec = 0.24) {
+  const total = roundSec(totalSec);
+  const start = roundSec(Math.min(Math.max(0, startSec), total));
+  const end = roundSec(Math.min(total, Math.max(start, startSec + durationSec)));
+  const room = Math.max(0.05, end - start);
+  const fade = Math.min(Math.max(0.05, fadeSec), room / 3);
+  const keys = [];
+  const push = (t, value, ease) => {
+    const time = roundSec(Math.max(0, Math.min(total, t)));
+    const prev = keys[keys.length - 1];
+    if (prev && prev.t === time) keys[keys.length - 1] = { t: time, value, ease };
+    else keys.push({ t: time, value, ease });
+  };
+  if (start <= 0) push(0, 1, "HOLD");
+  else {
+    push(0, 0, "HOLD");
+    push(start - fade, 0, "HOLD");
+    push(start, 1, "EASE_IN_AND_OUT");
+  }
+  if (!last && end > start) {
+    push(end, 1, "HOLD");
+    push(end + fade, 0, "EASE_IN_AND_OUT");
+  }
+  return keys;
+}
+function subtitleOpacityKeys(startSec, endSec) {
+  const fade = 0.16;
+  const start = roundSec(startSec);
+  const end = roundSec(endSec);
+  return tidy([
+    { t: 0, value: 0, ease: "HOLD" },
+    { t: start - fade, value: 0, ease: "HOLD" },
+    { t: start, value: 1, ease: "EASE_IN_AND_OUT" },
+    { t: Math.max(start, end - fade), value: 1, ease: "HOLD" },
+    { t: end, value: 0, ease: "EASE_IN_AND_OUT" }
+  ]);
+}
+function filmAnimClips(film = AI_FILM) {
+  if (film.shots.length < 1) return [];
+  const t = shotStarts(film);
+  const end = (index) => roundSec(t[index] + film.shots[index].durationSec);
+  const clips = [];
+  film.shots.forEach((shot, index) => {
+    const move = kenBurns(index);
+    const begin = t[index] ?? 0;
+    const stop = end(index);
+    clips.push({
+      role: `still-${shot.index}`,
+      tracks: [
+        ...scaleTracks([
+          { t: begin, value: move.scale0, ease: "HOLD" },
+          { t: stop, value: move.scale1, ease: "EASE_IN_AND_OUT" }
+        ]),
+        track("TRANSLATION_X", [
+          { t: begin, value: move.x0, ease: "HOLD" },
+          { t: stop, value: move.x1, ease: "EASE_IN_AND_OUT" }
+        ]),
+        track("TRANSLATION_Y", [
+          { t: begin, value: move.y0, ease: "HOLD" },
+          { t: stop, value: move.y1, ease: "EASE_IN_AND_OUT" }
+        ])
+      ]
+    });
+  });
+  const card = t[Math.min(4, t.length - 1)] ?? 0;
+  const from = film.logoFromSec;
+  const arrived = roundSec(from + 0.55);
+  clips.push({
+    role: "logo",
+    tracks: [
+      track("OPACITY", [
+        { t: card, value: 0, ease: "HOLD" },
+        { t: from, value: 0, ease: "HOLD" },
+        { t: arrived, value: 1, ease: "EASE_IN_AND_OUT" }
+      ])
+    ]
+  });
+  film.cues.forEach((cue, index) => {
+    clips.push({
+      role: `cue-${index + 1}`,
+      tracks: [track("OPACITY", subtitleOpacityKeys(cue.startSec, cue.endSec))]
+    });
+  });
+  return clips;
+}
+function kenBurns(index) {
+  const moves = [
+    { scale0: 1, scale1: 1.035, x0: 12, y0: 16, x1: -14, y1: -10 },
+    { scale0: 1.03, scale1: 1, x0: -16, y0: 8, x1: 12, y1: -6 },
+    { scale0: 1, scale1: 1.04, x0: 8, y0: 18, x1: -8, y1: -14 },
+    { scale0: 1.03, scale1: 1.005, x0: -14, y0: -10, x1: 16, y1: 8 },
+    { scale0: 1, scale1: 1.02, x0: -6, y0: 8, x1: 0, y1: 0 }
+  ];
+  return moves[index] ?? moves[moves.length - 1];
+}
+function shotStarts(film) {
+  const starts = [];
+  let cursor = 0;
+  for (const shot of film.shots) {
+    starts.push(roundSec(cursor));
+    cursor += shot.durationSec;
+  }
+  return starts;
+}
+function track(property, points) {
+  return { property, keys: tidy(points) };
+}
+function scaleTracks(points) {
+  const keys = tidy(points);
+  return [
+    { property: "SCALE_X", keys },
+    { property: "SCALE_Y", keys }
+  ];
+}
+function tidy(points, limit = 10) {
+  const sorted = points.map((key) => ({ ...key, t: roundSec(Math.max(0, Math.min(limit, key.t))) })).sort((a, b) => a.t - b.t);
+  const keys = [];
+  for (const key of sorted) {
+    const prev = keys[keys.length - 1];
+    if (prev && prev.t === key.t) keys[keys.length - 1] = key;
+    else keys.push(key);
+  }
+  return keys;
+}
+function roundSec(sec) {
+  return Math.round(sec * 1e3) / 1e3;
+}
+function logoClearBox(frameW, frameH, widthOverHeight) {
+  const aspect = widthOverHeight > 0 ? widthOverHeight : 4;
+  const stacked = aspect < 1;
+  const ratio = 1 / aspect;
+  const limit = Math.max(1, frameH - AI_SUBTITLE_BAR_H - 24);
+  let width = Math.max(1, Math.round(frameW * 0.42));
+  let height = Math.max(1, Math.round(width * ratio));
+  const fit = (w, h) => {
+    const inset = edgeMarginPx(h, stacked);
+    const yLow = limit - h;
+    const y = Math.max(inset, Math.min(yLow, Math.max(inset, limit - h)));
+    return {
+      x: Math.max(0, Math.min(inset, Math.max(0, frameW - w))),
+      y: Math.max(0, Math.min(y, Math.max(0, frameH - h))),
+      w: Math.max(1, Math.min(w, frameW)),
+      h: Math.max(1, Math.min(h, frameH))
+    };
+  };
+  for (let guard = 0; guard < 12; guard += 1) {
+    const inset = edgeMarginPx(height, stacked);
+    const fitsWidth = inset + width <= frameW - 4;
+    const fitsHeight = inset + height <= limit;
+    if (fitsWidth && fitsHeight) return fit(width, height);
+    width = Math.max(1, Math.floor(width * 0.85));
+    height = Math.max(1, Math.round(width * ratio));
+  }
+  return fit(width, height);
 }
 function voiceoverText(cues = AI_FILM.cues) {
   return cues.map((cue) => cue.text.trim()).filter(Boolean).join("\n");
@@ -1079,6 +1638,17 @@ function sanitizeFilePart(input) {
   const cleaned = input.trim().replace(/\s+/g, "_").replace(/[\\/:*?"<>|]/g, "").replace(/_+/g, "_").replace(/^_|_$/g, "");
   return cleaned || "maket";
 }
+function sourceNote(format) {
+  if (format.fileKind === "gif") {
+    return "\u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 GIF \u0441 \u043B\u0438\u043C\u0438\u0442\u043E\u043C \u0432\u0435\u0441\u0430 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs. \u0412 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441.";
+  }
+  if (format.fileKind === "webp") {
+    return "\u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 WEBP \u0441 \u043B\u0438\u043C\u0438\u0442\u043E\u043C \u0432\u0435\u0441\u0430 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs.";
+  }
+  if (format.fileKind === "svg") return "Figma \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.";
+  if (format.fileKind === "html") return "\u041A\u0430\u0434\u0440 \u2014 \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A. HTML \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u0432 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441.";
+  return "";
+}
 function weightLabel(maxKb) {
   return maxKb % 1024 === 0 ? `${maxKb / 1024} \u041C\u0411` : `${maxKb} \u041A\u0411`;
 }
@@ -1099,7 +1669,7 @@ function filesFor(format, campaign, contractor) {
         folder: size,
         filename: `${size}_${name}_tiff.tiff`,
         kind: "print-tiff",
-        note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u0432 \u0441\u0434\u0430\u0447\u0443 \u043A\u043B\u0430\u0434\u0451\u0442\u0441\u044F TIFF."
+        note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
       }
     ];
   }
@@ -1124,13 +1694,13 @@ function filesFor(format, campaign, contractor) {
         kind: "ai-mp4",
         note: deliveryNote(
           format,
-          "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u041F\u043B\u0430\u0433\u0438\u043D \u043A\u043B\u0430\u0434\u0451\u0442 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0443. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/assemble-ai-film.mjs."
+          "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
         )
       }
     ];
   }
   const owner = sanitizeFilePart(contractor);
-  const base = format.fileKind === "gif" || format.fileKind === "html" ? "\u041A\u0430\u0434\u0440 \u2014 \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A. HTML \u0438 GIF \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u0432 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441." : "";
+  const base = sourceNote(format);
   const note = deliveryNote(format, base).trim();
   return [
     {
@@ -1145,7 +1715,7 @@ var RULES = {
   ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
   dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
   digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A. \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
-  ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411, \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430, \u043D\u0435 \u043F\u0440\u043E 140 \u0434\u043D\u0435\u0439. \u041F\u043B\u0430\u0433\u0438\u043D \u043A\u043B\u0430\u0434\u0451\u0442 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0443, MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs."
+  ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411, \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430, \u043D\u0435 \u043F\u0440\u043E 140 \u0434\u043D\u0435\u0439. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
 };
 function buildManifest(formats, campaign, contractor) {
   const files = formats.flatMap((format) => filesFor(format, campaign, contractor));
@@ -1186,7 +1756,7 @@ test("ooh names follow the static sheet", () => {
       folder: "1200x1760",
       filename: "1200x1760_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_tiff.tiff",
       kind: "print-tiff",
-      note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u0432 \u0441\u0434\u0430\u0447\u0443 \u043A\u043B\u0430\u0434\u0451\u0442\u0441\u044F TIFF."
+      note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
     }
   ]);
   eq(city.widthPx, mmToPx(1200, 72));
@@ -1220,6 +1790,8 @@ test("ai file carries no disclaimer", () => {
   const [file] = filesFor(ai, "\u0440\u043E\u043B\u0438\u043A", "");
   if (!file.note || !file.note.includes("\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430")) throw new Error(file.note ?? "");
   if (!file.note.includes("\u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432")) throw new Error(file.note);
+  if (!file.note.includes("Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion")) throw new Error(file.note);
+  if (/MP4 собирает/.test(file.note)) throw new Error(file.note);
 });
 test("starter list follows the TT sheets", () => {
   const count = (channel) => STARTER_FORMATS.filter((format) => format.channel === channel).length;
@@ -1230,8 +1802,13 @@ test("starter list follows the TT sheets", () => {
   const ids = new Set(STARTER_FORMATS.map((format) => format.id));
   eq(ids.size, STARTER_FORMATS.length);
   if (STARTER_FORMATS.some((format) => format.widthMm === 5800)) throw new Error("row without dpi must stay out");
+  if (STARTER_FORMATS.some((format) => format.widthMm === 6e3 && !format.dpi)) throw new Error("6000x3000 without dpi must stay out");
+  if (STARTER_FORMATS.some((format) => format.title.startsWith("MF"))) throw new Error("DOOH MF has no pixels");
   const rent = STARTER_FORMATS.find((format) => format.id === "dig-rent-400x300");
   if (!rent || rent.disclaimer !== "omit") throw new Error("native rent disclaimer cell is a dash");
+  const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
+  if (!ai?.hint || !ai.hint.includes("\u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432")) throw new Error(ai?.hint ?? "no ai hint");
+  if (ai.hint.includes("\u0447\u0435\u0442\u044B\u0440\u0451\u0445") || ai.hint.includes("\u0447\u0435\u0442\u044B\u0440\u0435\u0445")) throw new Error(ai.hint);
 });
 test("sanitize strips path characters", () => {
   eq(sanitizeFilePart(" a/b:c "), "abc");
@@ -1325,17 +1902,40 @@ test("grid plan keeps logo, text and disclaimer inside the frame and apart", () 
   if (limits.headline.max < 300) throw new Error("ooh headline must stay large");
   if (limits.disclaimer.max >= limits.subhead.min * 2) throw new Error("disclaimer stays small");
 });
-test("KV keeps the master's bleed: edge-cut sides stay on the frame edge", () => {
-  const seen = { x: 0, y: 226, w: 1080, h: 1694 };
-  const bleed = { l: true, r: true, t: false, b: true };
-  const zone = { x: 60, y: 1400, w: 3282, h: 3400 };
-  const fit = placeVisual(seen, bleed, zone, { l: true, r: true, t: false, b: true }, 3402, 4989);
-  if (fit.clip.x !== 0 || fit.clip.x + fit.clip.w !== 3402 || fit.clip.y + fit.clip.h !== 4989) throw new Error(JSON.stringify(fit.clip));
-  if (fit.clip.y !== 1400) throw new Error("KV must not climb over the text");
-  if (seen.w * fit.k < 3402 * 0.6) throw new Error(`KV too small: ${seen.w * fit.k}`);
-  const strip = placeVisual({ x: 514, y: 0, w: 1406, h: 1080 }, { l: false, r: true, t: true, b: true }, { x: 560, y: 7, w: 160, h: 76 }, { l: false, r: true, t: true, b: true }, 728, 90);
-  if (strip.clip.x !== 560 || strip.clip.x + strip.clip.w !== 728 || strip.clip.y !== 0 || strip.clip.h !== 90) throw new Error(JSON.stringify(strip.clip));
-  if (strip.x < 560 - 0.01) throw new Error("KV leaks over the disclaimer");
+test("wide and tall frames contain the key visual instead of cropping it", () => {
+  const contained = (fit, visible, zone, frameW, frameH) => {
+    const w = visible.w * fit.k;
+    const h = visible.h * fit.k;
+    if (Math.abs(w / h - visible.w / visible.h) > 1e-3) throw new Error("scale is not uniform");
+    if (fit.x < zone.x - 0.01 || fit.y < zone.y - 0.01 || fit.x + w > zone.x + zone.w + 0.01 || fit.y + h > zone.y + zone.h + 0.01) {
+      throw new Error(`left the zone ${JSON.stringify(fit)}`);
+    }
+    if (fit.x < -0.01 || fit.y < -0.01 || fit.x + w > frameW + 0.01 || fit.y + h > frameH + 0.01) throw new Error("left the frame");
+    if (fit.clip.w + 0.01 < w || fit.clip.h + 0.01 < h) throw new Error("clip cuts the art");
+  };
+  const tallSeen = { x: 0, y: 226, w: 1080, h: 1694 };
+  const tallZone = { x: 60, y: 1400, w: 3282, h: 3400 };
+  contained(
+    placeVisual(tallSeen, { l: true, r: true, t: false, b: true }, tallZone, { l: true, r: true, t: false, b: true }, 3402, 4989),
+    tallSeen,
+    tallZone,
+    3402,
+    4989
+  );
+  const stripSeen = { x: 514, y: 0, w: 1406, h: 1080 };
+  const stripZone = { x: 560, y: 7, w: 160, h: 76 };
+  const strip = placeVisual(stripSeen, { l: false, r: true, t: true, b: true }, stripZone, { l: false, r: true, t: true, b: true }, 728, 90);
+  contained(strip, stripSeen, stripZone, 728, 90);
+  if (strip.x < stripZone.x - 0.01) throw new Error("KV leaks over the disclaimer");
+  const narrowSeen = { x: 0, y: 0, w: 1920, h: 1080 };
+  const narrowZone = { x: 8, y: 40, w: 104, h: 480 };
+  contained(
+    placeVisual(narrowSeen, { l: true, r: true, t: true, b: true }, narrowZone, { l: true, r: true, t: true, b: true }, 120, 600),
+    narrowSeen,
+    narrowZone,
+    120,
+    600
+  );
   const plain = placeVisual({ x: 0, y: 0, w: 100, h: 100 }, { l: false, r: false, t: false, b: false }, { x: 10, y: 10, w: 200, h: 100 }, { l: true, r: true, t: true, b: true }, 300, 300);
   eq([plain.k, plain.x, plain.y], [1, 60, 10]);
 });
@@ -1417,6 +2017,13 @@ test("top-left layer stays leading and inside the inset", () => {
   if (placed.x > 400 || placed.y > 300) throw new Error("drifted from the leading edge");
   const trailing = placeLayer({ x: 1600, y: 40, w: 240, h: 100 }, 1920, 1080, 1200, 628, true, 16);
   if (trailing.x < 500) throw new Error(JSON.stringify(trailing));
+  const tall = placeLayer({ x: 0, y: 0, w: 1920, h: 1080 }, 1920, 1080, 120, 600, true, 8);
+  const width = 1920 * tall.k;
+  const height = 1080 * tall.k;
+  if (tall.x < 8 - 0.01 || tall.y < 8 - 0.01 || tall.x + width > 120 - 8 + 0.01 || tall.y + height > 600 - 8 + 0.01) {
+    throw new Error(JSON.stringify({ ...tall, width, height }));
+  }
+  if (Math.abs(width / height - 1920 / 1080) > 0.02) throw new Error("tall frame stretched the layer");
 });
 test("contractor masters are KV_Trail and KV_Trail1, slides are refused", () => {
   eq(contractorMasterKind("KV_Trail"), "horizontal");
@@ -1439,6 +2046,36 @@ test("contractor masters are KV_Trail and KV_Trail1, slides are refused", () => 
   const small = { name: "KV_Trail", width: 100, height: 50 };
   eq(chooseContractorMasters([wide, tall, small, { name: "Slide 16:9 - 78", width: 1920, height: 1080 }]).map((item) => item.name), ["KV_Trail", "KV_Trail1"]);
   eq(chooseContractorMasters([wide, small], /* @__PURE__ */ new Set([small]))[0], small);
+});
+test("empty canvas searches the file and a blank file does not invent masters", () => {
+  if (selectionBlockReason("document", ["KV_Trail", "KV_Trail1"])) throw new Error("masters on another page are enough");
+  if (selectionBlockReason("pending", [])) throw new Error("search in progress is not an error");
+  if (selectionBlockReason("selection", [])) throw new Error("empty selection is allowed");
+  eq(selectionBlockReason("missing", []), NO_CONTRACTOR_MASTERS);
+  if (NO_CONTRACTOR_MASTERS.includes("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435")) throw new Error(NO_CONTRACTOR_MASTERS);
+  if (!NO_CONTRACTOR_MASTERS.includes("\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432")) throw new Error(NO_CONTRACTOR_MASTERS);
+  if (!NO_CONTRACTOR_MASTERS.includes("KV_Trail") || !NO_CONTRACTOR_MASTERS.includes("KV_Trail1")) {
+    throw new Error(NO_CONTRACTOR_MASTERS);
+  }
+  const slides = selectionBlockReason("selection", ["KV_Trail", "Slide 16:9 - 78"]);
+  if (!slides || !slides.includes("\u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438")) throw new Error(slides ?? "slide must be refused");
+  eq(
+    masterPageNote(
+      [{ name: "KV_Trail", page: "\u041C\u0430\u043A\u0435\u0442\u044B" }, { name: "KV_Trail1", page: "\u041C\u0430\u043A\u0435\u0442\u044B" }],
+      "Page 1"
+    ),
+    "KV_Trail \u0438 KV_Trail1 \u0432\u0437\u044F\u0442\u044B \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B \xAB\u041C\u0430\u043A\u0435\u0442\u044B\xBB. \u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u0438\u0445 \u043D\u0435 \u043D\u0443\u0436\u043D\u043E."
+  );
+  eq(
+    masterPageNote(
+      [{ name: "KV_Trail", page: "\u0428\u0438\u0440\u043E\u043A\u0438\u0435" }, { name: "KV_Trail1", page: "\u0412\u044B\u0441\u043E\u043A\u0438\u0435" }],
+      "Page 1"
+    ),
+    "KV_Trail \u0432\u0437\u044F\u0442 \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B \xAB\u0428\u0438\u0440\u043E\u043A\u0438\u0435\xBB; KV_Trail1 \u0432\u0437\u044F\u0442 \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u044B \xAB\u0412\u044B\u0441\u043E\u043A\u0438\u0435\xBB. \u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u0438\u0445 \u043D\u0435 \u043D\u0443\u0436\u043D\u043E."
+  );
+  eq(masterPageNote([{ name: "KV_Trail", page: "Page 1" }, { name: "KV_Trail1", page: "Page 1" }], "Page 1"), null);
+  if (DOCUMENT_MASTER_SOURCE.includes("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435")) throw new Error(DOCUMENT_MASTER_SOURCE);
+  if (SELECT_MASTERS_COPY.includes("\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435")) throw new Error(SELECT_MASTERS_COPY);
 });
 test("same aspect keeps the master, other aspects use the grid", () => {
   if (needsReflow(1920, 1080, 1280, 720)) throw new Error("16:9 stays on KV_Trail");
@@ -1477,11 +2114,11 @@ test("ai storyboard follows the fraud-insurance script and stays within 10s", ()
   eq(AI_FILM.height, 1920);
   const total = totalDurationSec();
   if (total > AI_FILM.maxSec) throw new Error(String(total));
-  eq(total, 9.8);
+  eq(total, 10);
   eq(AI_FILM.cues.map((cue) => cue.text), [
     "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.",
     "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432.",
-    "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430.",
+    "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430.",
     "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B."
   ]);
   eq(AI_FILM.shots[0].action, "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.");
@@ -1494,10 +2131,39 @@ test("ai storyboard follows the fraud-insurance script and stays within 10s", ()
   eq(file.filename, "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4.mp4");
   const stem = file.filename.replace(/\.[^.]+$/, "");
   eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_01_2.6s");
-  eq(shotFrameName(stem, AI_FILM.shots[4]), "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_05_1.8s");
+  eq(shotFrameName(stem, AI_FILM.shots[4]), "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_05_1.5s");
+  eq(
+    playableShotName(stem, AI_FILM.shots[0], shotSubtitle(AI_FILM.shots[0])),
+    "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_01_2.6s \xB7 \u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B."
+  );
+  const third = AI_FILM.shots[3];
+  const thirdName = playableShotName(stem, third, shotSubtitle(third));
+  if (!thirdName.includes("2.4s")) throw new Error(thirdName);
+  if (!thirdName.includes("\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430.")) throw new Error(thirdName);
+  eq(afterTimeoutMs(2), 2e3);
+  eq(afterTimeoutMs(1.2), 1200);
+  if (!AI_PLAYBACK.includes("\u0420\u0435\u0441\u0430\u0439\u0437\u044B") || !AI_PLAYBACK.includes("Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion")) throw new Error(AI_PLAYBACK);
+  if (!AI_PLAYBACK.includes("Nano Banana")) throw new Error(AI_PLAYBACK);
+  if (AI_PLAYBACK.includes("Prototype")) throw new Error(AI_PLAYBACK);
+  if (/собирает scripts\/assemble-ai-film/.test(AI_PLAYBACK)) throw new Error(AI_PLAYBACK);
+  let cursor = 0;
+  const filmLength = totalDurationSec();
+  for (let index = 0; index < AI_FILM.shots.length; index += 1) {
+    const shot = AI_FILM.shots[index];
+    const last = index === AI_FILM.shots.length - 1;
+    const keys = shotOpacityKeys(cursor, shot.durationSec, filmLength, last);
+    const tail = keys[keys.length - 1];
+    if (!tail || tail.value !== (last ? 1 : 0)) throw new Error(`cut ${shot.index}`);
+    if (keys.some((key) => key.t > filmLength)) throw new Error(`past ${shot.index}`);
+    if (!shotSubtitle(shot)) throw new Error(`subtitle ${shot.index}`);
+    cursor += shot.durationSec;
+  }
+  if (Math.round(cursor * 1e3) / 1e3 !== filmLength) throw new Error(String(cursor));
   const srt = toSrt();
-  if (!srt.includes("00:00:00,200 --> 00:00:02,600")) throw new Error(srt);
-  if (!srt.includes("00:00:08,100 --> 00:00:09,700")) throw new Error(srt);
+  if (!srt.includes("00:00:00,200 --> 00:00:02,450")) throw new Error(srt);
+  if (!srt.includes("00:00:05,550 --> 00:00:08,350")) throw new Error(srt);
+  if (!srt.includes("00:00:08,400 --> 00:00:09,950")) throw new Error(srt);
+  if (!srt.includes("\u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C")) throw new Error(srt);
 });
 test("ai cues are readable at a natural pace and fit the film", () => {
   let last = 0;
@@ -1518,10 +2184,297 @@ test("ai shots alternate angles, keep one heroine and never ask the model for a 
     if (!prompt.includes(AI_FILM.character)) throw new Error("character anchor missing");
     if (!prompt.includes("#005AFF")) throw new Error("brand blue missing");
     if (/logo/i.test(shot.prompt) && !/for the logo/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a logo`);
-    if (/dark|neon/i.test(shot.prompt)) throw new Error(`shot ${shot.index} is dark`);
+    if (/\bdark\b|\bneon\b/i.test(shot.prompt)) throw new Error(`shot ${shot.index} is dark`);
+    if (/flat vector|stick figure/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a vector`);
   }
+  if (!/stylized 3D/i.test(AI_FILM.style) || /flat vector/i.test(AI_FILM.style)) throw new Error(AI_FILM.style);
+  if (!/young woman/i.test(AI_FILM.character) || !/sweater/i.test(AI_FILM.character)) throw new Error(AI_FILM.character);
+  if (!/TV commercial/i.test(fullPrompt(AI_FILM.shots[0]))) throw new Error(fullPrompt(AI_FILM.shots[0]));
+  for (const word of ["text", "letters", "logos", "watermark", "credit card", "extra fingers", "deformed face"]) {
+    if (!AI_FILM.negative.toLowerCase().includes(word)) throw new Error(`negative misses ${word}`);
+  }
+  if (!/wand/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
+  if (!/glass dome/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
+  if (!/lower left/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
   if (!/neon/.test(AI_FILM.negative) || !/logos/.test(AI_FILM.negative)) throw new Error(AI_FILM.negative);
   eq(shotSubtitle(AI_FILM.shots[0]), "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.");
   eq(shotSubtitle(AI_FILM.shots[4]), "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B.");
+  eq(AI_WORDMARK, "Ozon \u0411\u0430\u043D\u043A");
+  eq(AI_SUBTITLE_BAR, "#005AFF");
+  if (AI_SUBTITLE_BAR_H > 180) throw new Error("subtitle bar covers the picture");
+  if (AI_FILM.shots[0].durationSec < 2.4) throw new Error("opening is too short to read");
+  if (AI_FILM.shots[2].durationSec + AI_FILM.shots[3].durationSec < 4.5) throw new Error("dome and threats are not the spectacle");
+  const wide = logoClearBox(1080, 1920, 4);
+  eq(wide.x, edgeMarginPx(wide.h, false));
+  if (wide.y + wide.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("logo overlaps the subtitle");
+  if (wide.x + wide.w > 1080) throw new Error("logo leaves the frame");
+  const tall = logoClearBox(1080, 1920, 0.5);
+  eq(tall.x, edgeMarginPx(tall.h, true));
+  if (tall.y + tall.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("tall logo overlaps the subtitle");
+});
+test("ai film ken burns the stills and crossfades instead of drawing a character", () => {
+  const clips = filmAnimClips();
+  const byRole = new Map(clips.map((clip) => [clip.role, clip]));
+  for (const role of ["still-1", "still-2", "still-3", "still-4", "still-5", "logo", "cue-1", "cue-4"]) {
+    if (!byRole.has(role)) throw new Error(`missing ${role}`);
+  }
+  for (const role of ["cash-0", "wand", "spark", "dome", "bolt", "phone", "bubble", "wink", "face", "cam-1"]) {
+    if (byRole.has(role)) throw new Error(`vector role is back: ${role}`);
+  }
+  const props = new Set(clips.flatMap((clip) => clip.tracks.map((item) => item.property)));
+  const needed = ["OPACITY", "SCALE_X", "TRANSLATION_X", "TRANSLATION_Y"];
+  for (const name of needed) {
+    if (!props.has(name)) throw new Error(`no ${name}`);
+  }
+  if (props.has("ROTATION")) throw new Error("ken burns does not spin the still");
+  const eases = clips.flatMap((clip) => clip.tracks.flatMap((item) => item.keys.map((key) => key.ease)));
+  if (!eases.some((ease) => ease !== "HOLD")) throw new Error("timeline is only holds");
+  if (eases.some((ease) => ease !== "HOLD" && ease !== "EASE_IN_AND_OUT")) throw new Error("motion is not ease-in-out");
+  for (let index = 1; index <= 5; index += 1) {
+    const clip = byRole.get(`still-${index}`);
+    const scale = clip?.tracks.find((item) => item.property === "SCALE_X");
+    const drift = clip?.tracks.find((item) => item.property === "TRANSLATION_X");
+    if (!scale || !drift || scale.keys.length < 2 || drift.keys.length < 2) throw new Error(`still ${index} is frozen`);
+    if (scale.keys[0].value === scale.keys[scale.keys.length - 1].value && drift.keys[0].value === drift.keys[drift.keys.length - 1].value) {
+      throw new Error(`still ${index} does not move`);
+    }
+    for (const key of scale.keys) {
+      if (key.value < 1 || key.value > 1.04) throw new Error(`scale is not gentle: ${key.value}`);
+    }
+  }
+  const opening = byRole.get("still-1")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!opening || !(opening.keys[opening.keys.length - 1].value > opening.keys[0].value)) throw new Error("opening does not ease in");
+  const logo = byRole.get("logo")?.tracks.find((item) => item.property === "OPACITY");
+  if (!logo || logo.keys[0].value !== 0 || logo.keys[logo.keys.length - 1].value !== 1) throw new Error("logo does not arrive");
+  if (logo.keys[logo.keys.length - 1].t < AI_FILM.logoFromSec - 0.3) throw new Error("logo is early");
+  for (const clip of clips) {
+    for (const item of clip.tracks) {
+      let prev = -1;
+      for (const key of item.keys) {
+        if (key.t < prev || key.t > AI_FILM.maxSec) throw new Error(`${clip.role} ${key.t}`);
+        prev = key.t;
+      }
+    }
+  }
+  const fade = shotOpacityKeys(2.6, 1, 10, false);
+  if (!fade.some((key) => key.value === 0 && key.ease === "EASE_IN_AND_OUT")) throw new Error("shot change is a hard cut");
+  const cue = subtitleOpacityKeys(AI_FILM.cues[0].startSec, AI_FILM.cues[0].endSec);
+  const shown = cue.find((key) => key.value === 1);
+  if (!shown || shown.t !== AI_FILM.cues[0].startSec) throw new Error("subtitle misses the spoken line");
+  if (!/banknote/i.test(AI_FILM.shots[0].prompt)) throw new Error(AI_FILM.shots[0].prompt);
+  if (!/spark/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
+  if (!/grows/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
+  if (!/fall away/i.test(AI_FILM.shots[3].prompt)) throw new Error(AI_FILM.shots[3].prompt);
+  if (!/for the logo/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
+  if (/wink/i.test(AI_FILM.shots.map((shot) => shot.prompt).join(" "))) throw new Error("prompt still asks for a wink");
+});
+var AD_LABEL2 = "\u0420\u0435\u043A\u043B\u0430\u043C\u0430. \u0420\u0435\u043A\u043B\u0430\u043C\u043E\u0434\u0430\u0442\u0435\u043B\u044C: \u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0430\u043D\u043A\xBB, \u0418\u041D\u041D 9703077050";
+test("film still cache separates shots and does not store a secret", () => {
+  eq(AI_STILL_RATIO, "9:16");
+  const prompt = fullPrompt(AI_FILM.shots[0]);
+  const key = filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions");
+  eq(key, filmStillCacheKey(1, prompt, "gemini-nano-banana-2.1", "2K", "interactions"));
+  if (key === filmStillCacheKey(2, prompt, "gemini-nano-banana-2.1", "2K", "interactions")) throw new Error("shots share a cache slot");
+  if (!key.includes(prompt) || !key.includes("gemini-nano-banana-2.1")) throw new Error("cache key dropped the shot");
+  if (key.includes("apiKey")) throw new Error("cache key carries a secret field");
+});
+test("ad mark is on the programmatic family and off the rest", () => {
+  const marked = [
+    "dig-prg-300x250",
+    "dig-bankiros-1200x120",
+    "dig-fm-1000x750",
+    "dig-gnezdo-400x400",
+    "dig-rent-400x300",
+    "dig-scan-728x90"
+  ];
+  for (const id of marked) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (format?.adLabel !== AD_LABEL2) throw new Error(id);
+  }
+  const plain = ["dig-vk-600x600", "dig-vk-256x256", "dig-avito-logo-50x50", "dig-avito-m-600x750", "ooh-cf-1200x1760", "dooh-dbb-1440x720-5", "ai-9x16"];
+  for (const id of plain) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (format?.adLabel) throw new Error(`${id} should not carry the ad line`);
+  }
+});
+test("vk icon and avito logo stay assets without the offer bar", () => {
+  const icon = STARTER_FORMATS.find((format) => format.id === "dig-vk-256x256");
+  const logo = STARTER_FORMATS.find((format) => format.id === "dig-avito-logo-50x50");
+  if (!icon || !logo) throw new Error("missing asset");
+  eq(icon.disclaimer, "omit");
+  eq(logo.disclaimer, "omit");
+  eq(icon.ageMark, false);
+  eq(logo.ageMark, false);
+  eq(filesFor(icon, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "VK")[0].filename, "VK_256x256.jpg");
+  eq(filesFor(logo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Avito")[0].filename, "Avito_50x50.jpg");
+  if (expectsAgeMark(icon)) throw new Error("icon has no 18+");
+  if (expectsAgeMark({ channel: "ai" })) throw new Error("ai has no 18+");
+  if (!expectsAgeMark({ channel: "digital" })) throw new Error("banners keep 18+");
+  if (!expectsAgeMark({ channel: "ooh", ageMark: true })) throw new Error("ooh keeps 18+");
+});
+test("native rent cuts only the top and bottom", () => {
+  const rent = STARTER_FORMATS.find((format) => format.id === "dig-rent-400x300");
+  if (!rent) throw new Error("no rent");
+  const pad = safeInsets(rent.widthPx, rent.heightPx, rent);
+  eq(pad.left, 0);
+  eq(pad.right, 0);
+  eq(pad.top, 30);
+  eq(pad.bottom, 30);
+  const box = safeBounds(rent.widthPx, rent.heightPx, pad);
+  eq(box.x, 0);
+  eq(box.w, 400);
+  eq(box.y, 30);
+  eq(box.h, 240);
+});
+test("dbb 1000x500 keeps an 800x400 box", () => {
+  const dbb = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1000x500");
+  if (!dbb) throw new Error("no dbb");
+  const pad = safeInsets(dbb.widthPx, dbb.heightPx, dbb);
+  eq(pad.left, 100);
+  eq(pad.right, 100);
+  eq(pad.top, 50);
+  eq(pad.bottom, 50);
+  const box = safeBounds(dbb.widthPx, dbb.heightPx, pad);
+  eq(box.x, 100);
+  eq(box.y, 50);
+  eq(box.w, 800);
+  eq(box.h, 400);
+});
+test("disclaimer area stays at least 5 percent inside the city-format inset", () => {
+  const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
+  if (!city) throw new Error("no city");
+  const safe = safeBounds(city.widthPx, city.heightPx, safeInsets(city.widthPx, city.heightPx, city));
+  const naive = safe.w * Math.ceil(city.heightPx * 0.05);
+  const frameArea = city.widthPx * city.heightPx;
+  if (naive >= frameArea * 0.05) throw new Error("city inset no longer shows the shortfall");
+  const bar = disclaimerBarBox(city.widthPx, city.heightPx, safe, city.disclaimerMinPx ?? 0);
+  if (bar.w * bar.h < frameArea * 0.05 - 1) throw new Error(`bar ${bar.w}x${bar.h}`);
+  if (bar.x < safe.x - 1 || bar.y < safe.y - 1 || bar.x + bar.w > safe.x + safe.w + 1 || bar.y + bar.h > safe.y + safe.h + 1) {
+    throw new Error(`bar left the info field ${JSON.stringify(bar)}`);
+  }
+  for (const format of STARTER_FORMATS) {
+    if (format.disclaimer !== "required") continue;
+    const field = safeBounds(format.widthPx, format.heightPx, safeInsets(format.widthPx, format.heightPx, format));
+    const placed = disclaimerBarBox(format.widthPx, format.heightPx, field, format.disclaimerMinPx ?? 0);
+    const area = format.widthPx * format.heightPx;
+    if (placed.w * placed.h < area * 0.05 - 1) throw new Error(`${format.id} ${placed.w}x${placed.h}`);
+  }
+});
+test("limitations stay out of the remark list", () => {
+  const font = "VK 1:1: \u0448\u0440\u0438\u0444\u0442\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435\u0442 \u0432 \u044D\u0442\u043E\u0439 Figma, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u043D\u0430\u0431\u0440\u0430\u043D Inter. \u0423\u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0435 GT Eesti Pro Display \u0438 \u0441\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0437\u0430\u043D\u043E\u0432\u043E.";
+  const gemini = "\u041A\u043B\u044E\u0447 Gemini \u043D\u0435 \u0443\u043A\u0430\u0437\u0430\u043D \u2014 \u0434\u0430\u043B\u0451\u043A\u0438\u0435 \u043F\u0440\u043E\u043F\u043E\u0440\u0446\u0438\u0438 \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u0431\u0435\u0437 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0438 \u0444\u043E\u043D\u0430.";
+  const stills = AI_STILL_NEED_KEY;
+  const video = "\u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D: \u043F\u043B\u0430\u0433\u0438\u043D \u043C\u043E\u0436\u0435\u0442 \u043F\u043E\u0441\u0442\u0430\u0432\u0438\u0442\u044C \u0442\u043E\u043B\u044C\u043A\u043E \u0443\u0436\u0435 \u0433\u043E\u0442\u043E\u0432\u044B\u0439 MP4 \u0438\u043B\u0438 WebM, \u0430 \u0437\u0430\u043A\u043E\u0434\u0438\u0440\u043E\u0432\u0430\u0442\u044C \u0435\u0433\u043E \u0437\u0434\u0435\u0441\u044C \u043D\u0435\u0447\u0435\u043C.";
+  const narrow = "\u0423\u0437\u043A\u0438\u0439 \u0444\u043E\u0440\u043C\u0430\u0442 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0447\u0435\u0440\u043D\u043E\u0432\u0438\u043A\u043E\u043C";
+  const motion2 = "\u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043B\u0441\u044F: \u0443 \u043A\u0430\u0434\u0440\u0430 \u043D\u0435\u0442 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0430 Motion. \u041A\u0430\u0434\u0440\u044B \u043E\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u044B \u043F\u0440\u043E\u0442\u043E\u0442\u0438\u043F\u043E\u043C.";
+  const dooh = "\u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043D\u0430 \u043A\u0430\u0434\u0440\u0435 DOOH \u043D\u0435 \u0437\u0430\u043F\u0438\u0441\u0430\u043B\u0441\u044F: \u0443 \u043A\u0430\u0434\u0440\u0430 \u043D\u0435\u0442 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0430 Motion";
+  const real = "\u0421\u043B\u043E\u0439 \xABKV\xBB \u043D\u0435 \u0441\u0434\u0432\u0438\u043D\u0443\u043B\u0441\u044F (\u043E\u0448\u0438\u0431\u043A\u0430)";
+  for (const text of [font, gemini, stills, video, narrow, motion2, dooh]) {
+    if (!isLimitationNotice(text)) throw new Error(text);
+  }
+  if (isLimitationNotice(real)) throw new Error("a failed layer is still a remark");
+  eq(countedRemarks([font, font, gemini, stills, video, narrow, motion2, dooh, real]), [real]);
+  eq(countedRemarks([font, gemini, stills, video, narrow, motion2, dooh]), []);
+});
+test("a full-bleed KV stays whole above the disclaimer", () => {
+  const blocks = [
+    { slot: "logo", name: "ozon_bank_line", x: 80, y: 48, w: 280, h: 48 },
+    { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: 80, y: 120, w: 640, h: 90 },
+    { slot: "visual", name: "KV", x: 0, y: 0, w: 1920, h: 1080 },
+    { slot: "disclaimer", name: "disclaimer", x: 0, y: 1e3, w: 1920, h: 80 },
+    { slot: "age", name: "age-mark", x: 1760, y: 48, w: 80, h: 40 }
+  ];
+  const pad = { top: 24, right: 24, bottom: 24, left: 24 };
+  const settled = settleBlocks(blocks, 1920, 1080, pad);
+  const remarks = geometryRemarks(settled, 1920, 1080, pad, true);
+  if (remarks.length > 0) throw new Error(remarks.join(" | "));
+  const visual = settled.find((block) => block.slot === "visual");
+  const bar = settled.find((block) => block.slot === "disclaimer");
+  if (!visual || !bar) throw new Error("missing blocks");
+  if (visual.w * visual.h < 1920 * 1080 * 0.2) throw new Error("KV was cropped away");
+  if (Math.abs(visual.w / visual.h - 1920 / 1080) > 0.02) throw new Error(`aspect sliced ${visual.w}x${visual.h}`);
+  if (visual.y + visual.h > bar.y + 0.5) throw new Error("disclaimer covers the art");
+  if (visual.x < -0.5 || visual.y < -0.5 || visual.x + visual.w > 1920.5 || visual.y + visual.h > 1080.5) {
+    throw new Error("KV leaves the frame");
+  }
+});
+test("default formats settle without remarks", () => {
+  const formats = STARTER_FORMATS.filter((format) => format.defaultOn && format.channel !== "ai");
+  eq(formats.length, 10);
+  for (const format of formats) {
+    const pad = safeInsets(format.widthPx, format.heightPx, format);
+    const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+    const ageW = Math.max(8, Math.round(format.widthPx * 0.05));
+    const ageH = Math.max(8, Math.round(format.heightPx * 0.03));
+    const plan = planFrame({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: 6.5,
+      stackedLogo: false,
+      ageW,
+      ageH,
+      legal: format.disclaimer === "required",
+      textShare: format.maxTextShare,
+      insets: custom ? pad : void 0
+    }, format.disclaimerMinPx ?? 0);
+    const blocks = [
+      { slot: "logo", name: "ozon_bank_line", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
+      { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: plan.text.x, y: plan.text.y, w: Math.max(8, plan.text.w * 0.55), h: Math.max(8, Math.min(plan.text.h, plan.text.h * 0.4)) },
+      { slot: "visual", name: "140 1", x: 0, y: 0, w: format.widthPx, h: format.heightPx },
+      { slot: "age", name: "age-mark", x: plan.age.x, y: plan.age.y, w: ageW, h: ageH }
+    ];
+    if (plan.legal) {
+      blocks.push({
+        slot: "disclaimer",
+        name: "disclaimer",
+        x: plan.legal.x,
+        y: plan.legal.fixedY ?? plan.legal.bottom - plan.legal.minH,
+        w: plan.legal.w,
+        h: plan.legal.fixedH ?? plan.legal.minH
+      });
+    }
+    const settled = settleBlocks(blocks, format.widthPx, format.heightPx, pad);
+    const remarks = geometryRemarks(settled, format.widthPx, format.heightPx, pad, format.disclaimer === "required");
+    if (remarks.length > 0) throw new Error(`${format.id}: ${remarks.join(" | ")}`);
+  }
+});
+test("disclaimer band grows until the text fits and the area is at least 5 percent", () => {
+  const grown = growDisclaimerBox(300, 250, { x: 12, y: 220, w: 276, h: 16 }, 80, 2);
+  if (grown.w * grown.h < 300 * 250 * 0.05 - 1) throw new Error(`area ${grown.w}x${grown.h}`);
+  if (grown.h + 0.5 < 84) throw new Error(`text room ${grown.h}`);
+  if (grown.y < -0.5 || grown.x < -0.5 || grown.y + grown.h > 250.5 || grown.x + grown.w > 300.5) {
+    throw new Error(JSON.stringify(grown));
+  }
+  const strip = growDisclaimerBox(728, 90, { x: 400, y: 8, w: 160, h: 74 }, 40, 2);
+  if (strip.w * strip.h < 728 * 90 * 0.05 - 1) throw new Error(`strip area ${strip.w}x${strip.h}`);
+  if (strip.h + 0.5 < 44) throw new Error(`strip text ${strip.h}`);
+});
+test("city safe inset follows the info field on each side", () => {
+  const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
+  if (!city) throw new Error("no city");
+  const insetX = Math.round((city.widthPx - mmToPx(1070, 72)) / 2);
+  const insetY = Math.round((city.heightPx - mmToPx(1660, 72)) / 2);
+  eq(city.safeLeftPx, insetX);
+  eq(city.safeRightPx, insetX);
+  eq(city.safeTopPx, insetY);
+  eq(city.safeBottomPx, insetY);
+  if (insetX === insetY) throw new Error("city inset is not square; the sides must stay different");
+});
+test("scanners export svg and gnezdo keeps a webp name", () => {
+  const scan = STARTER_FORMATS.find((format) => format.id === "dig-scan-728x90");
+  const gnezdo = STARTER_FORMATS.find((format) => format.id === "dig-gnezdo-400x400");
+  const gif = STARTER_FORMATS.find((format) => format.id === "dig-bankiros-1200x120");
+  if (!scan || !gnezdo || !gif) throw new Error("missing digital format");
+  eq(scan.fileKind, "svg");
+  eq(gnezdo.fileKind, "webp");
+  eq(gif.fileKind, "gif");
+  eq(filesFor(scan, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Scanners")[0].filename, "Scanners_728x90.svg");
+  eq(filesFor(gnezdo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Gnezdo")[0].filename, "Gnezdo_400x400.webp");
+  eq(filesFor(gif, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441")[0].filename, "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441_1200x120.gif");
+  const webp = filesFor(gnezdo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Gnezdo")[0].note ?? "";
+  const gifNote = filesFor(gif, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441")[0].note ?? "";
+  if (!webp.includes("convert-delivery.mjs") || !webp.includes("200")) throw new Error(webp);
+  if (!gifNote.includes("convert-delivery.mjs") || !gifNote.includes("150")) throw new Error(gifNote);
 });
 if (failed > 0) throw new Error(`${failed} failed`);

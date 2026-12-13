@@ -42,10 +42,11 @@ export function slotMode(slots: Map<Role, SceneNode>): "slots" | "scale" {
 }
 
 export function describeSelection(): MasterInfo[] {
-  return figma.currentPage.selection.filter(isMasterNode).map(describeMaster);
+  const page = figma.currentPage.name;
+  return figma.currentPage.selection.filter(isMasterNode).map((node) => describeMaster(node, page));
 }
 
-function describeMaster(node: FrameNode | ComponentNode | InstanceNode): MasterInfo {
+export function describeMaster(node: FrameNode | ComponentNode | InstanceNode, page?: string): MasterInfo {
   const slots = findSlots(node);
   return {
     id: node.id,
@@ -53,6 +54,7 @@ function describeMaster(node: FrameNode | ComponentNode | InstanceNode): MasterI
     width: Math.round(node.width),
     height: Math.round(node.height),
     mode: slotMode(slots),
+    page,
     slots: ROLES.map((role) => ({
       role,
       found: slots.has(role),

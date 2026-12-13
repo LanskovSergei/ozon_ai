@@ -110,13 +110,14 @@ export function prepareCopy(frame: FrameNode): FrameNode {
     if (!child.children.some((inner) => isLogoMark(inner.name))) continue;
     figma.ungroup(child);
   }
-  for (const child of flat.children) {
-    if (child.type !== "TEXT") continue;
-    const role = roleFromName(child.name);
-    if (role !== "headline" && role !== "subhead" && role !== "cta") continue;
-    collapseSpaces(child);
-  }
+  collapseDoubleSpaces(flat);
   return flat;
+}
+
+/** Двойные пробелы в любом тексте кадра. Вызывать после подмены шрифта: иначе Figma не даёт править символы. */
+export function collapseDoubleSpaces(frame: FrameNode): void {
+  const nodes = frame.findAll((node) => node.type === "TEXT") as TextNode[];
+  for (const node of nodes) collapseSpaces(node);
 }
 
 function collapseSpaces(node: TextNode): void {

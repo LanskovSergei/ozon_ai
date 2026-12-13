@@ -1,19 +1,22 @@
 import { readAiSettings } from "./shared/ai";
 import { parseFormats } from "./shared/formats";
-import type { PluginToUi, UiToPlugin } from "./shared/messages";
+import { chooseContractorMasters, contractorMasterKind, isLayoutDiagram, masterPageNote } from "./shared/masters";
+import type { MasterInfo, PluginToUi, UiToPlugin } from "./shared/messages";
 import { settleImage } from "./plugin/bridge";
 import { cancelGeneration, generatePack } from "./plugin/generate";
+import { findContractorMasters, pageOf } from "./plugin/masters";
 import { auditPack, setGuidesVisible } from "./plugin/qa";
-import { describeSelection } from "./plugin/slots";
+import { describeMaster, describeSelection } from "./plugin/slots";
 import { useContractorMasters } from "./plugin/template";
+
+let running = false;
+let documentMasters: MasterInfo[] | null = null;
 
 figma.showUI(__html__, { width: 400, height: 780, themeColors: true });
 void boot();
 
-let running = false;
-
 figma.on("selectionchange", () => {
-  post({ type: "selection", masters: describeSelection() });
+  publishMasters();
 });
 
 figma.ui.onmessage = (message: UiToPlugin) => {
@@ -32,7 +35,8 @@ async function boot(): Promise<void> {
   }
   const ai = readAiSettings(await figma.clientStorage.getAsync("ai-settings"));
   post({ type: "init", formats, ai });
-  post({ type: "selection", masters: describeSelection() });
+  publishMasters();
+  void scanDocumentMasters();
 }
 
 async function handle(message: UiToPlugin): Promise<void> {
@@ -46,11 +50,13 @@ async function handle(message: UiToPlugin): Promise<void> {
       try {
         await figma.clientStorage.setAsync("ai-settings", message.ai);
         const result = await generatePack(message);
-        post({ type: "generated", count: result.count, warnings: result.warnings, painted: result.painted });
+        post({ type: "generated", count: result.count, warnings: result.warnings, notes: result.notes, painted: result.painted, source: result.source, playback: result.playback });
         const qa = await auditPack();
         post({ type: "qa", issues: qa.issues, frames: qa.frames });
+        const from = result.source ? `${result.source} ` : "";
         const note = result.painted > 0 ? ` Фонов дорисовано: ${result.painted}.` : "";
-        figma.notify(`Собрано кадров: ${result.count}.${note}`);
+        const head = `${from}Собрано кадров: ${result.count}.${note}`;
+        figma.notify(result.gesture ? `${head} ${result.gesture}` : head);
       } finally {
         running = false;
         post({ type: "done" });
@@ -78,7 +84,7 @@ async function handle(message: UiToPlugin): Promise<void> {
       const note = await useContractorMasters();
       figma.notify(note);
       post({ type: "log", text: note });
-      post({ type: "selection", masters: describeSelection() });
+      publishMasters();
       return;
     }
     if (message.type === "save-formats") {
@@ -115,6 +121,41 @@ async function focusNode(nodeId: string): Promise<void> {
   if (parent?.type === "PAGE") await figma.setCurrentPageAsync(parent);
   figma.currentPage.selection = [node];
   figma.viewport.scrollAndZoomIntoView([node]);
+}
+
+function publishMasters(): void {
+  const selected = describeSelection();
+  if (selected.some((item) => isLayoutDiagram(item.name))) {
+    post({ type: "selection", masters: selected, scope: "selection" });
+    return;
+  }
+  const picked = selected.filter((item) => contractorMasterKind(item.name));
+  if (documentMasters === null && picked.length === 0) {
+    post({ type: "selection", masters: [], scope: "pending" });
+    return;
+  }
+  const chosen = chooseContractorMasters(
+    [...picked, ...(documentMasters ?? [])],
+    picked.length > 0 ? new Set(picked) : undefined,
+  );
+  if (chosen.length === 0) {
+    post({ type: "selection", masters: [], scope: "missing" });
+    return;
+  }
+  const scope = picked.length > 0 ? "selection" : "document";
+  const origin = masterPageNote(chosen, figma.currentPage.name) ?? undefined;
+  post(origin ? { type: "selection", masters: chosen, scope, origin } : { type: "selection", masters: chosen, scope });
+}
+
+async function scanDocumentMasters(): Promise<void> {
+  try {
+    const nodes = await findContractorMasters();
+    documentMasters = nodes.map((node) => describeMaster(node, pageOf(node)?.name));
+    publishMasters();
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    post({ type: "error", message: text });
+  }
 }
 
 function post(message: PluginToUi): void {

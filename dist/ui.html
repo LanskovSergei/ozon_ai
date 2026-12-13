@@ -159,9 +159,9 @@ footer .ghost { flex: 0 0 88px; }
       </nav>
 
       <section id="tab-master" class="panel active">
-        <div id="selection" class="card">Откройте файл «Исходники для подрядчиков» и выделите KV_Trail и KV_Trail1. Слайды «Slide 16:9» — схема сетки, их выделять не нужно.</div>
+        <div id="selection" class="card">Выделять ничего не нужно. Плагин ищет KV_Trail и KV_Trail1 на всех страницах файла. Слайды «Slide 16:9» — схема сетки, их выделять не нужно.</div>
         <div id="slots" class="slots"></div>
-        <p class="hint">Выделите KV_Trail (горизонтальный, вектор ozon_bank_line) и KV_Trail1 (вертикальный, группа Logo с сердечком). Для каждого формата берётся ближайший по пропорциям; если второго нет в выделении, он берётся из файла. Текст «Кредитная карта» остаётся слоем. Логотип слева: отступ равен высоте знака, у вертикального — трети высоты. Группа KV и картинка «140 1» не растягиваются и не уходят в перерисовку. Если пропорции другие, текст и key visual встают в свои поля по схеме макета, а не в новый синий шаблон. Слайды «Slide 16:9» плагин не собирает.</p>
+        <p class="hint">KV_Trail (горизонтальный, вектор ozon_bank_line) и KV_Trail1 (вертикальный, группа Logo с сердечком) плагин ищет на всех страницах файла и берёт их, даже если холст пустой. Для каждого формата берётся ближайший по пропорциям; если одного мастера нет, второй берётся из файла. Текст «Кредитная карта» остаётся слоем. Логотип слева: отступ равен высоте знака, у вертикального — трети высоты. Группа KV и картинка «140 1» не растягиваются и не уходят в перерисовку. Если пропорции другие, текст и key visual встают в свои поля по схеме макета, а не в новый синий шаблон. Слайды «Slide 16:9» плагин не собирает.</p>
         <label class="field">Название макета
           <input id="campaign" type="text" value="кредитная-карта" />
         </label>
@@ -176,7 +176,7 @@ footer .ghost { flex: 0 0 88px; }
         <label class="field">Ключ Gemini
           <input id="ai-key" type="password" autocomplete="off" placeholder="хранится в этом клиенте Figma" />
         </label>
-        <p class="hint">Ключ уходит только в Gemini. Близкие форматы, например 1200×628 к мастеру 16:9, собираются без модели. Плоский макет без фото тоже не отправляется.</p>
+        <p class="hint">Ключ уходит только в Gemini. Им же Nano Banana рисует пять кадров AI-ролика 9:16 — это может занять время. Близкие форматы, например 1200×628 к мастеру 16:9, собираются без модели. Плоский макет без фото тоже не отправляется. Без ключа ролик остаётся тёплым кадром с субтитром.</p>
         <details>
           <summary>Параметры модели</summary>
           <label class="field">Модель
@@ -228,7 +228,7 @@ footer .ghost { flex: 0 0 88px; }
       </section>
 
       <section id="tab-formats" class="panel">
-        <p class="hint">Стартовый набор собран из листов ТТ: статика, цифра, digital и AI-ролик. Щиты с одинаковым миллиметровым размером различаются dpi и полем дисклеймера. Узкий формат остаётся черновиком.</p>
+        <p class="hint">Стартовый набор собран из листов ТТ: статика, цифра, digital и AI-ролик. Щиты с одинаковым миллиметровым размером различаются dpi и полем дисклеймера. Узкий формат собирается по той же сетке и проходит те же проверки.</p>
         <input id="search" type="search" placeholder="Поиск формата" />
         <div id="format-list"></div>
         <details>
@@ -249,7 +249,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
         <ul class="criteria">
           <li>Иерархия: заголовок крупнее подзаголовка и дисклеймера</li>
           <li>Текст и логотип внутри охранного поля и не наезжают друг на друга</li>
-          <li>Узкий формат остаётся черновиком</li>
+          <li>Узкий формат проходит те же проверки, что и остальные кадры</li>
           <li>Дисклеймер дословно из листа «Дисклеймер»; у digital нет первой строки; в AI-ролике дисклеймера нет</li>
           <li>Набивка не меньше 5% кадра, на кадре есть 18+</li>
           <li>Полный набор выбранных форматов</li>
@@ -259,7 +259,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       </section>
 
       <section id="tab-ship" class="panel">
-        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра и AI: папка пикселей, файл размер_название_mp4 — это имя сдачи, сам MP4 плагин не экспортирует. Digital: папка подрядчика, файл подрядчик_размер.</p>
+        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра: папка пикселей, файл размер_название_mp4 — это имя сдачи, сам MP4 плагин не пишет. AI-ролик собирается на странице «Ресайзы»: выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion. Digital: папка подрядчика, файл подрядчик_размер. TIFF, WEBP и GIF из PNG или JPG собирает node scripts/convert-delivery.mjs. SVG для Scanners Figma экспортирует сам.</p>
         <pre id="tree" class="tree"></pre>
         <button id="copy" class="ghost" type="button">Скопировать манифест</button>
       </section>
@@ -344,6 +344,10 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       widthPx,
       heightPx,
       safePx: Math.max(insetX, insetY),
+      safeTopPx: insetY,
+      safeRightPx: insetX,
+      safeBottomPx: insetY,
+      safeLeftPx: insetX,
       fileKind: "tiff",
       disclaimer: "required",
       defaultOn: (_a = args.defaultOn) != null ? _a : false,
@@ -367,6 +371,10 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       widthPx: args.width,
       heightPx: args.height,
       safePx: (_c = args.safePx) != null ? _c : stated > 0 ? stated : area,
+      safeTopPx: args.safeTopPx,
+      safeRightPx: args.safeRightPx,
+      safeBottomPx: args.safeBottomPx,
+      safeLeftPx: args.safeLeftPx,
       fileKind: "mp4",
       disclaimer: args.disclaimer,
       defaultOn: (_d = args.defaultOn) != null ? _d : false,
@@ -386,13 +394,18 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       widthPx: args.width,
       heightPx: args.height,
       safePx: (_b = args.safePx) != null ? _b : 0,
+      safeTopPx: args.safeTopPx,
+      safeRightPx: args.safeRightPx,
+      safeBottomPx: args.safeBottomPx,
+      safeLeftPx: args.safeLeftPx,
       fileKind: (_c = args.fileKind) != null ? _c : "jpg",
       disclaimer: (_d = args.disclaimer) != null ? _d : "required",
       defaultOn: (_e = args.defaultOn) != null ? _e : false,
       hint: args.hint,
       maxKb: args.maxKb,
       maxTextShare: args.maxTextShare,
-      adLabel: args.adLabel
+      adLabel: args.adLabel,
+      ageMark: args.ageMark
     };
   }
   var OOH = [
@@ -518,8 +531,12 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       durationSec: 10,
       disclaimer: "required",
       disclaimerPx: 12,
-      safePx: 100,
-      hint: "1000\xD7500, \u0432 \u0441\u043A\u043E\u0431\u043A\u0430\u0445 \u0422\u0422 800\xD7400. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
+      safePx: 0,
+      safeTopPx: 50,
+      safeBottomPx: 50,
+      safeLeftPx: 100,
+      safeRightPx: 100,
+      hint: "1000\xD7500, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043F\u043E\u043B\u0435 800\xD7400 \u043F\u043E \u0446\u0435\u043D\u0442\u0440\u0443: 100 px \u0441\u043B\u0435\u0432\u0430 \u0438 \u0441\u043F\u0440\u0430\u0432\u0430, 50 px \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
     }),
     motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6\xD73 1440\xD7720 \xB7 10 \u0441", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440\xD7720, 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
     motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
@@ -550,11 +567,11 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     banner({ id: "dig-vk-600x600", title: "VK 1:1", width: 600, height: 600, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
     banner({ id: "dig-vk-1080x1350", title: "VK 4:5", width: 1080, height: 1350, maxKb: 1024, defaultOn: true, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
     banner({ id: "dig-vk-1080x607", title: "VK 16:9", width: 1080, height: 607, maxKb: 1024, maxTextShare: 0.2, hint: "JPG \u0438\u043B\u0438 PNG. \u041D\u0443\u0436\u043D\u0430 \u0432\u043E\u0437\u0440\u0430\u0441\u0442\u043D\u0430\u044F \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0430. \u0422\u0435\u043A\u0441\u0442 \u043D\u0430 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0438 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20%." }),
-    banner({ id: "dig-vk-256x256", title: "VK \u0438\u043A\u043E\u043D\u043A\u0430", width: 256, height: 256, maxKb: 1024, hint: "\u0418\u043A\u043E\u043D\u043A\u0430 256\xD7256, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
+    banner({ id: "dig-vk-256x256", title: "VK \u0438\u043A\u043E\u043D\u043A\u0430", width: 256, height: 256, maxKb: 1024, disclaimer: "omit", ageMark: false, hint: "\u0418\u043A\u043E\u043D\u043A\u0430 256\xD7256, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043E\u0444\u0444\u0435\u0440\u0430 \u0438 18+ \u043D\u0435 \u0441\u0442\u0430\u0432\u044F\u0442\u0441\u044F." }),
     banner({ id: "dig-avito-n-600x1200", title: "Avito \u043D\u0430\u0442\u0438\u0432 1:2", width: 600, height: 1200, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-avito-n-472x628", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:4", width: 472, height: 628, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-avito-n-720x240", title: "Avito \u043D\u0430\u0442\u0438\u0432 3:1", width: 720, height: 240, maxKb: 2048, hint: "\u041D\u0430\u0442\u0438\u0432\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
-    banner({ id: "dig-avito-logo-50x50", title: "Avito \u043B\u043E\u0433\u043E\u0442\u0438\u043F", width: 50, height: 50, maxKb: 250, hint: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438 50\xD750, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPEG \u0438\u043B\u0438 PNG, \u0434\u043E 250 \u041A\u0411." }),
+    banner({ id: "dig-avito-logo-50x50", title: "Avito \u043B\u043E\u0433\u043E\u0442\u0438\u043F", width: 50, height: 50, maxKb: 250, disclaimer: "omit", ageMark: false, hint: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0438 50\xD750, \u043D\u0435 \u0431\u0430\u043D\u043D\u0435\u0440. JPEG \u0438\u043B\u0438 PNG, \u0434\u043E 250 \u041A\u0411. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043E\u0444\u0444\u0435\u0440\u0430 \u0438 18+ \u043D\u0435 \u0441\u0442\u0430\u0432\u044F\u0442\u0441\u044F." }),
     ...PROGRAMMATIC.map(([width, height, on]) => banner({
       id: `dig-prg-${width}x${height}`,
       title: `Programmatic ${width}\xD7${height}`,
@@ -575,7 +592,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     banner({ id: "dig-avito-m-472x472", title: "Avito \u043C\u0435\u0434\u0438\u0430 472\xD7472", width: 472, height: 472, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-avito-m-1372x512", title: "Avito \u043C\u0435\u0434\u0438\u0430 1372\xD7512", width: 1372, height: 512, maxKb: 2048, hint: "\u041C\u0435\u0434\u0438\u0439\u043D\u044B\u0439 \u0431\u0430\u043D\u043D\u0435\u0440. JPG \u0438\u043B\u0438 PNG." }),
     banner({ id: "dig-fm-1000x750", title: "Formats Media \u0422\u0413\u0411", width: 1e3, height: 750, maxKb: 1024, hint: "\u0422\u0413\u0411 4:3, 1000\xD7750. JPG \u0438\u043B\u0438 PNG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-gnezdo-400x400", title: "Gnezdo \u0422\u0413\u0411", width: 400, height: 400, maxKb: 200, hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7400. JPEG, PNG \u0438\u043B\u0438 WEBP.", adLabel: AD_LABEL }),
+    banner({ id: "dig-gnezdo-400x400", title: "Gnezdo \u0422\u0413\u0411", width: 400, height: 400, fileKind: "webp", maxKb: 200, hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7400. \u0421\u0434\u0430\u0447\u0430 \u2014 WEBP \u0434\u043E 200 \u041A\u0411. \u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG, \u043D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 WEBP \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/convert-delivery.mjs.", adLabel: AD_LABEL }),
     banner({
       id: "dig-rent-400x300",
       title: "Native Rent 4:3",
@@ -583,15 +600,19 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       height: 300,
       maxKb: 400,
       disclaimer: "omit",
-      safePx: 30,
+      safePx: 0,
+      safeTopPx: 30,
+      safeBottomPx: 30,
+      safeLeftPx: 0,
+      safeRightPx: 0,
       hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7300, \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C. \u0412 \u0422\u0422 \u0443 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043F\u0440\u043E\u0447\u0435\u0440\u043A. \u0417\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u0432 \u0446\u0435\u043D\u0442\u0440\u0435: \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443 \u043C\u043E\u0436\u0435\u0442 \u0441\u0440\u0435\u0437\u0430\u0442\u044C\u0441\u044F \u0434\u043E 10%, \u043F\u043E \u0431\u043E\u043A\u0430\u043C \u043D\u0435\u0442.",
       adLabel: AD_LABEL
     }),
-    banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG.", adLabel: AD_LABEL })
+    banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, fileKind: "svg", maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL })
   ];
   var AI = [
     motion({
@@ -604,12 +625,12 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       maxKb: 51200,
       disclaimer: "omit",
       defaultOn: true,
-      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0430 \u0438\u0437 \u0447\u0435\u0442\u044B\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432, \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs."
+      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432 \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
     })
   ];
   var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
   var CHANNELS = ["ooh", "dooh", "digital", "ai"];
-  var KINDS = ["jpg", "png", "gif", "html", "tiff", "mp4"];
+  var KINDS = ["jpg", "png", "gif", "html", "tiff", "mp4", "svg", "webp"];
   var MODES = ["required", "omit"];
   var CHANNEL_ALIASES = {
     ooh: "ooh",
@@ -634,7 +655,9 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     htm: "html",
     tiff: "tiff",
     tif: "tiff",
-    mp4: "mp4"
+    mp4: "mp4",
+    svg: "svg",
+    webp: "webp"
   };
   function parseFormats(raw) {
     const rows = asRows(raw);
@@ -799,6 +822,17 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     const cleaned = input.trim().replace(/\s+/g, "_").replace(/[\\/:*?"<>|]/g, "").replace(/_+/g, "_").replace(/^_|_$/g, "");
     return cleaned || "maket";
   }
+  function sourceNote(format) {
+    if (format.fileKind === "gif") {
+      return "\u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 GIF \u0441 \u043B\u0438\u043C\u0438\u0442\u043E\u043C \u0432\u0435\u0441\u0430 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs. \u0412 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441.";
+    }
+    if (format.fileKind === "webp") {
+      return "\u041F\u043B\u0430\u0433\u0438\u043D \u043E\u0442\u0434\u0430\u0451\u0442 PNG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 WEBP \u0441 \u043B\u0438\u043C\u0438\u0442\u043E\u043C \u0432\u0435\u0441\u0430 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs.";
+    }
+    if (format.fileKind === "svg") return "Figma \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.";
+    if (format.fileKind === "html") return "\u041A\u0430\u0434\u0440 \u2014 \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A. HTML \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u0432 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441.";
+    return "";
+  }
   function weightLabel(maxKb) {
     return maxKb % 1024 === 0 ? `${maxKb / 1024} \u041C\u0411` : `${maxKb} \u041A\u0411`;
   }
@@ -819,7 +853,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
           folder: size,
           filename: `${size}_${name}_tiff.tiff`,
           kind: "print-tiff",
-          note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u0432 \u0441\u0434\u0430\u0447\u0443 \u043A\u043B\u0430\u0434\u0451\u0442\u0441\u044F TIFF."
+          note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
         }
       ];
     }
@@ -844,13 +878,13 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
           kind: "ai-mp4",
           note: deliveryNote(
             format,
-            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u041F\u043B\u0430\u0433\u0438\u043D \u043A\u043B\u0430\u0434\u0451\u0442 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0443. MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/assemble-ai-film.mjs."
+            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
           )
         }
       ];
     }
     const owner = sanitizeFilePart(contractor2);
-    const base = format.fileKind === "gif" || format.fileKind === "html" ? "\u041A\u0430\u0434\u0440 \u2014 \u0438\u0441\u0445\u043E\u0434\u043D\u0438\u043A. HTML \u0438 GIF \u0441\u043E\u0431\u0438\u0440\u0430\u044E\u0442\u0441\u044F \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E, \u0432 \u0438\u043C\u0435\u043D\u0438 \u0440\u0430\u0437\u043C\u0435\u0440, \u043D\u0435 \u0432\u0435\u0441." : "";
+    const base = sourceNote(format);
     const note = deliveryNote(format, base).trim();
     return [
       {
@@ -880,7 +914,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
     dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
     digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A. \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
-    ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411, \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430, \u043D\u0435 \u043F\u0440\u043E 140 \u0434\u043D\u0435\u0439. \u041F\u043B\u0430\u0433\u0438\u043D \u043A\u043B\u0430\u0434\u0451\u0442 \u0440\u0430\u0441\u043A\u0430\u0434\u0440\u043E\u0432\u043A\u0443, MP4 \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 scripts/assemble-ai-film.mjs."
+    ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411, \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430, \u043D\u0435 \u043F\u0440\u043E 140 \u0434\u043D\u0435\u0439. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
   };
   function buildManifest(formats2, campaign2, contractor2) {
     const files = formats2.flatMap((format) => filesFor(format, campaign2, contractor2));
@@ -894,7 +928,8 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
   }
 
   // src/shared/masters.ts
-  var SELECT_MASTERS_COPY = "\u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438 KV_Trail1. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0438\u0445 \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
+  var SELECT_MASTERS_COPY = "\u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0443\u0436\u043D\u043E. \u041F\u043B\u0430\u0433\u0438\u043D \u0438\u0449\u0435\u0442 KV_Trail \u0438 KV_Trail1 \u043D\u0430 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u0445 \u0444\u0430\u0439\u043B\u0430. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0438\u0445 \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
+  var NO_CONTRACTOR_MASTERS = "\u0412 \u044D\u0442\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 KV_Trail \u0438 KV_Trail1. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043F\u043B\u0430\u0433\u0438\u043D \u0442\u0430\u043C. \u041F\u0443\u0441\u0442\u043E\u0439 \u0445\u043E\u043B\u0441\u0442 \u044D\u0442\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0451\u0442.";
   function normalize(name) {
     return name.trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
   }
@@ -903,6 +938,14 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
   }
   function diagramRefusal(name) {
     return `\xAB${name}\xBB \u2014 \u044D\u0442\u043E \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0430 \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438\u043B\u0438 KV_Trail1.`;
+  }
+  function selectionBlockReason(scope2, names) {
+    if (scope2 === "selection") {
+      const diagram = names.find((name) => isLayoutDiagram(name));
+      if (diagram) return diagramRefusal(diagram);
+    }
+    if (scope2 === "missing") return NO_CONTRACTOR_MASTERS;
+    return null;
   }
 
   // src/shared/roles.ts
@@ -962,7 +1005,8 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       context.drawImage(src, originX, originY, fittedW, fittedH);
       const encoded = canvas.toDataURL("image/jpeg", 0.95).split(",")[1];
       if (!encoded) throw new Error("\u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u0438\u0442\u044C \u043A\u0430\u0434\u0440");
-      const generated = await callModel(settings, encoded, ratio);
+      const prompt = PROMPT + (settings.extra ? ` Additional requirement: ${settings.extra}` : "");
+      const generated = await callModel(settings, prompt, ratio, encoded);
       const image = await loadImage(`data:${generated.mime};base64,${generated.data}`);
       const scale = Math.min(1, 4096 / Math.max(image.width, image.height));
       const outW = Math.max(1, Math.round(image.width * scale));
@@ -1043,27 +1087,68 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
     walk(node);
     return found;
   }
-  async function callModel(settings, imageBase64, ratio) {
+  async function generateStill(prompt, ratio, settings) {
+    const generated = await callModel(settings, prompt, ratio);
+    if (generated.mime === "image/png" || generated.mime === "image/jpeg") return decodeBase64(generated.data);
+    return rasterize(generated);
+  }
+  async function rasterize(image) {
+    const loaded = await loadImage(`data:${image.mime};base64,${image.data}`);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, loaded.width);
+    canvas.height = Math.max(1, loaded.height);
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("\u043D\u0435\u0442 \u0445\u043E\u043B\u0441\u0442\u0430");
+    context.drawImage(loaded, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error("\u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u0441\u043E\u0431\u0440\u0430\u0442\u044C \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u0435");
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+  function decodeBase64(data) {
+    const clean = data.replace(/\s+/g, "");
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+    if (bytes.length < 32) throw new Error("\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u043C\u043E\u0434\u0435\u043B\u0438");
+    return bytes;
+  }
+  async function callModel(settings, prompt, ratio, imageBase64) {
+    try {
+      return await postModel(settings, prompt, ratio, settings.apiMode, imageBase64);
+    } catch (error) {
+      if (imageBase64 || settings.apiMode !== "interactions") throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      const status2 = /^HTTP (\d{3})\b/.exec(message);
+      const code = status2 ? Number(status2[1]) : 0;
+      const otherHttp = code >= 400 && code !== 401 && code !== 403 && code !== 429;
+      if (!otherHttp && !message.includes("\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F")) throw error;
+      return await postModel(settings, prompt, ratio, "generateContent");
+    }
+  }
+  async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
     const base = settings.baseUrl.replace(/\/+$/, "");
-    const prompt = PROMPT + (settings.extra ? ` Additional requirement: ${settings.extra}` : "");
     let url;
     let body;
     const headers = {
       "Content-Type": "application/json",
       "x-goog-api-key": settings.apiKey
     };
-    if (settings.apiMode === "generateContent") {
+    if (apiMode === "generateContent") {
       url = `${base}/v1beta/models/${encodeURIComponent(settings.model)}:generateContent`;
+      const parts = [{ text: prompt }];
+      if (imageBase64) parts.push({ inlineData: { mimeType: "image/jpeg", data: imageBase64 } });
       body = {
-        contents: [{ parts: [{ text: prompt }, { inlineData: { mimeType: "image/jpeg", data: imageBase64 } }] }],
+        contents: [{ parts }],
         generationConfig: { responseModalities: ["IMAGE"], imageConfig: { aspectRatio: ratio, imageSize: settings.size } }
       };
     } else {
       url = `${base}/v1beta/interactions`;
       headers["Api-Revision"] = "2026-05-20";
+      const input = [{ type: "text", text: prompt }];
+      if (imageBase64) input.push({ type: "image", mime_type: "image/jpeg", data: imageBase64 });
       body = {
         model: settings.model,
-        input: [{ type: "text", text: prompt }, { type: "image", mime_type: "image/jpeg", data: imageBase64 }],
+        input,
         response_format: { type: "image", mime_type: "image/png", aspect_ratio: ratio, image_size: settings.size }
       };
     }
@@ -1105,11 +1190,10 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
   // src/ui/ui.ts
   var GROUPS = [
     { channel: "ooh", title: "OOH \xB7 \u0441\u0442\u0430\u0442\u0438\u043A\u0430", meta: "TIFF \u0438 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u043B\u0438\u0441\u0442 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB" },
-    { channel: "dooh", title: "DOOH \xB7 \u0446\u0438\u0444\u0440\u0430", meta: "\u043A\u0430\u0434\u0440 \u043F\u043E\u0434 MP4, \u043F\u043B\u0430\u0433\u0438\u043D \u0440\u043E\u043B\u0438\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442" },
+    { channel: "dooh", title: "DOOH \xB7 \u0446\u0438\u0444\u0440\u0430", meta: "\u043A\u0430\u0434\u0440 \u043F\u043E\u0434 MP4; Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion \u0434\u0435\u0440\u0436\u0438\u0442 \u0434\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C" },
     { channel: "digital", title: "Digital", meta: "\u043F\u0430\u043F\u043A\u0430 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430, \u0431\u0435\u0437 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u0442\u0440\u043E\u043A\u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430" },
-    { channel: "ai", title: "AI-\u0440\u043E\u043B\u0438\u043A", meta: "9:16, \u0431\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 140 \u0434\u043D\u0435\u0439" }
+    { channel: "ai", title: "AI-\u0440\u043E\u043B\u0438\u043A", meta: "\u043D\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion" }
   ];
-  var NEED_MASTERS = "\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043D\u0430 \u0445\u043E\u043B\u0441\u0442\u0435 KV_Trail \u0438 KV_Trail1. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
   var NEED_FORMATS = "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u043E\u0434\u0438\u043D \u0444\u043E\u0440\u043C\u0430\u0442 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u0424\u043E\u0440\u043C\u0430\u0442\u044B\xBB.";
   var formats = STARTER_FORMATS.map((format) => __spreadValues({}, format));
   var selected = new Set(formats.filter((format) => format.defaultOn).map((format) => format.id));
@@ -1119,7 +1203,14 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
   var applyingAi = false;
   var busy = false;
   var selectionKnown = false;
+  var scope = "pending";
+  var origin = "";
   var shownBlock = "";
+  var shownInfo = "";
+  var qaRan = false;
+  var statusCore = "";
+  var statusTail = "";
+  var statusWarnings = 0;
   var selection = must("selection");
   var slots = must("slots");
   var formatList = must("format-list");
@@ -1178,7 +1269,7 @@ ${disclaimerText("digital")}
   renderTree();
   renderQa();
   window.onmessage = (event) => {
-    var _a;
+    var _a, _b, _c;
     const message = event.data.pluginMessage;
     if (!message) return;
     if (message.type === "init") {
@@ -1193,6 +1284,8 @@ ${disclaimerText("digital")}
     if (message.type === "selection") {
       selectionKnown = true;
       masters = message.masters;
+      scope = message.scope;
+      origin = (_b = message.origin) != null ? _b : "";
       renderSlots();
       return;
     }
@@ -1205,10 +1298,17 @@ ${disclaimerText("digital")}
       return;
     }
     if (message.type === "generated") {
+      if (message.source) logLine(message.source);
       for (const warning of message.warnings) logLine(warning);
+      if (message.playback) logLine(message.playback);
       const painted = message.painted > 0 ? ` \u0424\u043E\u043D\u043E\u0432 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u0430\u043D\u043E: ${message.painted}.` : "";
-      const extra = message.warnings.length ? ` \u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F: ${message.warnings.length}.` : "";
-      setStatus(`\u0421\u043E\u0431\u0440\u0430\u043D\u043E \u043A\u0430\u0434\u0440\u043E\u0432: ${message.count}.${painted}${extra}`);
+      const notes = ((_c = message.notes) != null ? _c : []).join(" ");
+      const note = notes ? ` ${notes}` : "";
+      const from = message.source ? `${message.source} ` : "";
+      statusWarnings = message.warnings.length;
+      statusCore = `${from}\u0421\u043E\u0431\u0440\u0430\u043D\u043E \u043A\u0430\u0434\u0440\u043E\u0432: ${message.count}.${painted}${note}`;
+      statusTail = message.playback ? ` ${message.playback}` : "";
+      publishPackStatus(statusWarnings);
       return;
     }
     if (message.type === "done") {
@@ -1219,19 +1319,22 @@ ${disclaimerText("digital")}
       void replyImage(message);
       return;
     }
+    if (message.type === "gen-still") {
+      void replyStill(message);
+      return;
+    }
     if (message.type === "qa") {
       issues = message.issues;
+      qaRan = true;
       renderQa();
+      publishPackStatus(statusWarnings + issues.length);
       showTab(issues.length > 0 ? "qa" : "ship");
       return;
     }
     if (message.type === "error") setStatus(message.message, true);
   };
   function blockReason() {
-    const diagram = masters.find((item) => isLayoutDiagram(item.name));
-    if (diagram) return diagramRefusal(diagram.name);
-    if (masters.length === 0) return NEED_MASTERS;
-    return null;
+    return selectionBlockReason(scope, masters.map((item) => item.name));
   }
   function refuse(text) {
     setStatus(text, true);
@@ -1243,22 +1346,31 @@ ${disclaimerText("digital")}
     const note = (_a = blockReason()) != null ? _a : "";
     const current = (_b = status.textContent) != null ? _b : "";
     const showingBlock = shownBlock !== "" && current === shownBlock;
+    const showingInfo = shownInfo !== "" && current === shownInfo;
     if (note) {
-      if (current === "" || showingBlock) setStatus(note, true);
+      if (current === "" || showingBlock || showingInfo) setStatus(note, true);
       shownBlock = note;
+      shownInfo = "";
       return;
     }
-    if (showingBlock) setStatus("");
+    if (origin) {
+      if (current === "" || showingBlock || showingInfo) setStatus(origin, false);
+      shownInfo = origin;
+      shownBlock = "";
+      return;
+    }
+    if (showingBlock || showingInfo) setStatus("");
     shownBlock = "";
+    shownInfo = "";
   }
   function onGenerate() {
     if (busy) {
       refuse("\u0421\u0431\u043E\u0440\u043A\u0430 \u0443\u0436\u0435 \u0438\u0434\u0451\u0442. \u041D\u0430\u0436\u043C\u0438\u0442\u0435 \xAB\u0421\u0442\u043E\u043F\xBB, \u0447\u0442\u043E\u0431\u044B \u043F\u0440\u0435\u0440\u0432\u0430\u0442\u044C.");
       return;
     }
-    const reason = blockReason();
-    if (reason) {
-      refuse(reason);
+    const diagram = scope === "selection" ? masters.find((item) => isLayoutDiagram(item.name)) : void 0;
+    if (diagram) {
+      refuse(diagramRefusal(diagram.name));
       return;
     }
     const chosen = chosenFormats();
@@ -1267,7 +1379,7 @@ ${disclaimerText("digital")}
       showTab("formats");
       return;
     }
-    if (chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
+    if (masters.length > 0 && chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
       refuse("\u0414\u043B\u044F digital \u043D\u0443\u0436\u043D\u043E \u0438\u043C\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430.");
       showTab("master");
       return;
@@ -1295,20 +1407,23 @@ ${disclaimerText("digital")}
     });
   }
   function renderSlots() {
-    const diagram = masters.find((item) => isLayoutDiagram(item.name));
+    const diagram = scope === "selection" ? masters.find((item) => isLayoutDiagram(item.name)) : void 0;
     syncBlockStatus();
-    selection.classList.toggle("bad", Boolean(diagram));
+    selection.classList.toggle("bad", Boolean(diagram) || scope === "missing");
     if (diagram) {
       selection.textContent = diagramRefusal(diagram.name);
       slots.innerHTML = "";
       return;
     }
     if (masters.length === 0) {
-      selection.textContent = SELECT_MASTERS_COPY;
+      selection.textContent = scope === "missing" ? NO_CONTRACTOR_MASTERS : SELECT_MASTERS_COPY;
       slots.innerHTML = "";
       return;
     }
-    selection.innerHTML = masters.map((item) => `<strong>${escapeHtml(item.name)}</strong> \u2014 ${item.width}\xD7${item.height}`).join("<br>");
+    selection.innerHTML = masters.map((item) => {
+      const page = item.page ? ` \xB7 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB${escapeHtml(item.page)}\xBB` : "";
+      return `<strong>${escapeHtml(item.name)}</strong> \u2014 ${item.width}\xD7${item.height}${page}`;
+    }).join("<br>");
     const roles = masters[0].slots.map((slot) => slot.role);
     slots.innerHTML = roles.map((role) => {
       const found = masters.some((item) => item.slots.some((slot) => slot.role === role && slot.found));
@@ -1398,9 +1513,13 @@ ${disclaimerText("digital")}
     const manifest = buildManifest(chosen, campaign.value, contractor.value);
     tree.textContent = deliveryTree(manifest.files);
   }
+  function publishPackStatus(remarkCount) {
+    if (!statusCore) return;
+    setStatus(`${statusCore} \u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u044F: ${remarkCount}.${statusTail}`);
+  }
   function renderQa() {
     if (issues.length === 0) {
-      qaList.innerHTML = `<div class="hint">\u041F\u043E\u0441\u043B\u0435 \u0441\u0431\u043E\u0440\u043A\u0438 \u0437\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u043E\u0448\u0438\u0431\u043A\u0438 \u043E\u0445\u0440\u0430\u043D\u043D\u044B\u0445 \u043F\u043E\u043B\u0435\u0439, \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u0438, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043F\u043E\u043B\u043D\u043E\u0442\u044B \u043F\u0430\u043A\u0435\u0442\u0430.</div>`;
+      qaList.innerHTML = qaRan ? `<div class="hint">\u0417\u0430\u043C\u0435\u0447\u0430\u043D\u0438\u0439 \u043D\u0435\u0442.</div>` : `<div class="hint">\u041F\u043E\u0441\u043B\u0435 \u0441\u0431\u043E\u0440\u043A\u0438 \u0437\u0434\u0435\u0441\u044C \u043F\u043E\u044F\u0432\u044F\u0442\u0441\u044F \u043E\u0448\u0438\u0431\u043A\u0438 \u043E\u0445\u0440\u0430\u043D\u043D\u044B\u0445 \u043F\u043E\u043B\u0435\u0439, \u0438\u0435\u0440\u0430\u0440\u0445\u0438\u0438, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043F\u043E\u043B\u043D\u043E\u0442\u044B \u043F\u0430\u043A\u0435\u0442\u0430.</div>`;
       return;
     }
     qaList.innerHTML = issues.map((item, index) => {
@@ -1444,13 +1563,27 @@ ${disclaimerText("digital")}
       panel.classList.toggle("active", panel.id === `tab-${name}`);
     });
   }
+  function safeLabel(format) {
+    const left = format.safeLeftPx;
+    const right = format.safeRightPx;
+    const top = format.safeTopPx;
+    const bottom = format.safeBottomPx;
+    if (left == null && right == null && top == null && bottom == null) return `\u043F\u043E\u043B\u0435 ${format.safePx}px`;
+    const l = left != null ? left : 0;
+    const r = right != null ? right : l;
+    const t = top != null ? top : 0;
+    const b = bottom != null ? bottom : t;
+    if (l === r && t === b && l === t) return `\u043F\u043E\u043B\u0435 ${l}px`;
+    if (l === r && t === b) return `\u043F\u043E\u043B\u0435 ${l}px \u043F\u043E \u0431\u043E\u043A\u0430\u043C, ${t}px \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443`;
+    return `\u043F\u043E\u043B\u0435 \u0441\u043B\u0435\u0432\u0430 ${l}, \u0441\u043F\u0440\u0430\u0432\u0430 ${r}, \u0441\u0432\u0435\u0440\u0445\u0443 ${t}, \u0441\u043D\u0438\u0437\u0443 ${b}`;
+  }
   function meta(format) {
     const bits = [];
     if (format.channel === "ooh") {
-      bits.push(`${format.sizeLabel} \u043C\u043C`, `\u043A\u0430\u0434\u0440 ${format.widthPx}\xD7${format.heightPx}`, `\u043F\u043E\u043B\u0435 ${format.safePx}px`);
+      bits.push(`${format.sizeLabel} \u043C\u043C`, `\u043A\u0430\u0434\u0440 ${format.widthPx}\xD7${format.heightPx}`, safeLabel(format));
       if (format.dpi) bits.push(`${format.dpi} dpi`);
     } else {
-      bits.push(`${format.widthPx}\xD7${format.heightPx}`, `\u043F\u043E\u043B\u0435 ${format.safePx}px`, format.fileKind);
+      bits.push(`${format.widthPx}\xD7${format.heightPx}`, safeLabel(format), format.fileKind);
     }
     if (format.durationSec) bits.push(`${format.durationSec} \u0441`);
     if (format.maxKb) bits.push(format.maxKb % 1024 === 0 ? `\u0434\u043E ${format.maxKb / 1024} \u041C\u0411` : `\u0434\u043E ${format.maxKb} \u041A\u0411`);
@@ -1498,6 +1631,18 @@ ${disclaimerText("digital")}
   async function replyImage(message) {
     try {
       const bytes = await outpaintImage(message.bytes, message.ratio, message.settings);
+      send({ type: "gen-result", id: message.id, bytes });
+    } catch (error) {
+      send({
+        type: "gen-result",
+        id: message.id,
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  }
+  async function replyStill(message) {
+    try {
+      const bytes = await generateStill(message.prompt, message.ratio, message.settings);
       send({ type: "gen-result", id: message.id, bytes });
     } catch (error) {
       send({

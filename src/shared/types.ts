@@ -1,6 +1,6 @@
 export type Channel = "ooh" | "dooh" | "digital" | "ai";
 
-export type FileKind = "jpg" | "png" | "gif" | "html" | "tiff" | "mp4";
+export type FileKind = "jpg" | "png" | "gif" | "html" | "tiff" | "mp4" | "svg" | "webp";
 
 export type DisclaimerMode = "required" | "omit";
 
@@ -13,10 +13,21 @@ export interface FormatSpec {
   widthPx: number;
   heightPx: number;
   safePx: number;
+  /** Если задано, охранное поле не одинаковое со всех сторон. Иначе берётся safePx. */
+  safeTopPx?: number;
+  safeRightPx?: number;
+  safeBottomPx?: number;
+  safeLeftPx?: number;
   fileKind: FileKind;
   disclaimer: DisclaimerMode;
   defaultOn: boolean;
   hint?: string;
+  /**
+   * false — отдельный ассет листа Digital (иконка, логотип площадки), не баннер:
+   * офферный дисклеймер и бейдж 18+ на кадр не ставятся.
+   * Пустое значение значит «ставить», кроме канала ai.
+   */
+  ageMark?: boolean;
   widthMm?: number;
   heightMm?: number;
   dpi?: number;

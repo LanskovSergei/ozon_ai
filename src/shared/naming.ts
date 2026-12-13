@@ -11,6 +11,18 @@ export function sanitizeFilePart(input: string): string {
   return cleaned || "maket";
 }
 
+function sourceNote(format: FormatSpec): string {
+  if (format.fileKind === "gif") {
+    return "Плагин отдаёт PNG. Настоящий GIF с лимитом веса собирает node scripts/convert-delivery.mjs. В имени размер, не вес.";
+  }
+  if (format.fileKind === "webp") {
+    return "Плагин отдаёт PNG. Настоящий WEBP с лимитом веса собирает node scripts/convert-delivery.mjs.";
+  }
+  if (format.fileKind === "svg") return "Figma экспортирует SVG.";
+  if (format.fileKind === "html") return "Кадр — исходник. HTML собирается отдельно, в имени размер, не вес.";
+  return "";
+}
+
 function weightLabel(maxKb: number): string {
   return maxKb % 1024 === 0 ? `${maxKb / 1024} МБ` : `${maxKb} КБ`;
 }
@@ -33,7 +45,7 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
         folder: size,
         filename: `${size}_${name}_tiff.tiff`,
         kind: "print-tiff",
-        note: "Тот же кадр. Figma отдаёт JPG-превью, в сдачу кладётся TIFF.",
+        note: "Тот же кадр. Figma отдаёт JPG. Настоящий TIFF собирает node scripts/convert-delivery.mjs.",
       },
     ];
   }
@@ -58,15 +70,13 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
         kind: "ai-mp4",
         note: deliveryNote(
           format,
-          "Без дисклеймера и маркировки. Субтитры и закадровый голос. Сценарий — страховка от мошенничества в приложении, не оффер «140 дней». Плагин кладёт раскадровку. MP4 собирает node scripts/assemble-ai-film.mjs.",
+          "Без дисклеймера и маркировки. Субтитры и закадровый голос. Сценарий — страховка от мошенничества в приложении, не оффер «140 дней». Ролик на странице «Ресайзы»: выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion.",
         ),
       },
     ];
   }
   const owner = sanitizeFilePart(contractor);
-  const base = format.fileKind === "gif" || format.fileKind === "html"
-    ? "Кадр — исходник. HTML и GIF собираются отдельно, в имени размер, не вес."
-    : "";
+  const base = sourceNote(format);
   const note = deliveryNote(format, base).trim();
   return [
     {
@@ -102,7 +112,7 @@ const RULES: Record<Channel, string> = {
   ooh: "Папка — размер макета. Два файла: размер_название_jpg и размер_название_tiff. Кадр в пикселях считается из миллиметров и dpi листа «ТТ_Статика».",
   dooh: "Папка — размер ролика в пикселях. Файл: размер_название_mp4. Плагин пишет кадр, не MP4. Исходник движения — Master_KK-140day, его в репозиторий не кладём.",
   digital: "Папка — подрядчик. Файл: подрядчик_размер. Размер — габариты, не вес. У digital-баннера из дисклеймера убрана первая строка «ООО «ОЗОН БАНК».",
-  ai: "Ролик 9:16, 1080×1920, до 10 с и 50 МБ, с субтитрами и голосом. Дисклеймер не ставим. Сценарий про страховку от мошенничества, не про 140 дней. Плагин кладёт раскадровку, MP4 собирает scripts/assemble-ai-film.mjs.",
+  ai: "Ролик 9:16, 1080×1920, до 10 с и 50 МБ, с субтитрами и голосом. Дисклеймер не ставим. Сценарий про страховку от мошенничества, не про 140 дней. Ролик на странице «Ресайзы»: выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion.",
 };
 
 export function buildManifest(

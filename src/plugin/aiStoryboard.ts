@@ -1,9 +1,14 @@
 import { BRAND_COLORS } from "../shared/brand";
 import {
   AI_FILM,
-  shotFrameName,
+  AI_MOTION_FRAME,
+  AI_STILL_NEED_KEY,
+  AI_SUBTITLE_BAR,
+  AI_SUBTITLE_BAR_H,
+  playableShotName,
   shotListText,
   shotSubtitle,
+  totalDurationSec,
   type AiShot,
 } from "../shared/aiFilm";
 import { filesFor, layerNameFor } from "../shared/naming";
@@ -11,288 +16,163 @@ import type { FormatSpec } from "../shared/types";
 import { fitText, uiFont } from "./fonts";
 
 const WHITE: RGB = { r: 1, g: 1, b: 1 };
+/** Тёплый фон, если стилла нет. Картинку ролика плагин не рисует вектором. */
+const ROOM = "#F6F1E8";
+/** Запас вокруг кадра, чтобы Ken Burns не показал край. */
+const BLEED = 1.16;
 
-export function buildAiStoryboard(format: FormatSpec, campaign: string, contractor: string): FrameNode[] {
+export function buildAiStoryboard(
+  format: FormatSpec,
+  campaign: string,
+  contractor: string,
+  stills: ReadonlyMap<number, string> = new Map(),
+): FrameNode[] {
   const files = filesFor(format, campaign, contractor);
   const delivery = files[0];
   const stem = layerNameFor(files);
-  const frames = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename));
-  frames.push(drawShotList(stem, delivery.filename));
-  return frames;
+  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? ""));
+  return [wrapMotionStage(shots), drawShotList(stem, delivery.filename)];
 }
 
-function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string): FrameNode {
-  const width = format.widthPx;
-  const height = format.heightPx;
-  const sx = width / AI_FILM.width;
-  const sy = height / AI_FILM.height;
-  const scale = Math.min(sx, sy);
-  const light = shot.index === 1 || shot.index === 3;
+/** Шоты лежат в одном верхнем кадре: у него общий таймлайн Motion. Субтитры — поверх, по окнам реплик. */
+function wrapMotionStage(shots: FrameNode[]): FrameNode {
+  const stage = figma.createFrame();
+  figma.currentPage.appendChild(stage);
+  const width = shots[0]?.width ?? AI_FILM.width;
+  const height = shots[0]?.height ?? AI_FILM.height;
+  stage.resize(width, height);
+  stage.clipsContent = true;
+  stage.name = AI_MOTION_FRAME;
+  stage.fills = [{ type: "SOLID", color: rgb(ROOM) }];
+  stage.setPluginData("pack", "motion");
+  stage.setPluginData("mode", "motion");
+  stage.setPluginData("durationSec", String(totalDurationSec()));
+  for (const shot of shots) {
+    stage.appendChild(shot);
+    shot.x = 0;
+    shot.y = 0;
+    shot.setPluginData("mode", "motion");
+  }
+  AI_FILM.cues.forEach((cue, index) => {
+    makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
+  });
+  return stage;
+}
+
+function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, hash: string): FrameNode {
+  const width = AI_FILM.width;
+  const height = AI_FILM.height;
+  const subtitle = shotSubtitle(shot);
+  const hasStill = hash.length > 0;
   const frame = figma.createFrame();
   figma.currentPage.appendChild(frame);
   frame.resize(width, height);
   frame.clipsContent = true;
-  frame.name = shotFrameName(stem, shot);
-  frame.fills = [{ type: "SOLID", color: rgb(background(shot.index)) }];
+  frame.name = playableShotName(stem, shot, subtitle);
+  frame.fills = [{ type: "SOLID", color: rgb(background(shot.index, hasStill)) }];
   frame.exportSettings = [{ format: "PNG", contentsOnly: true, suffix: "" }];
   frame.setPluginData("pack", "frame");
   frame.setPluginData("formatId", format.id);
-  frame.setPluginData("mode", "storyboard");
+  frame.setPluginData("mode", "motion");
   frame.setPluginData("sourceMaster", "ai-brief");
-  frame.setPluginData("hasArt", "1");
+  frame.setPluginData("hasArt", hasStill ? "1" : "0");
   frame.setPluginData("layerName", frame.name);
   frame.setPluginData("deliveryFile", deliveryFile);
   frame.setPluginData("shot", String(shot.index));
   frame.setPluginData("durationSec", String(shot.durationSec));
   frame.setPluginData("angle", shot.angle);
   frame.setPluginData("prompt", shot.prompt);
+  frame.setPluginData("subtitle", subtitle);
   frame.setPluginData("spec", JSON.stringify({
     id: format.id,
     channel: format.channel,
     title: format.title,
-    widthPx: format.widthPx,
-    heightPx: format.heightPx,
+    widthPx: width,
+    heightPx: height,
     safePx: format.safePx,
     disclaimer: "omit",
     sizeLabel: format.sizeLabel,
+    ageMark: false,
   }));
-
-  const ink = light ? rgb(BRAND_COLORS.blueDark) : WHITE;
-  paintBeat(frame, shot, sx, sy);
-  placeText(frame, "shot-time", `${String(shot.index).padStart(2, "0")} · ${shot.durationSec.toFixed(1)} с · ${shot.angle}`, {
-    x: n(72, sx),
-    y: n(64, sy),
-    width: width - n(144, sx),
-    maxHeight: n(72, sy),
-    size: n(42, scale),
-    min: 16,
-    color: ink,
-    bold: true,
-  });
-  placeText(frame, "action", shot.action, {
-    x: n(72, sx),
-    y: n(160, sy),
-    width: width - n(144, sx),
-    maxHeight: n(220, sy),
-    size: n(40, scale),
-    min: 16,
-    color: ink,
-  });
-  placeText(frame, "shot-prompt", `Промпт для видеомодели (+ героиня и стиль из сценария): ${shot.prompt}`, {
-    x: n(72, sx),
-    y: n(1320, sy),
-    width: width - n(144, sx),
-    maxHeight: n(200, sy),
-    size: n(22, scale),
-    min: 12,
-    color: light ? rgb(BRAND_COLORS.blue) : rgb(BRAND_COLORS.blueCalm),
-  });
-
-  const bar = figma.createRectangle();
-  bar.name = "subtitle-bar";
-  bar.resize(width - n(96, sx), n(250, sy));
-  bar.cornerRadius = n(28, scale);
-  bar.fills = [{ type: "SOLID", color: light ? rgb(BRAND_COLORS.blue) : WHITE }];
-  frame.appendChild(bar);
-  bar.x = n(48, sx);
-  bar.y = height - n(310, sy);
-  const subtitle = shotSubtitle(shot);
-  bar.visible = subtitle.length > 0;
-  placeText(frame, "subtitle", subtitle || " ", {
-    x: n(80, sx),
-    y: height - n(286, sy),
-    width: width - n(160, sx),
-    maxHeight: n(210, sy),
-    size: n(40, scale),
-    min: 16,
-    color: light ? WHITE : rgb(BRAND_COLORS.blueDark),
-    bold: true,
-    align: "CENTER",
-  });
+  if (hasStill) placeStill(frame, hash, shot);
+  else paintNeedKey(frame);
   return frame;
+}
+
+/** Запасной субтитр на шоте, если таймлайн Motion не записался и кадры стали прототипом. */
+export function paintShotSubtitle(frame: FrameNode): void {
+  if (frame.children.some((child) => child.name === "subtitle-bar")) return;
+  const text = frame.getPluginData("subtitle");
+  if (!text) return;
+  makeSubtitleBar(frame, text);
+}
+
+function placeStill(frame: FrameNode, hash: string, shot: AiShot): void {
+  const width = Math.round(AI_FILM.width * BLEED);
+  const height = Math.round(AI_FILM.height * BLEED);
+  const node = figma.createRectangle();
+  node.name = "кадр";
+  node.resize(width, height);
+  node.fills = [{ type: "IMAGE", imageHash: hash, scaleMode: "FILL" }];
+  frame.appendChild(node);
+  node.x = Math.round((AI_FILM.width - width) / 2);
+  node.y = Math.round((AI_FILM.height - height) / 2);
+  node.setPluginData("anim", `still-${shot.index}`);
+}
+
+function paintNeedKey(frame: FrameNode): void {
+  const text = figma.createText();
+  text.name = "still-status";
+  text.fontName = uiFont("Regular");
+  text.characters = AI_STILL_NEED_KEY;
+  text.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueDark) }];
+  text.textAutoResize = "WIDTH_AND_HEIGHT";
+  text.textAlignHorizontal = "CENTER";
+  frame.appendChild(text);
+  const maxWidth = AI_FILM.width - 120;
+  let size = 28;
+  text.fontSize = size;
+  while (size > 16 && text.width > maxWidth) {
+    size -= 1;
+    text.fontSize = size;
+  }
+  text.x = Math.round((frame.width - text.width) / 2);
+  text.y = 720;
 }
 
 function drawShotList(stem: string, deliveryFile: string): FrameNode {
   const frame = figma.createFrame();
   figma.currentPage.appendChild(frame);
-  frame.resize(840, 1920);
+  frame.resize(960, 2680);
   frame.clipsContent = true;
   frame.name = `${stem}_shotlist`;
-  frame.fills = [{ type: "SOLID", color: rgb(BRAND_COLORS.blueCalm) }];
+  frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
   frame.setPluginData("pack", "shotlist");
   frame.setPluginData("deliveryFile", deliveryFile);
   placeText(frame, "shot-list", shotListText(deliveryFile), {
     x: 48,
     y: 48,
-    width: 744,
-    maxHeight: 1824,
-    size: 28,
-    min: 14,
+    width: 864,
+    maxHeight: 2580,
+    size: 24,
+    min: 13,
     color: rgb(BRAND_COLORS.blueDark),
   });
   return frame;
 }
 
-function paintBeat(frame: FrameNode, shot: AiShot, sx: number, sy: number): void {
-  const ox = n(140, sx);
-  const oy = n(420, sy);
-  if (shot.index === 1) paintHome(frame, ox, oy, sx, sy);
-  else if (shot.index === 2) paintWand(frame, ox, oy, sx, sy);
-  else if (shot.index === 3) paintDome(frame, ox, oy, sx, sy);
-  else if (shot.index === 4) paintShield(frame, ox, oy, sx, sy);
-  else paintLockup(frame, shot.lockup ?? "Ozon Банк", sx, sy);
-}
-
-function paintHome(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
-  rect(frame, "пол", ox, oy + n(520, sy), n(800, sx), n(36, sy), rgb(BRAND_COLORS.blueSoft), n(8, sx));
-  figure(frame, ox + n(40, sx), oy, sx, sy);
-  cash(frame, ox + n(420, sx), oy + n(340, sy), sx, sy);
-}
-
-function paintWand(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
-  // Крупный план: рука и палочка, без фигуры.
-  rect(frame, "рука", ox + n(120, sx), oy + n(260, sy), n(360, sx), n(170, sy), rgb(BRAND_COLORS.blueLight), n(80, sx));
-  const wand = rect(frame, "палочка", ox + n(420, sx), oy + n(40, sy), n(30, sx), n(380, sy), rgb(BRAND_COLORS.magenta), n(12, sx));
-  wand.rotation = -38;
-  ellipse(frame, "искра", ox + n(620, sx), oy + n(20, sy), n(48, sx), n(48, sy), rgb(BRAND_COLORS.greenLight));
-  ellipse(frame, "искра", ox + n(700, sx), oy + n(110, sy), n(30, sx), n(30, sy), rgb(BRAND_COLORS.magentaLight));
-}
-
-function paintDome(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
-  // Нижний ракурс: купол растёт над героиней и купюрами.
-  ring(frame, "купол", ox + n(40, sx), oy + n(20, sy), n(720, sx), n(560, sy), rgb(BRAND_COLORS.blue), n(16, sx));
-  figure(frame, ox + n(180, sx), oy + n(120, sy), sx, sy);
-  cash(frame, ox + n(460, sx), oy + n(400, sy), sx, sy);
-}
-
-function paintShield(frame: FrameNode, ox: number, oy: number, sx: number, sy: number): void {
-  ring(frame, "купол", ox + n(80, sx), oy + n(40, sy), n(640, sx), n(500, sy), rgb(BRAND_COLORS.blueLight), n(18, sx));
-  figure(frame, ox + n(220, sx), oy + n(100, sy), sx, sy);
-  bolt(frame, ox + n(20, sx), oy + n(30, sy), 28, sx, sy);
-  bolt(frame, ox + n(620, sx), oy + n(10, sy), -36, sx, sy);
-  bubble(frame, ox + n(30, sx), oy + n(280, sy), sx, sy);
-  bubble(frame, ox + n(650, sx), oy + n(240, sy), sx, sy);
-  bubble(frame, ox + n(600, sx), oy + n(420, sy), sx, sy);
-}
-
-function paintLockup(frame: FrameNode, lockup: string, sx: number, sy: number): void {
-  ellipse(frame, "лицо", n(390, sx), n(460, sy), n(300, sx), n(300, sy), rgb(BRAND_COLORS.blueLight));
-  ellipse(frame, "глаз", n(470, sx), n(560, sy), n(36, sx), n(36, sy), WHITE);
-  ellipse(frame, "глаз", n(580, sx), n(560, sy), n(36, sx), n(36, sy), WHITE);
-  const smile = figma.createEllipse();
-  smile.name = "улыбка";
-  smile.resize(n(120, sx), n(70, sy));
-  smile.fills = [];
-  smile.strokes = [{ type: "SOLID", color: WHITE }];
-  smile.strokeWeight = Math.max(4, n(10, sx));
-  smile.strokeAlign = "CENTER";
-  frame.appendChild(smile);
-  smile.x = n(480, sx);
-  smile.y = n(620, sy);
-  // Место логотипа: белый, по левому краю (брендбук). В ролике это файл логотипа, не генерация.
-  placeText(frame, "lockup", `${lockup} — логотип файлом`, {
-    x: n(96, sx),
-    y: n(860, sy),
-    width: frame.width - n(192, sx),
-    maxHeight: n(220, sy),
-    size: n(72, Math.min(sx, sy)),
-    min: 24,
-    color: WHITE,
-    bold: true,
-    align: "LEFT",
-  });
-}
-
-function figure(frame: FrameNode, x: number, y: number, sx: number, sy: number): void {
-  ellipse(frame, "голова", x + n(70, sx), y, n(180, sx), n(180, sy), rgb(BRAND_COLORS.blue));
-  rect(frame, "фигура", x + n(40, sx), y + n(160, sy), n(240, sx), n(340, sy), rgb(BRAND_COLORS.blue), n(80, sx));
-}
-
-function cash(frame: FrameNode, x: number, y: number, sx: number, sy: number): void {
-  for (let index = 0; index < 5; index += 1) {
-    rect(
-      frame,
-      "купюра",
-      x,
-      y - n(index * 26, sy),
-      n(250, sx),
-      n(64, sy),
-      rgb(index % 2 === 0 ? BRAND_COLORS.green : BRAND_COLORS.greenLight),
-      n(8, sx),
-    );
-  }
-}
-
-function bolt(frame: FrameNode, x: number, y: number, rotation: number, sx: number, sy: number): void {
-  const node = rect(frame, "молния", x, y, n(28, sx), n(180, sy), rgb(BRAND_COLORS.greenLight), n(8, sx));
-  node.rotation = rotation;
-}
-
-function bubble(frame: FrameNode, x: number, y: number, sx: number, sy: number): void {
-  rect(frame, "сообщение", x, y, n(150, sx), n(84, sy), rgb(BRAND_COLORS.magenta), n(24, sx));
-}
-
-function rect(
-  parent: FrameNode,
-  name: string,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  color: RGB,
-  radius: number,
-): RectangleNode {
-  const node = figma.createRectangle();
-  node.name = name;
-  node.resize(Math.max(1, width), Math.max(1, height));
-  node.cornerRadius = radius;
-  node.fills = [{ type: "SOLID", color }];
-  parent.appendChild(node);
-  node.x = x;
-  node.y = y;
-  return node;
-}
-
-function ellipse(
-  parent: FrameNode,
-  name: string,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  color: RGB,
-): EllipseNode {
-  const node = figma.createEllipse();
-  node.name = name;
-  node.resize(Math.max(1, width), Math.max(1, height));
-  node.fills = [{ type: "SOLID", color }];
-  parent.appendChild(node);
-  node.x = x;
-  node.y = y;
-  return node;
-}
-
-function ring(
-  parent: FrameNode,
-  name: string,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  color: RGB,
-  weight: number,
-): EllipseNode {
-  const node = figma.createEllipse();
-  node.name = name;
-  node.resize(Math.max(1, width), Math.max(1, height));
-  node.fills = [];
-  node.strokes = [{ type: "SOLID", color }];
-  node.strokeWeight = Math.max(2, weight);
-  node.strokeAlign = "CENTER";
-  parent.appendChild(node);
-  node.x = x;
-  node.y = y;
-  return node;
+function makeSubtitleBar(parent: FrameNode, text: string, role?: string): FrameNode {
+  const bar = figma.createFrame();
+  bar.name = "subtitle-bar";
+  bar.resize(AI_FILM.width, AI_SUBTITLE_BAR_H);
+  bar.clipsContent = true;
+  bar.fills = [{ type: "SOLID", color: rgb(AI_SUBTITLE_BAR) }];
+  parent.appendChild(bar);
+  bar.x = 0;
+  bar.y = AI_FILM.height - AI_SUBTITLE_BAR_H;
+  if (role) bar.setPluginData("anim", role);
+  placeOneLine(bar, text);
+  return bar;
 }
 
 function placeText(
@@ -326,11 +206,32 @@ function placeText(
   return text;
 }
 
-/** Брендбук: без тёмных и неоновых кадров. Светлый дом, фирменный синий снаружи купола и в пэкшоте. */
-function background(index: number): string {
-  if (index === 1 || index === 3) return BRAND_COLORS.blueCalm;
-  if (index === 4) return BRAND_COLORS.blueLight;
-  return BRAND_COLORS.blue;
+function placeOneLine(bar: FrameNode, characters: string): TextNode {
+  const text = figma.createText();
+  text.name = "subtitle";
+  text.fontName = uiFont("Bold");
+  text.characters = characters;
+  text.fills = [{ type: "SOLID", color: WHITE }];
+  text.textAutoResize = "WIDTH_AND_HEIGHT";
+  text.textAlignHorizontal = "CENTER";
+  text.lineHeight = { unit: "PERCENT", value: 100 };
+  bar.appendChild(text);
+  const maxWidth = AI_FILM.width - 80;
+  let size = 32;
+  text.fontSize = size;
+  while (size > 18 && text.width > maxWidth) {
+    size -= 1;
+    text.fontSize = size;
+  }
+  text.x = Math.round((bar.width - text.width) / 2);
+  text.y = Math.round((bar.height - text.height) / 2);
+  return text;
+}
+
+/** Комната — тёплый фон. Синее поле последнего кадра включается только вместе со стиллом: на нём белое слово. */
+function background(index: number, hasStill: boolean): string {
+  if (index === 5 && hasStill) return BRAND_COLORS.blue;
+  return ROOM;
 }
 
 function rgb(hex: string): RGB {
@@ -340,8 +241,4 @@ function rgb(hex: string): RGB {
     g: Number.parseInt(raw.slice(2, 4), 16) / 255,
     b: Number.parseInt(raw.slice(4, 6), 16) / 255,
   };
-}
-
-function n(value: number, scale: number): number {
-  return Math.round(value * scale);
 }

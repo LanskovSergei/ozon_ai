@@ -1,9 +1,11 @@
 import {
   chooseContractorMasters,
   contractorMasterKind,
+  DOCUMENT_MASTER_SOURCE,
   diagramRefusal,
   isFallbackMasterName,
   isLayoutDiagram,
+  masterPageNote,
 } from "../shared/masters";
 import { isMasterNode } from "./slots";
 
@@ -22,40 +24,25 @@ export async function findContractorMasters(): Promise<MasterNode[]> {
   return chooseContractorMasters(found);
 }
 
-export async function resolveMasters(selected: MasterNode[]): Promise<{ masters: MasterNode[]; notes: string[] }> {
-  const notes: string[] = [];
+export async function resolveMasters(selected: MasterNode[]): Promise<{ masters: MasterNode[]; source: string }> {
   const diagram = selected.find((node) => isLayoutDiagram(node.name));
   if (diagram) throw new Error(diagramRefusal(diagram.name));
 
   const usable = selected.filter((node) => node.getPluginData("fallback") !== "1" && !isFallbackMasterName(node.name));
   const picked = usable.filter((node) => contractorMasterKind(node.name));
-  if (picked.length > 0) {
-    const fromFile = await findContractorMasters();
-    const masters = chooseContractorMasters([...picked, ...fromFile], new Set(picked));
-    const extras = usable.filter((node) => !contractorMasterKind(node.name));
-    const added = masters.filter((node) => !picked.includes(node));
-    if (added.length > 0) {
-      notes.push(`Из файла добавлены мастера: ${added.map((node) => node.name).join(", ")}.`);
-    }
-    return { masters: [...masters, ...extras], notes };
-  }
-  if (usable.length > 0) {
-    notes.push("Для оффера «до 140 дней» выделите KV_Trail и KV_Trail1 из файла «Исходники для подрядчиков». Слайды «Slide 16:9» — схема сетки, не мастер.");
-    return { masters: usable, notes };
-  }
   const fromFile = await findContractorMasters();
-  if (fromFile.length > 0) {
-    notes.push("Черновик не используется: сборка идёт с KV_Trail и KV_Trail1 из файла.");
-    return { masters: fromFile, notes };
-  }
-  if (selected.length > 0) {
-    notes.push("Это черновик, не мастер из «Исходники для подрядчиков». Откройте файл и выделите KV_Trail и KV_Trail1.");
-    return { masters: selected, notes };
-  }
-  return { masters: [], notes };
+  const masters = chooseContractorMasters([...picked, ...fromFile], picked.length > 0 ? new Set(picked) : undefined);
+  if (masters.length === 0) return { masters: [], source: "" };
+
+  const pageNote = masterPageNote(
+    masters.map((node) => ({ name: node.name, page: pageOf(node)?.name })),
+    figma.currentPage.name,
+  );
+  const source = pageNote ?? (picked.length === 0 ? DOCUMENT_MASTER_SOURCE : "");
+  return { masters, source };
 }
 
-function pageOf(node: BaseNode): PageNode | null {
+export function pageOf(node: BaseNode): PageNode | null {
   let parent: BaseNode | null = node.parent;
   while (parent && parent.type !== "PAGE") parent = parent.parent;
   return parent && parent.type === "PAGE" ? parent : null;

@@ -1,14 +1,19 @@
 import { isPlate, outpaintPlan, pickMaster, placeLayer, shouldStretch, type LayerFacts } from "../shared/adapt";
 import { AGE_MARK, BRAND_COLORS, disclaimerText, legalBoldRanges } from "../shared/brand";
-import { compositionOf, fitCluster, needsReflow, placeVisual, planFrame, safeBounds, shiftLogoBlock, trimUnderText, typeLimits, visualZone, type LegalZone } from "../shared/layout";
-import { boxOf, isLogoMark, moveBoxTo, prepareCopy, renderBoxOf, visualSize } from "./frameTools";
+import { countedRemarks, isLimitationNotice, OVERLAP_SLOTS, settleBlocks, type LaidBlock } from "../shared/checks";
+import { compositionOf, disclaimerBarBox, fitCluster, growDisclaimerBox, needsReflow, planFrame, safeBounds, safeInsets, typeLimits, visualZone, type LegalZone } from "../shared/layout";
+import { boxOf, collapseDoubleSpaces, isLogoMark, moveBoxTo, prepareCopy, visualSize } from "./frameTools";
 import type { GenerateRequest } from "../shared/messages";
+import { NO_CONTRACTOR_MASTERS } from "../shared/masters";
 import { filesFor, layerNameFor } from "../shared/naming";
 import { isProtectedVisual, roleFromName, roleOf, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
+import { AI_FILM, AI_FILM_SECTION, AI_MOTION_FRAME, AI_PLAYBACK, AI_PLAY_GESTURE, AI_PROTOTYPE_GESTURE, AI_STILL_NEED_KEY } from "../shared/aiFilm";
 import { buildAiStoryboard } from "./aiStoryboard";
+import { loadFilmStills } from "./filmStills";
+import { applyFilmMotion, applyHoldTimeline, linkFilmPrototype, markFilmStart, placeClosingLogo, releaseFilmStage } from "./filmPlayback";
 import { requestImage } from "./bridge";
-import { fitKeepingStyle, fitText, hugText, loadBrandFonts, loadTreeFonts, scaleLayer, shrinkText, textSize, uiFont } from "./fonts";
+import { fitKeepingStyle, fitText, loadBrandFonts, loadTreeFonts, scaleLayer, shrinkText, textSize, uiFont } from "./fonts";
 import { textShareOf } from "./measure";
 import { resolveMasters, type MasterNode } from "./masters";
 import { isMasterNode } from "./slots";
@@ -19,7 +24,7 @@ const SECTION_TITLE: Record<Channel, string> = {
   ooh: "OOH · статика",
   dooh: "DOOH · цифра",
   digital: "Digital",
-  ai: "AI-ролик",
+  ai: AI_FILM_SECTION,
 };
 
 let cancelled = false;
@@ -28,19 +33,16 @@ export function cancelGeneration(): void {
   cancelled = true;
 }
 
-export async function generatePack(request: GenerateRequest): Promise<{ count: number; warnings: string[]; painted: number }> {
+export async function generatePack(request: GenerateRequest): Promise<{ count: number; warnings: string[]; notes: string[]; painted: number; source: string; playback: string; gesture: string }> {
   cancelled = false;
   const campaign = request.campaign.trim();
   const contractor = request.contractor.trim();
   if (!campaign) throw new Error("Нужно название макета");
   if (request.formats.length === 0) throw new Error("Выберите хотя бы один формат");
-  if (request.formats.some((format) => format.channel === "digital") && !contractor) {
-    throw new Error("Для digital нужно имя подрядчика: оно становится папкой и префиксом файла");
-  }
 
   const needsMaster = request.formats.some((format) => format.channel !== "ai");
   const masters: MasterNode[] = [];
-  const notes: string[] = [];
+  let source = "";
   if (needsMaster) {
     const selected: MasterNode[] = [];
     for (const id of request.masterIds) {
@@ -49,10 +51,12 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     }
     const resolved = await resolveMasters(selected);
     masters.push(...resolved.masters);
-    notes.push(...resolved.notes);
-    if (masters.length === 0) {
-      throw new Error("Выделите KV_Trail и KV_Trail1 из файла «Исходники для подрядчиков»");
-    }
+    source = resolved.source;
+    if (masters.length === 0) throw new Error(NO_CONTRACTOR_MASTERS);
+  }
+
+  if (request.formats.some((format) => format.channel === "digital") && !contractor) {
+    throw new Error("Для digital нужно имя подрядчика: оно становится папкой и префиксом файла");
   }
 
   const named = masters.some((master) => master.children.some((child) => roleFromName(child.name)));
@@ -64,7 +68,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
   page.setPluginData("campaign", campaign);
   page.setPluginData("contractor", contractor);
 
-  const warnings: string[] = [...notes];
+  const warnings: string[] = [];
   if (needsMaster && !named) {
     warnings.push("Слои не названы. Масштаб и дорисовка сработают, но проверка не отличит логотип от фона. Назовите слои или пометьте #bg и #fix.");
   }
@@ -75,6 +79,11 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
   let painted = 0;
   let notedKey = false;
   let notedAi = false;
+  let notedFilmKey = false;
+  let filmReady = false;
+  let playback = "";
+  let gesture = "";
+  const filmRuns: Array<{ stage: FrameNode; shots: FrameNode[] }> = [];
 
   for (const format of request.formats) {
     if (cancelled) {
@@ -86,20 +95,46 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     if (spec.channel === "ai") {
       if (!notedAi) {
         notedAi = true;
-        warnings.push("AI-ролик — раскадровка 1080×1920, пять шотов с разными ракурсами, 9,8 с, без дисклеймера. Кадры — стартовые для видеомодели, не финальная картинка. MP4 собирает scripts/assemble-ai-film.mjs из видео-шотов, записи диктора и файла логотипа.");
+        if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
+          warnings.push(`${label}: в ТЗ кадр 1080×1920. Ролик на странице «Ресайзы» собран в этом размере.`);
+        }
       }
-      if (spec.widthPx !== 1080 || spec.heightPx !== 1920) {
-        warnings.push(`${label}: в ТЗ кадр 1080×1920. Раскадровка собрана в размере формата, скрипт при сборке приводит PNG к 1080×1920.`);
+      const stillRun = await loadFilmStills(request.ai, postLog, () => cancelled);
+      if (stillRun.needKey && !notedFilmKey) {
+        notedFilmKey = true;
+        postLog(AI_STILL_NEED_KEY);
+        if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
       }
-      const board = buildAiStoryboard(spec, campaign, contractor);
+      if (stillRun.ready > 0) filmReady = true;
+      const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes);
+      const stage = board.find((node) => node.getPluginData("pack") === "motion");
+      const shots = (stage ? stage.children : board).filter(
+        (node): node is FrameNode => node.type === "FRAME" && node.getPluginData("pack") === "frame",
+      );
+      const last = shots[shots.length - 1];
+      if (last) {
+        try {
+          const placed = await placeClosingLogo(last);
+          postLog(placed === "wordmark"
+            ? "На последнем кадре слово «Ozon Банк» без нового знака: в файле нет картинки логотипа."
+            : "На последнем кадре стоит логотип из файла, охранное поле равно высоте знака.");
+        } catch (error) {
+          warnings.push(`Логотип последнего кадра: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      if (stage && shots.length > 0) filmRuns.push({ stage, shots });
       const list = grouped.get(spec.channel) ?? [];
       list.push(...board);
       grouped.set(spec.channel, list);
       completed.push(spec.id);
-      const shots = board.filter((node) => node.getPluginData("pack") === "frame").length;
-      count += shots;
+      count += shots.length;
       figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
-      postLog(`${label}: раскадровка, ${shots} шотов`);
+      const stillNote = stillRun.ready > 0 ? `, стиллы Nano Banana: ${stillRun.ready} из ${AI_FILM.shots.length}` : "";
+      postLog(`${label}: ролик на странице «Ресайзы», ${shots.length} шотов в кадре «${AI_MOTION_FRAME}»${stillNote}.`);
+      if (stillRun.stopped) {
+        warnings.push("Остановлено до конца списка.");
+        break;
+      }
       continue;
     }
     const master = chooseMaster(masters, spec.widthPx, spec.heightPx);
@@ -168,11 +203,59 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     made.push(...frames);
   }
 
-  if (made.length > 0) {
-    figma.currentPage.selection = made;
-    figma.viewport.scrollAndZoomIntoView(made);
+  let playHead: FrameNode | null = null;
+  if (filmRuns.length > 0) {
+    let motionOk = true;
+    for (const run of filmRuns) {
+      const motionError = applyFilmMotion(run.stage, run.shots);
+      if (!motionError) {
+        playHead = run.stage;
+        continue;
+      }
+      motionOk = false;
+      warnings.push(`Таймлайн Motion не записался: ${motionError}. Кадры оставлены прототипом.`);
+      releaseFilmStage(run.stage, run.shots);
+      const linkError = await linkFilmPrototype(run.shots);
+      if (linkError) warnings.push(`Связи прототипа не встали: ${linkError}. Кадры на странице «Ресайзы» уже лежат по порядку.`);
+      const first = run.shots[0];
+      playHead = first ?? null;
+      if (!first) continue;
+      const startError = await markFilmStart(page, first);
+      if (startError) warnings.push(`Стартовая точка Prototype не встала: ${startError}. ${AI_PROTOTYPE_GESTURE}`);
+    }
+    if (motionOk) {
+      playback = filmReady ? AI_PLAYBACK : `${AI_STILL_NEED_KEY} ${AI_PLAY_GESTURE}`;
+      gesture = AI_PLAY_GESTURE;
+      playHead = filmRuns[0].stage;
+    } else {
+      const head = filmReady ? "Кадры ролика — стиллы Nano Banana. " : `${AI_STILL_NEED_KEY} `;
+      playback = `${head}AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PROTOTYPE_GESTURE}`;
+      gesture = AI_PROTOTYPE_GESTURE;
+    }
   }
-  return { count, warnings, painted };
+
+  const doohFrames = grouped.get("dooh") ?? [];
+  let held = 0;
+  let holdError = "";
+  for (const frame of doohFrames) {
+    if (frame.removed) continue;
+    const sec = Number(frame.getPluginData("durationSec"));
+    if (!(sec > 0)) continue;
+    const error = applyHoldTimeline(frame, sec);
+    if (error) holdError = error;
+    else held += 1;
+  }
+  if (holdError) warnings.push(`Таймлайн Motion на кадре DOOH не записался: ${holdError}`);
+  else if (held > 0) postLog(`DOOH: ${held} кадров на таймлайне Motion. Выделите кадр и нажмите Play — картинка держится всю длительность ролика.`);
+
+  if (made.length > 0) {
+    const visible = made.filter((node) => !node.removed);
+    const focus = playHead && !playHead.removed ? [playHead] : visible;
+    if (focus.length > 0) figma.currentPage.selection = focus;
+    if (visible.length > 0) figma.viewport.scrollAndZoomIntoView(visible);
+  }
+  const notes = warnings.filter((text) => isLimitationNotice(text));
+  return { count, warnings: countedRemarks(warnings), notes, painted, source, playback, gesture };
 }
 
 /**
@@ -261,6 +344,7 @@ async function exportPlate(master: MasterNode): Promise<Uint8Array> {
     for (const child of [...copy.children]) {
       if (!isPlate(facts(child, copy.width, copy.height))) child.remove();
     }
+    stripProtected(copy);
     const wide = copy.width >= copy.height;
     const edge = Math.max(1, Math.min(2048, Math.round(wide ? copy.width : copy.height)));
     return await copy.exportAsync({
@@ -286,7 +370,8 @@ export function buildFrame(
   figma.currentPage.appendChild(raw);
   const frame = prepareCopy(raw);
   try {
-    replaceMissingFonts(frame, format, warnings);
+    replaceMissingFonts(frame);
+    collapseDoubleSpaces(frame);
     const masterW = frame.width;
     const masterH = frame.height;
     const items: Item[] = frame.children.map((child) => {
@@ -310,7 +395,11 @@ export function buildFrame(
     frame.setPluginData("mode", imageHash ? "adapt-ai" : reflow ? "design" : "adapt");
     frame.setPluginData("sourceMaster", master.name);
     frame.setPluginData("hasArt", art || imageHash || carriesOfferImage(master) ? "1" : "0");
+    const insets = safeInsets(format.widthPx, format.heightPx, format);
     frame.setPluginData("layerName", frame.name);
+    if (format.channel === "dooh" && format.durationSec && format.durationSec > 0) {
+      frame.setPluginData("durationSec", String(format.durationSec));
+    }
     frame.setPluginData("spec", JSON.stringify({
       id: format.id,
       channel: format.channel,
@@ -318,9 +407,14 @@ export function buildFrame(
       widthPx: format.widthPx,
       heightPx: format.heightPx,
       safePx: format.safePx,
+      safeTop: insets.top,
+      safeRight: insets.right,
+      safeBottom: insets.bottom,
+      safeLeft: insets.left,
       disclaimer: format.disclaimer,
       sizeLabel: format.sizeLabel,
       maxTextShare: format.maxTextShare,
+      ageMark: drawsAgeMark(format),
     }));
     frame.exportSettings = [{ format: exportKind(format), contentsOnly: true, suffix: "" }];
 
@@ -354,10 +448,11 @@ export function buildFrame(
       frame.fills = [{ type: "IMAGE", imageHash, scaleMode: "FILL" }];
     }
     hideNestedDisclaimer(frame);
-    const age = createAgeMark(format, photo);
+    const age = drawsAgeMark(format) ? createAgeMark(format, photo) : null;
     if (reflow) composeFrame(frame, format, pending, age, photo, masterW, masterH, warnings);
     else adaptFrame(frame, format, pending, age, photo, masterW, masterH, warnings);
     if (format.maxTextShare && format.maxTextShare > 0) keepTextShare(frame, format.maxTextShare);
+    polishFrame(frame, format);
     addGuide(frame, format);
     return frame;
   } catch (error) {
@@ -379,13 +474,13 @@ const TEXT_ROLES = ["headline", "subhead", "cta"] as const;
 /**
  * Кадр других пропорций собирается заново по сетке брендбука:
  * логотип слева с отступом в его высоту, под ним крупный заголовок, KV забирает всё оставшееся место
- * и уходит за край кадра там же, где в мастере. Дисклеймер — по нижнему краю (в полосе — колонкой).
+ * и вписывается в оставшееся место целиком. Дисклеймер — по нижнему краю (в полосе — колонкой) и не закрывает оффер.
  */
 function composeFrame(
   frame: FrameNode,
   format: FormatSpec,
   pending: Item[],
-  age: SceneNode,
+  age: SceneNode | null,
   photo: boolean,
   masterW: number,
   masterH: number,
@@ -393,10 +488,6 @@ function composeFrame(
 ): void {
   const W = format.widthPx;
   const H = format.heightPx;
-  // Где в мастере лежит текст — до того, как слои сдвинутся.
-  const masterText = pending.filter((item) => item.role === "headline" || item.role === "subhead" || item.role === "cta"
-    || (item.role === "logo" && !isLogoMark(item.node.name)));
-  const textInMaster = masterText.length > 0 ? unionBox(masterText.map((item) => renderBoxOf(item.node, frame))) : null;
   const logos = pending.filter((item) => item.role === "logo" && !isLogoMark(item.node.name));
   const marks = pending.filter((item) => item.role === "logo" && isLogoMark(item.node.name));
   const logoBlock = logos.length > 0 ? unionBox(logos.map((item) => item.box)) : null;
@@ -406,10 +497,11 @@ function composeFrame(
     safePx: format.safePx,
     logoAspect: logoBlock ? logoBlock.w / logoBlock.h : 4,
     stackedLogo: largestIsStacked(logos.map((item) => item.box)),
-    ageW: age.width,
-    ageH: age.height,
+    ageW: age?.width ?? 0,
+    ageH: age?.height ?? 0,
     legal: format.disclaimer === "required",
     textShare: format.maxTextShare,
+    insets: customInsets(format),
   }, format.disclaimerMinPx ?? 0);
   const limits = typeLimits(W, H, plan.composition);
   const settled = new Set<SceneNode>();
@@ -432,7 +524,7 @@ function composeFrame(
 
   // Сердечко и 18+ — справа на линии логотипа.
   const lineY = plan.logo.y + plan.logo.h / 2;
-  let cursorRight = W - plan.margin;
+  let cursorRight = W - plan.marginRight;
   for (const item of marks) {
     try {
       const size = plan.logo.h * 0.85;
@@ -447,15 +539,17 @@ function composeFrame(
       fail(item, error);
     }
   }
-  frame.appendChild(age);
-  if (marks.length > 0) {
-    age.x = cursorRight - age.width;
-    age.y = lineY - age.height / 2;
-  } else {
-    age.x = plan.age.x;
-    age.y = plan.composition === "row" ? plan.age.y : Math.max(plan.age.y, lineY - age.height / 2);
+  if (age) {
+    frame.appendChild(age);
+    if (marks.length > 0) {
+      age.x = cursorRight - age.width;
+      age.y = lineY - age.height / 2;
+    } else {
+      age.x = plan.age.x;
+      age.y = plan.composition === "row" ? plan.age.y : Math.max(plan.age.y, lineY - age.height / 2);
+    }
   }
-  const topRightBottom = Math.max(age.y + age.height, ...marks.map((item) => item.node.y + item.node.height));
+  const topRightBottom = Math.max(age ? age.y + age.height : plan.logo.y + plan.logo.h, ...marks.map((item) => item.node.y + item.node.height));
 
   const text = placeTexts(pending, plan.text, limits, plan.composition === "row", settled, format, warnings);
 
@@ -465,14 +559,14 @@ function composeFrame(
     frame.appendChild(legal);
   }
   let beforeVisual = legal ? legal.x + legal.width : text.right;
-  if (plan.composition === "row" && marks.length === 0) {
+  if (age && plan.composition === "row" && marks.length === 0) {
     // В полосе 18+ стоит между дисклеймером и картинкой, а не поверх карты.
     age.x = beforeVisual + plan.gap * 0.6;
     age.y = plan.text.y;
     beforeVisual = age.x + age.width;
   }
 
-  const { zone, open } = visualZone(
+  const { zone } = visualZone(
     plan,
     W,
     H,
@@ -484,35 +578,17 @@ function composeFrame(
   );
   const visuals = pending.filter((item) => item.role === "visual" && !settled.has(item.node));
   if (visuals.length > 0) {
-    const group = unionBox(visuals.map((item) => item.box));
-    const shown = intersect(group, { x: 0, y: 0, w: masterW, h: masterH }) ?? group;
-    const seen = trimUnderText(shown, textInMaster);
-    const bleed = {
-      l: group.x < -1 && shown.x <= 1,
-      r: group.x + group.w > masterW + 1 && shown.x + shown.w >= masterW - 1,
-      t: group.y < -1 && shown.y <= 1,
-      b: group.y + group.h > masterH + 1 && shown.y + shown.h >= masterH - 1,
-    };
-    const fit = placeVisual(seen, bleed, zone, open, W, H);
-    const clip = figma.createFrame();
-    clip.name = "KV-crop";
-    clip.fills = [];
-    clip.clipsContent = true;
-    frame.insertChild(firstContentIndex(frame), clip);
-    clip.x = fit.clip.x;
-    clip.y = fit.clip.y;
-    clip.resizeWithoutConstraints(Math.max(1, fit.clip.w), Math.max(1, fit.clip.h));
-    for (const item of visuals) {
+    const room = zoneInside(zone, legal, W, H);
+    const fitted = fitCluster(visuals.map((item) => item.box), room, "center");
+    visuals.forEach((item, index) => {
       try {
-        scaleLayer(item.node, fit.k);
-        clip.appendChild(item.node);
-        moveBoxTo(item.node, frame, fit.x + (item.box.x - seen.x) * fit.k, fit.y + (item.box.y - seen.y) * fit.k);
+        placeScaled(item, frame, fitted[index]);
+        tag(item.node, "visual", item.node.width, item.node.height);
         settled.add(item.node);
       } catch (error) {
         fail(item, error);
       }
-    }
-    tag(clip, "visual", clip.width, clip.height);
+    });
   }
 
   for (const item of pending) {
@@ -528,7 +604,10 @@ function composeFrame(
     }
   }
   if (legal) frame.appendChild(legal);
-  frame.appendChild(age);
+  if (age) {
+    frame.appendChild(age);
+    clampNode(age, W, H);
+  }
 }
 
 /** Слой масштабируется и встаёт рамкой в нужную точку, даже если он повёрнут внутри. */
@@ -537,22 +616,44 @@ function placeScaled(item: Item, frame: FrameNode, placed: { k: number; x: numbe
   moveBoxTo(item.node, frame, placed.x, placed.y);
 }
 
-/** KV ложится под текст и логотип, но над фоном. */
-function firstContentIndex(frame: FrameNode): number {
-  let index = 0;
-  frame.children.forEach((child, position) => {
-    if (child.getPluginData("plate") === "1" || child.getPluginData("slot") === "bg") index = position + 1;
-  });
-  return index;
+/** Зона картинки не выходит за кадр и не залезает на плашку дисклеймера. */
+function zoneInside(
+  zone: { x: number; y: number; w: number; h: number },
+  legal: FrameNode | null,
+  frameW: number,
+  frameH: number,
+): { x: number; y: number; w: number; h: number } {
+  let x = Math.max(0, zone.x);
+  let y = Math.max(0, zone.y);
+  let right = Math.min(frameW, zone.x + zone.w);
+  let bottom = Math.min(frameH, zone.y + zone.h);
+  if (legal) {
+    const overlapsX = legal.x < right && legal.x + legal.width > x;
+    const overlapsY = legal.y < bottom && legal.y + legal.height > y;
+    if (overlapsX && overlapsY) {
+      if (legal.width >= (right - x) * 0.6 && legal.y > y) bottom = Math.min(bottom, legal.y);
+      else if (legal.x <= x + (right - x) * 0.5) x = Math.max(x, legal.x + legal.width);
+      else right = Math.min(right, legal.x);
+    }
+  }
+  return { x, y, w: Math.max(1, right - x), h: Math.max(1, bottom - y) };
 }
 
-function intersect(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) {
-  const x = Math.max(a.x, b.x);
-  const y = Math.max(a.y, b.y);
-  const r = Math.min(a.x + a.w, b.x + b.w);
-  const bottom = Math.min(a.y + a.h, b.y + b.h);
-  if (r <= x || bottom <= y) return null;
-  return { x, y, w: r - x, h: bottom - y };
+function clampNode(node: SceneNode, frameW: number, frameH: number): void {
+  if (node.width > frameW || node.height > frameH) {
+    const k = Math.min(frameW / Math.max(1, node.width), frameH / Math.max(1, node.height));
+    scaleLayer(node, Math.max(0.0001, k));
+  }
+  node.x = Math.max(0, Math.min(node.x, Math.max(0, frameW - node.width)));
+  node.y = Math.max(0, Math.min(node.y, Math.max(0, frameH - node.height)));
+}
+
+function stripProtected(node: SceneNode): void {
+  if (!("children" in node)) return;
+  for (const child of [...node.children]) {
+    if (isProtectedVisual(child.name)) child.remove();
+    else stripProtected(child);
+  }
 }
 
 /** Заголовок, подзаголовок и кнопка друг под другом. Кегль подбирается под зону, стиль мастера сохраняется. */
@@ -612,12 +713,12 @@ function placeTexts(
   return { bottom, right, size: headlineSize };
 }
 
-/** Кадр тех же пропорций: мастер масштабируется целиком, как есть; дисклеймер и 18+ добавляются сверху. */
+/** Кадр тех же пропорций: живые слои уменьшаются одним коэффициентом в охранное поле над дисклеймером. */
 function adaptFrame(
   frame: FrameNode,
   format: FormatSpec,
   pending: Item[],
-  age: SceneNode,
+  age: SceneNode | null,
   photo: boolean,
   masterW: number,
   masterH: number,
@@ -625,64 +726,54 @@ function adaptFrame(
 ): void {
   const W = format.widthPx;
   const H = format.heightPx;
-  const sx = W / Math.max(1, masterW);
-  const sy = H / Math.max(1, masterH);
-  const k = Math.sqrt(sx * sy);
-  const safe = safeBounds(W, H, format.safePx);
-  const logos: SceneNode[] = [];
-  for (const item of pending) {
+  const safe = safeBounds(W, H, customInsets(format) ?? format.safePx);
+  const bar = format.disclaimer === "required" ? disclaimerBarBox(W, H, safe, format.disclaimerMinPx ?? 0) : null;
+  const room = bar
+    ? { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, Math.min(safe.y + safe.h, bar.y) - safe.y) }
+    : safe;
+  const cover = Math.min(W / Math.max(1, masterW), H / Math.max(1, masterH));
+  const originX = (W - masterW * cover) / 2;
+  const originY = (H - masterH * cover) / 2;
+  const live = pending.filter((item) => !item.plate && item.role !== "bg");
+  const plates = pending.filter((item) => item.plate || item.role === "bg");
+  const fitted = fitCluster(live.map((item) => item.box), room, "center");
+  const place = (item: Item, placed: { k: number; x: number; y: number }) => {
+    placeScaled(item, frame, placed);
+    if (item.plate) item.node.setPluginData("plate", "1");
+    const slot = item.role ?? (item.plate ? (hasImage(item.node) ? "visual" : "bg") : null);
+    if (slot) tag(item.node, slot, item.node.width, item.node.height);
+  };
+  for (const item of plates) {
     try {
-      placeScaled(item, frame, { k, x: item.box.x * sx, y: item.box.y * sy });
-      if (item.node.type === "TEXT" && item.role) {
-        const room = safe.x + safe.w - item.node.x;
-        if (item.node.width > room) hugText(item.node, Math.max(4, room));
-      }
-      if (item.role === "logo") logos.push(item.node);
-      if (item.plate) item.node.setPluginData("plate", "1");
-      const slot = item.role ?? (item.plate ? (hasImage(item.node) ? "visual" : "bg") : null);
-      if (slot) tag(item.node, slot, item.node.width, item.node.height);
+      place(item, { k: cover, x: originX + item.box.x * cover, y: originY + item.box.y * cover });
     } catch (error) {
       warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
     }
   }
-
-  if (logos.length > 0) {
-    const block = unionBox(logos.map((node) => boxOf(node, frame)));
-    if (block.x < safe.x - 1 || block.y < safe.y - 1 || block.x + block.w > safe.x + safe.w + 1) {
-      const shifted = shiftLogoBlock(logos.map((node) => boxOf(node, frame)), W, H, format.safePx);
-      logos.forEach((node, index) => moveBoxTo(node, frame, shifted[index].x, shifted[index].y));
+  live.forEach((item, index) => {
+    try {
+      place(item, fitted[index]);
+    } catch (error) {
+      warnings.push(`${format.title}: слой «${item.node.name}» не сдвинулся (${error instanceof Error ? error.message : String(error)})`);
     }
-  }
-
-  // Поля мастера: отступ логотипа слева повторяется справа и у дисклеймера.
-  const words = logos.filter((node) => !isLogoMark(node.name));
-  const block = words.length > 0 ? unionBox(words.map((node) => boxOf(node, frame))) : null;
-  const inset = Math.max(format.safePx, block ? Math.min(block.x, W * 0.08) : 0);
-  const limits = typeLimits(W, H);
-  if (format.disclaimer === "required") {
-    const zone = {
-      x: inset,
-      w: W - inset * 2,
-      bottom: safe.y + safe.h - Math.max(0, inset - format.safePx) * 0.5,
-      minH: Math.max(Math.ceil((W * H * 0.05) / Math.max(1, W - inset * 2)), format.disclaimerMinPx ?? 0),
-      maxH: safe.h * 0.3,
-    };
-    const legal = createDisclaimer(zone, format, limits.disclaimer, headlineSizeOf(pending), photo);
+  });
+  if (bar) {
+    const limits = typeLimits(W, H);
+    const legal = createDisclaimer({
+      x: bar.x,
+      w: bar.w,
+      bottom: bar.y + bar.h,
+      minH: bar.h,
+      maxH: Math.max(bar.h, safe.h),
+      fixedY: bar.y,
+      fixedH: bar.h,
+    }, format, limits.disclaimer, headlineSizeOf(pending), photo);
     frame.appendChild(legal);
-    for (const item of pending) {
-      const node = item.node;
-      if (!node.parent || item.plate || item.role === "visual" || item.role === "bg") continue;
-      const box = boxOf(node, frame);
-      if (box.y + box.h > legal.y) moveBoxTo(node, frame, box.x, Math.max(safe.y, legal.y - box.h - 2));
-    }
   }
-  frame.appendChild(age);
-  // 18+ — на линии логотипа у правого поля, левее сердечка, если оно есть.
-  const marks = logos.filter((node) => isLogoMark(node.name)).map((node) => boxOf(node, frame));
-  const lineY = block ? block.y + block.h / 2 : safe.y + age.height / 2;
-  const rightEdge = marks.length > 0 ? Math.min(...marks.map((box) => box.x)) - Math.max(4, Math.round(age.height * 0.4)) : W - inset;
-  age.x = Math.max(safe.x, rightEdge - age.width);
-  age.y = Math.max(safe.y, lineY - age.height / 2);
+  if (age) {
+    frame.appendChild(age);
+    clampNode(age, W, H);
+  }
 }
 
 function headlineSizeOf(pending: Item[]): number {
@@ -727,18 +818,15 @@ function unionBox(boxes: Array<{ x: number; y: number; w: number; h: number }>):
   return { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
 }
 
-/** Шрифта мастера нет в этой Figma: такой текст нельзя переверстать, он набирается фирменным или Inter. */
-function replaceMissingFonts(frame: FrameNode, format: FormatSpec, warnings: string[]): void {
+/** Шрифта мастера нет в этой Figma: текст набирается фирменным или Inter. Это не замечание к кадру. */
+function replaceMissingFonts(frame: FrameNode): void {
   const missing = frame.findAll((node) => node.type === "TEXT" && (node as TextNode).hasMissingFont) as TextNode[];
   for (const node of missing) {
     try {
       node.fontName = uiFont("Bold");
     } catch {
-      // Оставляем как есть: проверка покажет проблему.
+      // Оставляем как есть: двойные пробелы снимутся, если шрифт всё же загрузится.
     }
-  }
-  if (missing.length > 0) {
-    warnings.push(`${format.title}: шрифта мастера нет в этой Figma, заголовок набран ${uiFont("Bold").family}. Установите GT Eesti Pro Display и соберите заново.`);
   }
 }
 
@@ -748,7 +836,17 @@ function hideNestedDisclaimer(frame: FrameNode): void {
   }
 }
 
-function exportKind(format: FormatSpec): "JPG" | "PNG" {
+function drawsAgeMark(format: FormatSpec): boolean {
+  return format.channel !== "ai" && format.ageMark !== false;
+}
+
+function customInsets(format: FormatSpec) {
+  const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+  return custom ? safeInsets(format.widthPx, format.heightPx, format) : undefined;
+}
+
+function exportKind(format: FormatSpec): "JPG" | "PNG" | "SVG" {
+  if (format.fileKind === "svg") return "SVG";
   if (format.channel === "ooh" || format.fileKind === "jpg") return "JPG";
   return "PNG";
 }
@@ -777,8 +875,8 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
     if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
   }
   const room = zone.fixedH != null ? zone.fixedH - pad * 2 : Math.max(floor, Math.min(zone.maxH - pad * 2, text.height));
-  while (text.height > room + 0.5 && size > limit.min) {
-    size = Math.max(limit.min, size - 0.5);
+  while (text.height > room + 0.5 && size > 4) {
+    size = Math.max(4, size - 0.5);
     text.fontSize = size;
   }
   const band = Math.max(zone.fixedH ?? Math.max(zone.minH, Math.min(zone.maxH, text.height + pad * 2)), 4);
@@ -794,6 +892,248 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
 function hexColor(hex: string): RGB {
   const value = parseInt(hex.replace("#", ""), 16);
   return { r: ((value >> 16) & 255) / 255, g: ((value >> 8) & 255) / 255, b: (value & 255) / 255 };
+}
+
+/** Доводит кадр до проверок: поле, наезд, 5% дисклеймера, 18+, маркировка, кегль. */
+function polishFrame(frame: FrameNode, format: FormatSpec): void {
+  polishLegal(frame, format);
+  stripLogoShadows(frame);
+  uniformLogoScale(frame);
+  ensureAge(frame, format);
+  if (format.maxTextShare && format.maxTextShare > 0) keepTextShare(frame, format.maxTextShare);
+  enforceTypeOrder(frame);
+  polishLegal(frame, format);
+  applySettle(frame, format);
+  enforceTypeOrder(frame);
+  syncSlotBounds(frame);
+  addAdLabel(frame, format);
+  keepBadgesClear(frame);
+}
+
+function polishLegal(frame: FrameNode, format: FormatSpec): void {
+  if (format.disclaimer !== "required") return;
+  const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME") as FrameNode | undefined;
+  if (!wrap) return;
+  const text = wrap.findOne((node) => node.type === "TEXT") as TextNode | null;
+  const pad = text ? Math.max(0, text.x) : 0;
+  if (text && text.fontSize !== figma.mixed) {
+    let size = text.fontSize;
+    while (text.height > frame.height * 0.5 && size > 4) {
+      size = Math.max(4, size - 0.5);
+      text.fontSize = size;
+    }
+  }
+  const grown = growDisclaimerBox(
+    frame.width,
+    frame.height,
+    { x: wrap.x, y: wrap.y, w: wrap.width, h: wrap.height },
+    text ? text.height : 0,
+    pad,
+  );
+  wrap.resize(Math.max(4, grown.w), Math.max(4, grown.h));
+  wrap.x = grown.x;
+  wrap.y = grown.y;
+  if (text && text.fontSize !== figma.mixed) {
+    let size = text.fontSize;
+    while (text.height > wrap.height - pad + 0.5 && size > 4) {
+      size = Math.max(4, size - 0.5);
+      text.fontSize = size;
+    }
+  }
+  if (text && text.height > wrap.height - pad + 0.5) {
+    const extra = growDisclaimerBox(frame.width, frame.height, { x: wrap.x, y: wrap.y, w: wrap.width, h: wrap.height }, text.height, pad);
+    wrap.resize(Math.max(4, extra.w), Math.max(4, extra.h));
+    wrap.x = extra.x;
+    wrap.y = extra.y;
+  }
+  if (text) {
+    text.x = pad;
+    text.y = Math.max(0, wrap.height - pad - text.height);
+    const bold = uiFont("Bold");
+    for (const range of legalBoldRanges(text.characters)) {
+      if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
+    }
+  }
+  tag(wrap, "disclaimer", wrap.width, wrap.height);
+}
+
+function stripLogoShadows(frame: FrameNode): void {
+  for (const node of frame.children) {
+    if (node.getPluginData("slot") !== "logo" || !("effects" in node) || !Array.isArray(node.effects)) continue;
+    const next = node.effects.filter((effect) => effect.type !== "DROP_SHADOW");
+    if (next.length !== node.effects.length) node.effects = next;
+  }
+}
+
+function uniformLogoScale(frame: FrameNode): void {
+  for (const node of frame.children) {
+    if (node.getPluginData("slot") !== "logo" || !("relativeTransform" in node)) continue;
+    const transform = node.relativeTransform;
+    const sx = Math.hypot(transform[0][0], transform[1][0]);
+    const sy = Math.hypot(transform[0][1], transform[1][1]);
+    if (sx <= 0.001 || sy <= 0.001) continue;
+    if (Math.abs(sx - sy) / Math.max(sx, sy) <= 0.08) continue;
+    const k = sy / sx;
+    node.relativeTransform = [
+      [transform[0][0] * k, transform[0][1], transform[0][2]],
+      [transform[1][0] * k, transform[1][1], transform[1][2]],
+    ];
+  }
+}
+
+function ensureAge(frame: FrameNode, format: FormatSpec): void {
+  if (!drawsAgeMark(format)) return;
+  const present = frame.findAll((node) => node.visible && node.type === "TEXT" && node.name === "age-mark"
+    && (node as TextNode).characters.replace(/\s+/g, "") === AGE_MARK);
+  if (present.length > 0) return;
+  const age = createAgeMark(format, false);
+  frame.appendChild(age);
+  const pad = safeInsets(format.widthPx, format.heightPx, format);
+  age.x = Math.max(pad.left, frame.width - pad.right - age.width);
+  age.y = pad.top;
+}
+
+function enforceTypeOrder(frame: FrameNode): void {
+  const heads = slotTexts(frame, "headline");
+  const subs = slotTexts(frame, "subhead");
+  const legal = disclaimerTextNode(frame);
+  const headSize = maxTextSize(heads);
+  const subSize = maxTextSize(subs);
+  if (headSize > 0 && subSize >= headSize) setTextSize(subs, headSize - 1);
+  const top = headSize > 0 && subSize > 0 ? Math.min(maxTextSize(subs), headSize) : headSize || subSize;
+  if (legal && top > 0 && textSize(legal) >= top) setTextSize([legal], top - 1);
+  const legalSize = legal ? textSize(legal) : 0;
+  const nextHead = maxTextSize(heads);
+  if (nextHead > 0 && legalSize > 0 && nextHead <= legalSize) setTextSize(heads, legalSize + 1);
+}
+
+function slotTexts(frame: FrameNode, slot: string): TextNode[] {
+  const node = frame.children.find((child) => child.getPluginData("slot") === slot);
+  if (!node) return [];
+  if (node.type === "TEXT") return [node];
+  if ("findAll" in node) return node.findAll((child) => child.type === "TEXT") as TextNode[];
+  return [];
+}
+
+function disclaimerTextNode(frame: FrameNode): TextNode | null {
+  const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer");
+  if (!wrap) return null;
+  if (wrap.type === "TEXT") return wrap;
+  if ("findOne" in wrap) return wrap.findOne((node) => node.type === "TEXT") as TextNode | null;
+  return null;
+}
+
+function maxTextSize(nodes: TextNode[]): number {
+  return nodes.reduce((best, node) => Math.max(best, textSize(node)), 0);
+}
+
+function setTextSize(nodes: TextNode[], size: number): void {
+  const next = Math.max(4, size);
+  for (const node of nodes) node.fontSize = next;
+}
+
+function applySettle(frame: FrameNode, format: FormatSpec): void {
+  const pad = safeInsets(format.widthPx, format.heightPx, format);
+  const entries = frame.children.filter((child) => child.visible && (OVERLAP_SLOTS as readonly string[]).includes(child.getPluginData("slot"))).map((node) => {
+    const box = boxOf(node, frame);
+    const block: LaidBlock = { ...box, slot: node.getPluginData("slot"), name: node.name };
+    return { node, block };
+  });
+  if (entries.length === 0) return;
+  const settled = settleBlocks(entries.map((entry) => entry.block), frame.width, frame.height, pad);
+  entries.forEach((entry, index) => applyBlock(frame, entry.node, entry.block, settled[index]));
+}
+
+function applyBlock(frame: FrameNode, node: SceneNode, before: LaidBlock, after: LaidBlock): void {
+  if (Math.abs(before.x - after.x) < 0.5 && Math.abs(before.y - after.y) < 0.5 && Math.abs(before.w - after.w) < 0.5 && Math.abs(before.h - after.h) < 0.5) return;
+  const k = Math.min(after.w / Math.max(1, before.w), after.h / Math.max(1, before.h));
+  if (k < 0.999) scaleLayer(node, Math.max(0.0001, k));
+  moveBoxTo(node, frame, after.x, after.y);
+  if ("clipsContent" in node && node.name === "KV-crop") node.clipsContent = false;
+  const slot = node.getPluginData("slot");
+  if (slot) tag(node, slot, node.width, node.height);
+}
+
+function keepBadgesClear(frame: FrameNode): void {
+  const avoid = frame.children.filter((child) => {
+    const slot = child.getPluginData("slot");
+    return child.visible && (slot === "visual" || slot === "disclaimer" || slot === "logo" || slot === "headline");
+  }).map((child) => boxOf(child, frame));
+  for (const node of [...frame.children]) {
+    if (node.name !== "age-mark" && node.name !== "ad-label") continue;
+    clampNode(node, frame.width, frame.height);
+    const box = boxOf(node, frame);
+    const hits = (x: number, y: number, w: number, h: number) => avoid.some((item) => {
+      const width = Math.min(x + w, item.x + item.w) - Math.max(x, item.x);
+      const height = Math.min(y + h, item.y + item.h) - Math.max(y, item.y);
+      return width > 0.5 && height > 0.5;
+    });
+    if (!hits(box.x, box.y, box.w, box.h)) continue;
+    const spots = [
+      { x: frame.width - box.w, y: 0 },
+      { x: 0, y: 0 },
+      { x: frame.width - box.w, y: frame.height - box.h },
+      { x: 0, y: frame.height - box.h },
+    ];
+    const free = spots.find((spot) => spot.x >= -0.5 && spot.y >= -0.5 && !hits(spot.x, spot.y, box.w, box.h));
+    if (!free) continue;
+    moveBoxTo(node, frame, Math.max(0, free.x), Math.max(0, free.y));
+    clampNode(node, frame.width, frame.height);
+  }
+}
+
+function syncSlotBounds(frame: FrameNode): void {
+  for (const child of frame.children) {
+    const slot = child.getPluginData("slot");
+    if (!slot) continue;
+    if (slot === "disclaimer" && "findOne" in child) {
+      const text = child.findOne((node) => node.type === "TEXT") as TextNode | null;
+      const pad = text ? Math.max(0, text.x) : 0;
+      if (text && text.height > child.height - pad + 1) continue;
+    }
+    tag(child, slot, child.width, child.height);
+  }
+}
+
+function addAdLabel(frame: FrameNode, format: FormatSpec): void {
+  const label = format.adLabel?.trim();
+  if (!label || frame.children.some((child) => child.name === "ad-label")) return;
+  const pad = safeInsets(format.widthPx, format.heightPx, format);
+  const wrap = figma.createFrame();
+  wrap.name = "ad-label";
+  wrap.clipsContent = true;
+  wrap.fills = [{ type: "SOLID", color: { r: 0, g: 0, b: 0 }, opacity: 0.55 }];
+  const text = figma.createText();
+  text.name = "ad-label";
+  text.fontName = uiFont("Regular");
+  text.characters = label;
+  text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+  text.textAlignHorizontal = "LEFT";
+  wrap.appendChild(text);
+  const inset = 3;
+  text.x = inset;
+  text.y = inset;
+  const maxW = Math.max(8, Math.min(frame.width - 4, Math.round(frame.width * 0.46)));
+  const maxH = Math.max(8, Math.min(frame.height - 4, Math.round(Math.max(frame.height * 0.16, 18))));
+  const limits = typeLimits(format.widthPx, format.heightPx).disclaimer;
+  fitText(text, Math.max(4, maxW - inset * 2), Math.max(4, maxH - inset * 2), Math.min(limits.max, 14), 4);
+  wrap.resize(
+    Math.max(4, Math.min(frame.width - 4, Math.ceil(text.width + inset * 2))),
+    Math.max(4, Math.min(frame.height - 4, Math.ceil(text.height + inset * 2))),
+  );
+  frame.appendChild(wrap);
+  const age = frame.children.find((child) => child.name === "age-mark");
+  let x = frame.width - pad.right - wrap.width;
+  let y = pad.top;
+  if (age && x < age.x + age.width && x + wrap.width > age.x && y < age.y + age.height && y + wrap.height > age.y) {
+    x = age.x - 4 - wrap.width;
+  }
+  if (x < 2) {
+    x = 2;
+    y = age ? Math.min(frame.height - wrap.height - 2, age.y + age.height + 4) : 2;
+  }
+  wrap.x = Math.max(2, Math.min(x, frame.width - wrap.width - 2));
+  wrap.y = Math.max(2, Math.min(y, frame.height - wrap.height - 2));
 }
 
 /** «18+» белым по фону, как логотип. Плашка — только поверх фото от модели. */
@@ -819,15 +1159,16 @@ function createAgeMark(format: FormatSpec, photo: boolean): FrameNode {
   return badge;
 }
 
-function tag(node: SceneNode, role: Role, slotW: number, slotH: number): void {
+function tag(node: SceneNode, role: string, slotW: number, slotH: number): void {
   node.setPluginData("slot", role);
   node.setPluginData("slotW", String(Math.round(slotW)));
   node.setPluginData("slotH", String(Math.round(slotH)));
 }
 
 function addGuide(frame: FrameNode, format: FormatSpec): void {
-  if (format.safePx <= 0) return;
-  const safe = safeBounds(format.widthPx, format.heightPx, format.safePx);
+  const pad = safeInsets(format.widthPx, format.heightPx, format);
+  if (pad.top <= 0 && pad.right <= 0 && pad.bottom <= 0 && pad.left <= 0) return;
+  const safe = safeBounds(format.widthPx, format.heightPx, pad);
   const guide = figma.createRectangle();
   guide.name = "_safe";
   guide.x = safe.x;
