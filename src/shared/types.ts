@@ -19,6 +19,11 @@ export interface FormatSpec {
   safeBottomPx?: number;
   safeLeftPx?: number;
   fileKind: FileKind;
+  /**
+   * Digital: подрядчик (площадка) из медиаплана — папка и префикс файла при сдаче клиенту.
+   * Пусто — берётся поле «Подрядчик» в плагине (свой список форматов из CSV).
+   */
+  contractor?: string;
   disclaimer: DisclaimerMode;
   defaultOn: boolean;
   hint?: string;

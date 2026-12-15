@@ -87,9 +87,10 @@ test("dooh folder is the pixel size", () => {
 test("digital name is contractor and size, not weight", () => {
   const banner = STARTER_FORMATS.find((format) => format.id === "dig-prg-300x250");
   if (!banner) throw new Error("no banner");
+  // Папка — подрядчик из медиаплана, поле «Подрядчик» его не подменяет.
   const [file] = filesFor(banner, "что угодно", "Мастерская");
-  eq(file.folder, "Мастерская");
-  eq(file.filename, "Мастерская_300x250.jpg");
+  eq(file.folder, "Programmatic");
+  eq(file.filename, "Programmatic_300x250.jpg");
   eq(banner.maxKb, 150);
 });
 
@@ -2384,4 +2385,29 @@ test("a generator failure still emits the master motion storyboard", () => {
 
 void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
   if (failed > 0) throw new Error(`${failed} failed`);
+});
+
+test("client delivery: static size folder with jpg and tiff, DOOH pixel folder with mp4, digital contractor folders", () => {
+  const ooh = STARTER_FORMATS.find((format) => format.channel === "ooh");
+  const dooh = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1152x576");
+  if (!ooh || !dooh) throw new Error("missing formats");
+  const still = filesFor(ooh, "Кредитная карта", "");
+  eq(still.length, 2);
+  eq(still[0].folder, ooh.sizeLabel);
+  eq(still[0].filename, `${ooh.sizeLabel}_Кредитная_карта_jpg.jpg`);
+  eq(still[1].filename, `${ooh.sizeLabel}_Кредитная_карта_tiff.tiff`);
+  const [film] = filesFor(dooh, "Кредитная карта", "");
+  eq(film.folder, "1152x576");
+  eq(film.filename, "1152x576_Кредитная_карта_mp4.mp4");
+  const owners = new Set<string>();
+  for (const format of STARTER_FORMATS.filter((item) => item.channel === "digital")) {
+    if (!format.contractor) throw new Error(`${format.id} has no contractor`);
+    const [file] = filesFor(format, "Кредитная карта", "");
+    eq(file.folder, format.contractor);
+    eq(file.filename, `${format.contractor}_${format.widthPx}x${format.heightPx}.${format.fileKind}`);
+    owners.add(file.folder);
+  }
+  for (const name of ["VK", "Avito", "Programmatic", "Банкирос", "Scanners"]) {
+    if (!owners.has(name)) throw new Error(`no ${name} folder`);
+  }
 });

@@ -1670,12 +1670,28 @@ ${settings.model}`;
       ageDigitPx: (_e = args.agePx) != null ? _e : stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0
     };
   }
+  var DIGITAL_CONTRACTORS = {
+    vk: "VK",
+    avito: "Avito",
+    prg: "Programmatic",
+    bankiros: "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441",
+    fm: "Formats_Media",
+    gnezdo: "Gnezdo",
+    rent: "Native_Rent",
+    scan: "Scanners"
+  };
+  function digitalContractorOf(id) {
+    var _a;
+    const key = (_a = /^dig-([a-z]+)-/.exec(id)) == null ? void 0 : _a[1];
+    return key ? DIGITAL_CONTRACTORS[key] : void 0;
+  }
   function banner(args) {
     var _a, _b, _c, _d, _e;
     return {
       id: args.id,
       channel: "digital",
       title: args.title,
+      contractor: digitalContractorOf(args.id),
       sizeLabel: (_a = args.sizeLabel) != null ? _a : `${args.width}x${args.height}`,
       widthPx: args.width,
       heightPx: args.height,
@@ -1931,10 +1947,10 @@ ${settings.model}`;
       hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7300, \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C. \u0412 \u0422\u0422 \u0443 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043F\u0440\u043E\u0447\u0435\u0440\u043A. \u0417\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u0432 \u0446\u0435\u043D\u0442\u0440\u0435: \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443 \u043C\u043E\u0436\u0435\u0442 \u0441\u0440\u0435\u0437\u0430\u0442\u044C\u0441\u044F \u0434\u043E 10%, \u043F\u043E \u0431\u043E\u043A\u0430\u043C \u043D\u0435\u0442.",
       adLabel: AD_LABEL
     }),
-    banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, fileKind: "svg", maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+    banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
     banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG. \u0422\u0422 Scanners, \u0441\u0442\u0440. 8: \u0440\u0430\u0437\u043C\u0435\u0440\u0430 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430 \u0438 \u0432\u044B\u0441\u043E\u0442\u044B \u0431\u0443\u043A\u0432\u044B \u043D\u0435\u0442. \u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0430\u044E\u0449\u0430\u044F \u043D\u0430\u0431\u0438\u0432\u043A\u0430 \u2014 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430 (\u0432\u043A\u043B\u0430\u0434\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB).", adLabel: AD_LABEL })
   ];
   var AI = [
@@ -2076,11 +2092,13 @@ ${settings.model}`;
     const id = String((_g = record.id) != null ? _g : `${channel}-${sizeLabel}-${line}`).trim();
     const defaultOn = blank(record.defaultOn) ? true : truthy(record.defaultOn);
     const hint = blank(record.hint) ? void 0 : String(record.hint);
-    return {
+    const contractor = blank(record.contractor) ? void 0 : String(record.contractor).trim();
+    return __spreadProps(__spreadValues({
       id,
       channel,
       title,
-      sizeLabel,
+      sizeLabel
+    }, channel === "digital" && contractor ? { contractor } : {}), {
       widthPx,
       heightPx,
       safePx,
@@ -2088,7 +2106,7 @@ ${settings.model}`;
       disclaimer,
       defaultOn,
       hint
-    };
+    });
   }
   function readChannel(value, line) {
     const key = String(value != null ? value : "").trim().toLowerCase().replace(/ё/g, "\u0435");
@@ -2801,7 +2819,7 @@ ${settings.model}`;
         }
       ];
     }
-    const owner = sanitizeFilePart(contractor);
+    const owner = sanitizeFilePart(format.contractor || contractor);
     const base = sourceNote(format);
     const note = deliveryNote(format, base).trim();
     return [
@@ -5176,7 +5194,7 @@ ${route}`, settings.size, settings.apiMode);
       source = resolved.source;
       if (masters.length === 0 && artMaster) throw new Error(NO_CONTRACTOR_MASTERS);
     }
-    if (request.formats.some((format) => format.channel === "digital") && !contractor) {
+    if (request.formats.some((format) => format.channel === "digital" && !format.contractor) && !contractor) {
       throw new Error("\u0414\u043B\u044F digital \u043D\u0443\u0436\u043D\u043E \u0438\u043C\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430: \u043E\u043D\u043E \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u043F\u0430\u043F\u043A\u043E\u0439 \u0438 \u043F\u0440\u0435\u0444\u0438\u043A\u0441\u043E\u043C \u0444\u0430\u0439\u043B\u0430");
     }
     const page = await ensurePage();

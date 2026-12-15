@@ -121,7 +121,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     if (masters.length === 0 && artMaster) throw new Error(NO_CONTRACTOR_MASTERS);
   }
 
-  if (request.formats.some((format) => format.channel === "digital") && !contractor) {
+  if (request.formats.some((format) => format.channel === "digital" && !format.contractor) && !contractor) {
     throw new Error("Для digital нужно имя подрядчика: оно становится папкой и префиксом файла");
   }
 
