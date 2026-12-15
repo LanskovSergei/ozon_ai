@@ -1120,10 +1120,11 @@ ${settings.model}`;
     if (width / height > SPLIT_RATIO) return "split";
     return "stack";
   }
-  function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0) {
+  function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0, edges) {
     if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
       return { x: legal.x + legal.w + gap, y: legal.y };
     }
+    if (edges) return { x: Math.max(0, frameW - edges.right - ageW), y: Math.max(0, edges.top) };
     const margin = Math.max(8, Math.round(frameW * 0.03));
     const y = frameH > ageH + 8 ? Math.max(8, Math.round(frameH * 0.045)) : 0;
     return { x: Math.max(0, frameW - margin - ageW), y };
@@ -1209,7 +1210,7 @@ ${settings.model}`;
       const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
       const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
       let legalW = Math.max(8, legalRight - marginL);
-      const edge = Math.round(pad.bottom);
+      const edge = Math.round(Math.max(pad.bottom, marginV));
       const rowType = typeLimits(W, H, "row");
       const readable = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : ((_b = input.legalChars) != null ? _b : 0) > 0 ? rowType.disclaimer.min : 0;
       const measure = (zoneW, font) => {
@@ -1273,7 +1274,7 @@ ${settings.model}`;
       const stated = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : Math.max(8, Math.round(Math.min(W, H) * 0.02));
       const textNeed = input.legal ? legalTextHeight((_c = input.legalChars) != null ? _c : 0, stated, fullW) : 0;
       const legalH = input.legal ? Math.max(areaH, Math.min(Math.max(textNeed, areaH), capH)) : 0;
-      const edge = Math.round(pad.bottom > 0 ? pad.bottom : 20);
+      const edge = marginB;
       const room = Math.max(1, H - edge - legalH - gap - textY2);
       const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
       const beside = W / H < 1.7;
@@ -1313,13 +1314,16 @@ ${settings.model}`;
     };
   }
   function cardMetrics(plan, input) {
-    var _a, _b;
+    var _a, _b, _c;
     const W = Math.max(1, input.width);
     const H = Math.max(1, input.height);
     const legalH = plan.legal ? (_a = plan.legal.fixedH) != null ? _a : plan.legal.minH : 0;
     const legalY = plan.legal ? (_b = plan.legal.fixedY) != null ? _b : Math.max(0, plan.legal.bottom - legalH) : H;
     const legalBox = plan.legal ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) } : null;
-    const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H);
+    const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H, {
+      right: (_c = plan.marginRight) != null ? _c : plan.margin,
+      top: plan.logo.y + (plan.logo.h - input.ageH) / 2
+    });
     const blocks = [
       { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
       { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
@@ -3539,7 +3543,7 @@ ${prompt}`;
     await figma.loadFontAsync(FALLBACK);
   }
   function fitText(node, boxWidth, boxHeight, maxPx, minPx) {
-    if (node.fontName === figma.mixed) node.fontName = FALLBACK;
+    if (node.hasMissingFont) node.fontName = FALLBACK;
     node.textAlignHorizontal = "LEFT";
     node.textAutoResize = "HEIGHT";
     node.lineHeight = { unit: "PERCENT", value: 110 };
@@ -5923,7 +5927,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
   }
   var TEXT_ROLES = ["headline", "subhead", "cta"];
   function composeFrame(frame, format, pending2, age, photo, masterW, masterH, warnings) {
-    var _a, _b, _c, _d;
+    var _a, _b, _c, _d, _e;
     const W = format.widthPx;
     const H = format.heightPx;
     const logos = pending2.filter((item) => item.role === "logo" && !isLogoMark(item.node.name));
@@ -6017,7 +6021,8 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
         W,
         plan.text.y,
         plan.gap,
-        H
+        H,
+        { right: (_d = plan.marginRight) != null ? _d : plan.margin, top: plan.logo.y + (plan.logo.h - age.height) / 2 }
       );
       age.x = spot.x;
       age.y = spot.y;
@@ -6055,7 +6060,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
         const placed = placeLayer(item.box, masterW, masterH, W, H, !item.plate, item.plate ? 0 : format.safePx);
         placeScaled(item, frame, placed);
         if (item.plate) item.node.setPluginData("plate", "1");
-        const slot = (_d = item.role) != null ? _d : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
+        const slot = (_e = item.role) != null ? _e : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
         if (slot) tag(item.node, slot, item.node.width, item.node.height);
       } catch (error) {
         fail(item, error);
@@ -6312,10 +6317,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
     if (text.height > floor + 0.5 && zone.fixedH == null) {
       size = fitText(text, innerW, Math.max(4, zone.maxH - pad * 2), max, minPx);
     }
-    const bold = uiFont("Bold");
-    for (const range of legalBoldRanges(text.characters)) {
-      if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
-    }
+    boldLegal(text);
     const room = zone.fixedH != null ? zone.fixedH - pad * 2 : Math.max(floor, Math.min(zone.maxH - pad * 2, text.height));
     const ttFloor = hardCap ? minPx : Math.max(4, legalFloorOf(format));
     while (text.height > room + 0.5 && size > ttFloor) {
@@ -6332,6 +6334,12 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
     wrap.y = Math.max(0, zone.bottom - band);
     tag(wrap, "disclaimer", zone.w, band);
     return wrap;
+  }
+  function boldLegal(text) {
+    const bold = uiFont("Bold");
+    for (const range of legalBoldRanges(text.characters)) {
+      if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
+    }
   }
   function hexColor2(hex) {
     const value = parseInt(hex.replace("#", ""), 16);
@@ -6371,7 +6379,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
       return;
     }
     const logo = frame.children.find((child) => child.getPluginData("slot") === "logo");
-    const margin = Math.max(8, Math.round(frame.width * 0.03));
+    const margin = logo ? Math.max(0, logo.x) : Math.max(8, Math.round(frame.width * 0.03));
     const y = logo ? logo.y + (logo.height - age.height) / 2 : Math.max(8, Math.round(frame.height * 0.045));
     moveBoxTo(age, frame, Math.max(0, frame.width - margin - age.width), Math.max(0, y));
   }
@@ -6498,6 +6506,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
     if (label) {
       fitText(label, innerW, Math.max(8, Math.round(innerH * 0.3)), 12, 5);
       fitText(legal, innerW, Math.max(4, innerH - label.height - 2), Math.max(floor, 14), floor);
+      boldLegal(legal);
       legal.x = 0;
       legal.y = 0;
       label.x = 0;
@@ -6505,6 +6514,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
       return;
     }
     fitText(legal, innerW, innerH, Math.max(floor, 14), floor);
+    boldLegal(legal);
     legal.x = 0;
     legal.y = 0;
   }
@@ -6549,6 +6559,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
       const pad = Math.max(0, text.x);
       const size = text.fontSize === figma.mixed ? 12 : text.fontSize;
       fitText(text, Math.max(4, wrap.width - pad * 2), Math.max(4, wrap.height - pad), size, 4);
+      boldLegal(text);
       text.x = pad;
       text.y = pad;
     }

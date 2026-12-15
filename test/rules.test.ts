@@ -1031,7 +1031,7 @@ test("disclaimer text is bottom-aligned and the last line sits on the inset", ()
   eq(dbsSeat.gapUnderLastLine, dbsGap);
   if (dbsSeat.textY <= dbsBottom - dbsBand + 1) throw new Error("2160 text sits on the top of the band");
 
-  // ТТ-1 Russ: DBB 1440×720 — буква 20 px, 18+ 35 px. Полоса шире 75% и сидит на safePx 20.
+  // ТТ-1 Russ: DBB 1440×720 — буква 20 px, 18+ 35 px. Полоса шире 75% и сидит на поле логотипа.
   // 20 px в эту полосу не входят: одна серая справка, карточка не сжимается до марки.
   const dbb = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-5");
   if (!dbb) throw new Error("missing 1440×720");
@@ -1045,12 +1045,14 @@ test("disclaimer text is bottom-aligned and the last line sits on the inset", ()
   if (!dbbPlan.legal || dbbPlan.legal.fixedY == null || dbbPlan.legal.fixedH == null) throw new Error("1440 lost the band");
   eq(dbbPlan.composition, "split");
   if (dbbPlan.legal.w < 1440 * 0.75) throw new Error(`legal is not full width: ${dbbPlan.legal.w}`);
-  eq(720 - (dbbPlan.legal.fixedY + dbbPlan.legal.fixedH), 20);
+  const dbbGap = 720 - (dbbPlan.legal.fixedY + dbbPlan.legal.fixedH);
+  eq(dbbGap, dbbPlan.marginBottom);
+  eq(dbbPlan.marginBottom, dbbPlan.logo.x);
   const fitted = fittedLegalFont(dbsChars, dbbPlan.legal.w, dbbPlan.legal.fixedH, 40);
   if (fitted >= 40) throw new Error(`20px letter unexpectedly fits at ${fitted}`);
   const dbbSeat = disclaimerTextAnchor(720, { y: dbbPlan.legal.fixedY, h: dbbPlan.legal.fixedH }, 40);
   eq(dbbSeat.align, "BOTTOM");
-  eq(dbbSeat.gapUnderLastLine, 20);
+  eq(dbbSeat.gapUnderLastLine, dbbGap);
   if (dbbSeat.textY <= dbbPlan.legal.fixedY + 1) throw new Error("1440 text sits on the top of the band");
   const judged = wideLetterCeiling("Формат вмещает карточку не больше 20% кадра", 13, 20, true, false);
   if (judged.remark) throw new Error("1440 must stay one grey note, without a counted warning");
@@ -1061,7 +1063,8 @@ test("programmatic 1280×720 disclaimer clears the cut on the DBB safe field and
   const format = STARTER_FORMATS.find((item) => item.id === "dig-prg-1280x720");
   if (!format) throw new Error("missing dig-prg-1280x720");
   eq(LEGAL_INK, "#FFFFFF");
-  // Своего поля у 1280×720 нет. 20 px — safePx DBB 1440×720, не отступ логотипа.
+  // Своего поля у 1280×720 нет. Брендбук: поле со всех сторон = высота логотипа,
+  // поэтому низ плашки на том же поле, что логотип слева.
   eq(format.safePx, 0);
   if (format.safeBottomPx != null) throw new Error("1280×720 grew its own bottom field");
   const chars = disclaimerText("digital").length;
@@ -1080,10 +1083,9 @@ test("programmatic 1280×720 disclaimer clears the cut on the DBB safe field and
   if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("1280×720 lost the disclaimer band");
   const bottom = plan.legal.fixedY + plan.legal.fixedH;
   const gap = format.heightPx - bottom;
-  eq(gap, 20);
-  eq(bottom, 700);
+  eq(gap, plan.marginBottom);
+  eq(gap, plan.logo.x);
   if (plan.legal.bottom !== bottom) throw new Error(`disclaimer bottom ${plan.legal.bottom} is not the band edge`);
-  if (gap >= plan.marginBottom - 0.5) throw new Error(`disclaimer reused the logo margin ${plan.marginBottom}px`);
   if (plan.legal.x > format.widthPx * 0.08) throw new Error(`disclaimer is not at the left margin, x=${plan.legal.x}`);
   const mid = plan.legal.fixedY + plan.legal.fixedH / 2;
   if (Math.abs(mid - format.heightPx / 2) < format.heightPx * 0.2) throw new Error("disclaimer is centered in the frame");
@@ -1124,7 +1126,9 @@ test("scanners 728×90 headline stays within the strip grid and clears the discl
   }, format.disclaimerMinPx ?? 0);
   if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("728×90 lost the disclaimer");
   const gap = format.heightPx - (plan.legal.fixedY + plan.legal.fixedH);
-  if (gap > 0.5) throw new Error(`disclaimer bottom inset is ${gap}px`);
+  // Низ полосы на том же поле, что верх логотипа: текст не прилипает к краю кадра.
+  if (Math.abs(gap - plan.logo.y) > 0.5) throw new Error(`disclaimer bottom inset ${gap}px, top ${plan.logo.y}px`);
+  if (gap < 2) throw new Error(`disclaimer sits on the frame edge: ${gap}px`);
   if (plan.legal.x > 24) throw new Error(`disclaimer is not bottom-left, x=${plan.legal.x}`);
   if (plan.legal.x + plan.legal.w / 2 > format.widthPx * 0.5) throw new Error("disclaimer is centered");
   if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline overlaps the disclaimer");
@@ -1144,7 +1148,8 @@ test("scanners 728×90 headline stays within the strip grid and clears the discl
   if (digit < 9 || digit > 11) throw new Error(`18+ digit ${digit}px`);
   let font = limits.headline.max;
   while (font > 1 && font * 1.1 > plan.text.h + 0.5) font -= 1;
-  eq(font, 32);
+  // Нижнее поле полосы (7 px) забирает 2 px у заголовка: 30 px вместо 32.
+  eq(font, 30);
   if (font <= used) throw new Error(`headline ${font}px is not larger than the disclaimer`);
   if (!headlineFits("Кредитная карта", plan.text.w, plan.text.h, font)) {
     throw new Error(`headline at ${font}px does not fit ${Math.round(plan.text.w)}×${Math.round(plan.text.h)}`);
@@ -2338,3 +2343,18 @@ test("KV cell stays clear of the subhead and the button, not only the headline",
 });
 
 if (failed > 0) throw new Error(`${failed} failed`);
+
+test("18+ sits on the logo margin on the right, not on 3% of the width", () => {
+  const plan = planFrame({
+    width: 1280, height: 720, safePx: 0, logoAspect: 6.5, stackedLogo: false, ageW: 40, ageH: 30, legal: true,
+    legalFontPx: 0, legalChars: disclaimerText("digital").length,
+  }, 0);
+  const seat = ageSeat(plan.composition, 40, 30, null, 1280, plan.text.y, plan.gap, 720, {
+    right: plan.marginRight,
+    top: plan.logo.y + (plan.logo.h - 30) / 2,
+  });
+  eq(1280 - (seat.x + 40), plan.logo.x);
+  if (Math.abs(seat.y + 15 - (plan.logo.y + plan.logo.h / 2)) > 0.5) throw new Error(`18+ left the logo line at y=${seat.y}`);
+  const legacy = ageSeat(plan.composition, 40, 30, null, 1280, plan.text.y, plan.gap, 720);
+  if (1280 - (legacy.x + 40) === plan.logo.x) throw new Error("the default seat should differ, or the test proves nothing");
+});

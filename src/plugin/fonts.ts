@@ -59,7 +59,9 @@ export async function loadTreeFonts(roots: SceneNode[]): Promise<void> {
 }
 
 export function fitText(node: TextNode, boxWidth: number, boxHeight: number, maxPx: number, minPx: number): number {
-  if (node.fontName === figma.mixed) node.fontName = FALLBACK;
+  // Смешанный шрифт (полужирные даты, сайт и банк в дисклеймере) сохраняется.
+  // Inter ставится только если какого-то шрифта нет в Figma.
+  if (node.hasMissingFont) node.fontName = FALLBACK;
   node.textAlignHorizontal = "LEFT";
   node.textAutoResize = "HEIGHT";
   node.lineHeight = { unit: "PERCENT", value: 110 };

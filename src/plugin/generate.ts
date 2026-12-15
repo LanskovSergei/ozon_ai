@@ -1248,6 +1248,7 @@ function composeFrame(
       plan.text.y,
       plan.gap,
       H,
+      { right: plan.marginRight ?? plan.margin, top: plan.logo.y + (plan.logo.h - age.height) / 2 },
     );
     age.x = spot.x;
     age.y = spot.y;
@@ -1598,10 +1599,7 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
   if (text.height > floor + 0.5 && zone.fixedH == null) {
     size = fitText(text, innerW, Math.max(4, zone.maxH - pad * 2), max, minPx);
   }
-  const bold = uiFont("Bold");
-  for (const range of legalBoldRanges(text.characters)) {
-    if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
-  }
+  boldLegal(text);
   const room = zone.fixedH != null ? zone.fixedH - pad * 2 : Math.max(floor, Math.min(zone.maxH - pad * 2, text.height));
   // На широком кадре полоса ограничена, чтобы карточка осталась крупной:
   // кегль может опуститься ниже ТТ. На остальных кадрах ниже ТТ не идём.
@@ -1620,6 +1618,14 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
   wrap.y = Math.max(0, zone.bottom - band);
   tag(wrap, "disclaimer", zone.w, band);
   return wrap;
+}
+
+/** Даты, сайт и банк в дисклеймере полужирные, остальное — обычное начертание бренда. */
+function boldLegal(text: TextNode): void {
+  const bold = uiFont("Bold");
+  for (const range of legalBoldRanges(text.characters)) {
+    if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
+  }
 }
 
 function hexColor(hex: string): RGB {
@@ -1669,7 +1675,8 @@ function seatAgeOnLegal(frame: FrameNode): void {
     return;
   }
   const logo = frame.children.find((child) => child.getPluginData("slot") === "logo");
-  const margin = Math.max(8, Math.round(frame.width * 0.03));
+  // Поле справа = поле логотипа слева: 18+ и логотип симметричны по краям.
+  const margin = logo ? Math.max(0, logo.x) : Math.max(8, Math.round(frame.width * 0.03));
   const y = logo ? logo.y + (logo.height - age.height) / 2 : Math.max(8, Math.round(frame.height * 0.045));
   moveBoxTo(age, frame, Math.max(0, frame.width - margin - age.width), Math.max(0, y));
 }
@@ -1802,6 +1809,7 @@ function packLegalBand(wrap: FrameNode, format: FormatSpec): void {
   if (label) {
     fitText(label, innerW, Math.max(8, Math.round(innerH * 0.3)), 12, 5);
     fitText(legal, innerW, Math.max(4, innerH - label.height - 2), Math.max(floor, 14), floor);
+    boldLegal(legal);
     legal.x = 0;
     legal.y = 0;
     label.x = 0;
@@ -1809,6 +1817,7 @@ function packLegalBand(wrap: FrameNode, format: FormatSpec): void {
     return;
   }
   fitText(legal, innerW, innerH, Math.max(floor, 14), floor);
+  boldLegal(legal);
   legal.x = 0;
   legal.y = 0;
 }
@@ -1860,6 +1869,7 @@ function keepFrameLegal(frame: FrameNode, format: FormatSpec): void {
     const pad = Math.max(0, text.x);
     const size = text.fontSize === figma.mixed ? 12 : text.fontSize;
     fitText(text, Math.max(4, wrap.width - pad * 2), Math.max(4, wrap.height - pad), size, 4);
+    boldLegal(text);
     text.x = pad;
     text.y = pad;
   }
