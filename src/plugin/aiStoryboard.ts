@@ -1,7 +1,8 @@
 import { BRAND_COLORS } from "../shared/brand";
 import {
   AI_FILM,
-  AI_MOTION_FRAME,
+  filmFor,
+  motionFrameName,
   stillFailure,
   AI_STILL_NEED_KEY,
   AI_SUBTITLE_BAR,
@@ -13,6 +14,7 @@ import {
   shotSubtitle,
   stillRole,
   totalDurationSec,
+  type AiFilm,
   type AiShot,
 } from "../shared/aiFilm";
 import { filesFor, layerNameFor } from "../shared/naming";
@@ -22,6 +24,9 @@ import { fitText, uiFont } from "./fonts";
 const WHITE: RGB = { r: 1, g: 1, b: 1 };
 /** Тёплый фон, если стилла нет. Картинку ролика плагин не рисует вектором. */
 const ROOM = "#F6F1E8";
+
+/** Ролик текущей сборки: AI-ролик по ТЗ или DOOH из мастера (layout). Ставит buildAiStoryboard. */
+let film: AiFilm = AI_FILM;
 
 export interface PlacedLayer {
   id: string;
@@ -40,7 +45,8 @@ export function buildAiStoryboard(
   const files = filesFor(format, campaign, contractor);
   const delivery = files[0];
   const stem = layerNameFor(files);
-  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? [], missingKey, failure, layout));
+  film = filmFor(layout);
+  const shots = film.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? [], missingKey, failure, layout));
   return [wrapMotionStage(shots, !layout), drawShotList(stem, delivery.filename, missingKey, layout)];
 }
 
@@ -48,15 +54,16 @@ export function buildAiStoryboard(
 function wrapMotionStage(shots: FrameNode[], showCues: boolean): FrameNode {
   const stage = figma.createFrame();
   figma.currentPage.appendChild(stage);
-  const width = shots[0]?.width ?? AI_FILM.width;
-  const height = shots[0]?.height ?? AI_FILM.height;
+  const width = shots[0]?.width ?? film.width;
+  const height = shots[0]?.height ?? film.height;
   stage.resize(width, height);
   stage.clipsContent = true;
-  stage.name = AI_MOTION_FRAME;
+  stage.name = motionFrameName(film);
+  stage.setPluginData("film", film.id);
   stage.fills = [{ type: "SOLID", color: rgb(ROOM) }];
   stage.setPluginData("pack", "motion");
   stage.setPluginData("mode", "motion");
-  stage.setPluginData("durationSec", String(totalDurationSec()));
+  stage.setPluginData("durationSec", String(totalDurationSec(film.shots)));
   for (const shot of shots) {
     stage.appendChild(shot);
     shot.x = 0;
@@ -64,7 +71,7 @@ function wrapMotionStage(shots: FrameNode[], showCues: boolean): FrameNode {
     shot.setPluginData("mode", "motion");
   }
   if (showCues) {
-    AI_FILM.cues.forEach((cue, index) => {
+    film.cues.forEach((cue, index) => {
       makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
     });
   }
@@ -72,9 +79,9 @@ function wrapMotionStage(shots: FrameNode[], showCues: boolean): FrameNode {
 }
 
 function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, layers: readonly PlacedLayer[], missingKey: boolean, failure: string, layout: boolean): FrameNode {
-  const width = AI_FILM.width;
-  const height = AI_FILM.height;
-  const subtitle = shotSubtitle(shot);
+  const width = film.width;
+  const height = film.height;
+  const subtitle = shotSubtitle(shot, film);
   const hasStill = layers.length > 0;
   const frame = figma.createFrame();
   figma.currentPage.appendChild(frame);
@@ -121,9 +128,9 @@ export function paintShotSubtitle(frame: FrameNode): void {
 
 /** Планы от дальнего к ближнему. Субтитры и логотип лежат выше: их добавляют после. */
 function placeLayers(frame: FrameNode, placed: readonly PlacedLayer[], shot: AiShot): void {
-  const box = parallaxFrame(AI_FILM.width, AI_FILM.height);
+  const box = parallaxFrame(film.width, film.height);
   const byId = new Map(placed.map((item) => [item.id, item.hash]));
-  for (const layer of depthLayers(shot)) {
+  for (const layer of depthLayers(shot, film)) {
     const hash = byId.get(layer.id);
     if (!hash) continue;
     const node = figma.createRectangle();
@@ -143,7 +150,7 @@ function paintNeedKey(frame: FrameNode, missingKey: boolean, failure: string): v
   placeText(frame, "still-status", missingKey ? AI_STILL_NEED_KEY : stillFailure(failure), {
     x: margin,
     y: 720,
-    width: AI_FILM.width - margin * 2,
+    width: film.width - margin * 2,
     maxHeight: 760,
     size: 28,
     min: 16,
@@ -161,7 +168,7 @@ function drawShotList(stem: string, deliveryFile: string, missingKey: boolean, l
   frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
   frame.setPluginData("pack", "shotlist");
   frame.setPluginData("deliveryFile", deliveryFile);
-  placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey, layout), {
+  placeText(frame, "shot-list", shotListText(deliveryFile, film, missingKey, layout), {
     x: 48,
     y: 48,
     width: 864,
@@ -186,9 +193,9 @@ function makeSubtitleBar(parent: FrameNode, text: string, role?: string): FrameN
   bar.cornerRadius = Math.round(bar.height / 2);
   label.x = Math.round((bar.width - label.width) / 2);
   label.y = Math.round((bar.height - label.height) / 2);
-  bar.x = Math.round((AI_FILM.width - bar.width) / 2);
-  const bandTop = AI_FILM.height - AI_SUBTITLE_BAR_H;
-  bar.y = Math.max(bandTop, Math.min(bandTop + Math.round((AI_SUBTITLE_BAR_H - bar.height) / 2), AI_FILM.height - bar.height - 16));
+  bar.x = Math.round((film.width - bar.width) / 2);
+  const bandTop = film.height - AI_SUBTITLE_BAR_H;
+  bar.y = Math.max(bandTop, Math.min(bandTop + Math.round((AI_SUBTITLE_BAR_H - bar.height) / 2), film.height - bar.height - 16));
   if (role) bar.setPluginData("anim", role);
   return bar;
 }
@@ -243,7 +250,7 @@ function subtitleLines(characters: string): string {
 
 function placeSubtitle(bar: FrameNode, characters: string): TextNode {
   const lines = subtitleLines(characters).split("\n");
-  const maxWidth = AI_FILM.width - 80 - 56;
+  const maxWidth = film.width - 80 - 56;
   let size = 32;
   const measure = (line: string, fontSize: number) => {
     const probe = figma.createText();

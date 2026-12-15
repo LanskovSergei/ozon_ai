@@ -5,7 +5,7 @@ import { parseFormats, STARTER_FORMATS } from "../src/shared/formats";
 import { ageFontFloor, ageSeat, achievableCard, aspectOf, brandKvCell, cardMissesRoom, compositionOf, containBox, extendToEdges, headlineColumnFont, headlineFits, kvContained, kvDeadBandIssue, kvShareIssue, kvWindowIssue, legalFontFloor, legalTextHeight, fittedLegalFont, logoLeftInset, masterCardBox, placeCard, placeKv, placeLogoCluster, disclaimerBarBox, DISCLAIMER_TEXT_ALIGN, disclaimerTextAnchor, edgeMarginPx, fillCluster, fitCluster, growDisclaimerBox, needsReflow, placeVisual, planFrame, safeBounds, safeInsets, shiftLogoBlock, typeLimits, visualZone, wideStampIssue, X_HEIGHT_SHARE, DIGIT_HEIGHT_SHARE } from "../src/shared/layout";
 import { buildGeometryReport } from "../src/shared/geometryReport";
 import { chooseContractorMasters, contractorMasterKind, diagramRefusal, DOCUMENT_MASTER_SOURCE, isFallbackMasterName, isLayoutDiagram, masterPageNote, NO_CONTRACTOR_MASTERS, SELECT_MASTERS_COPY, selectionBlockReason } from "../src/shared/masters";
-import { AI_FILM, AI_LAYOUT_PLAYBACK, AI_PLAYBACK, AI_STILL_FAILED, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, PARALLAX, PARALLAX_ALPHA, PARALLAX_BATCH, PARALLAX_LOCK, afterTimeoutMs, depthLayers, filmAnimClips, filmMasterPick, filmPlateCovers, filmPosterBoxes, filmStillCacheKey, fullPrompt, kvLayerRole, kvMotionPlace, kvPoseKeepsLayer, layerPrompt, logoClearBox, parallaxFrame, parallaxPose, placeFilmPlate, playableShotName, shotFrameName, shotListText, shotOpacityKeys, shotSubtitle, stillFailure, stillRole, subtitleOpacityKeys, toSrt, totalDurationSec, turnedSize, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
+import { AI_FILM, DOOH_FILM, filmFor, filmById, motionFrameName, AI_LAYOUT_PLAYBACK, AI_PLAYBACK, AI_STILL_FAILED, AI_STILL_NEED_KEY, AI_STILL_RATIO, AI_SUBTITLE_BAR, AI_SUBTITLE_BAR_H, AI_WORDMARK, PARALLAX, PARALLAX_ALPHA, PARALLAX_BATCH, PARALLAX_LOCK, afterTimeoutMs, depthLayers, filmAnimClips, filmMasterPick, filmPlateCovers, filmPosterBoxes, filmStillCacheKey, fullPrompt, kvLayerRole, kvMotionPlace, kvPoseKeepsLayer, layerPrompt, logoClearBox, parallaxFrame, parallaxPose, placeFilmPlate, playableShotName, shotFrameName, shotListText, shotOpacityKeys, shotSubtitle, stillFailure, stillRole, subtitleOpacityKeys, toSrt, totalDurationSec, turnedSize, voiceoverText, wordsPerSecond, type AnimProperty } from "../src/shared/aiFilm";
 import { allowedOpenRouterVideoUrl, baseUrlFieldValue, buildFilmImageRequest, buildGeminiRequest, buildSeedanceRequest, DEFAULT_AI, describeThrown, FILM_IMAGE_MODELS, filmImageSentStatus, formatApiError, imageHostOf, isOpenRouterHost, OPENROUTER_ROUTE_NOTE, openRouterModelId, parseSeedanceJob, redactSecret, requestsFilmImages, requestsPaidStills, requestsSeedance, seedanceDownloadUrl, seedanceNotInsertedStatus, seedancePlacedStatus, SEEDANCE_MODEL, SEEDANCE_SENT, withRouteNote, withSavedApiKey } from "../src/shared/ai";
 import { fetchGemini } from "../src/plugin/geminiHttp";
 import { fetchFilmImage } from "../src/plugin/filmImages";
@@ -448,12 +448,13 @@ test("broken channel is rejected", () => {
   if (!threw) throw new Error("expected a parse error");
 });
 
-test("ai storyboard matches Master_KK-140day and stays within 10s", () => {
+test("dooh film matches Master_KK-140day and stays within 10s", () => {
+  const AI_FILM = DOOH_FILM;
   eq(AI_FILM.shots.length, 3);
   eq(AI_FILM.width, 1080);
   eq(AI_FILM.height, 1920);
   eq(AI_FILM.logoFromSec, 0);
-  const total = totalDurationSec();
+  const total = totalDurationSec(AI_FILM.shots);
   if (total > AI_FILM.maxSec) throw new Error(String(total));
   eq(total, 5);
   eq(AI_FILM.cues.map((cue) => cue.text), [
@@ -463,7 +464,7 @@ test("ai storyboard matches Master_KK-140day and stays within 10s", () => {
   if (!AI_FILM.shots[0].action.includes("Кредитная карта")) throw new Error(AI_FILM.shots[0].action);
   if (!AI_FILM.shots[1].action.includes("до 140 дней")) throw new Error(AI_FILM.shots[1].action);
   if (!AI_FILM.shots[2].action.includes("до 140 дней")) throw new Error(AI_FILM.shots[2].action);
-  const spoken = voiceoverText();
+  const spoken = voiceoverText(AI_FILM.cues);
   if (!spoken.includes("140") || /мошен/.test(spoken) || spoken.includes("ОЦЕНИВАЙТЕ")) throw new Error(spoken);
   if (spoken.includes("Оформите карту")) throw new Error(spoken);
   const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
@@ -474,11 +475,11 @@ test("ai storyboard matches Master_KK-140day and stays within 10s", () => {
   eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_ролик_mp4_01_0.6s");
   eq(shotFrameName(stem, AI_FILM.shots[2]), "1080x1920_ролик_mp4_03_3.8s");
   eq(
-    playableShotName(stem, AI_FILM.shots[0], shotSubtitle(AI_FILM.shots[0])),
+    playableShotName(stem, AI_FILM.shots[0], shotSubtitle(AI_FILM.shots[0], AI_FILM)),
     "1080x1920_ролик_mp4_01_0.6s · Кредитная карта",
   );
   const hold = AI_FILM.shots[2];
-  const holdName = playableShotName(stem, hold, shotSubtitle(hold));
+  const holdName = playableShotName(stem, hold, shotSubtitle(hold, AI_FILM));
   if (!holdName.includes("3.8s")) throw new Error(holdName);
   if (!holdName.includes("до 140 дней")) throw new Error(holdName);
   eq(afterTimeoutMs(2), 2000);
@@ -488,7 +489,7 @@ test("ai storyboard matches Master_KK-140day and stays within 10s", () => {
   if (AI_PLAYBACK.includes("Prototype")) throw new Error(AI_PLAYBACK);
   if (/собирает scripts\/assemble-ai-film/.test(AI_PLAYBACK)) throw new Error(AI_PLAYBACK);
   let cursor = 0;
-  const filmLength = totalDurationSec();
+  const filmLength = totalDurationSec(AI_FILM.shots);
   for (let index = 0; index < AI_FILM.shots.length; index += 1) {
     const shot = AI_FILM.shots[index];
     const last = index === AI_FILM.shots.length - 1;
@@ -496,11 +497,11 @@ test("ai storyboard matches Master_KK-140day and stays within 10s", () => {
     const tail = keys[keys.length - 1];
     if (!tail || tail.value !== (last ? 1 : 0)) throw new Error(`cut ${shot.index}`);
     if (keys.some((key) => key.t > filmLength)) throw new Error(`past ${shot.index}`);
-    if (!shotSubtitle(shot)) throw new Error(`subtitle ${shot.index}`);
+    if (!shotSubtitle(shot, AI_FILM)) throw new Error(`subtitle ${shot.index}`);
     cursor += shot.durationSec;
   }
   if (Math.round(cursor * 1000) / 1000 !== filmLength) throw new Error(String(cursor));
-  const srt = toSrt();
+  const srt = toSrt(AI_FILM.cues);
   if (!srt.includes("00:00:00,080 --> 00:00:00,620")) throw new Error(srt);
   if (!srt.includes("00:00:00,620 --> 00:00:05,000")) throw new Error(srt);
   if (!srt.includes("Кредитная карта")) throw new Error(srt);
@@ -520,12 +521,70 @@ test("ai cues are readable at a natural pace and fit the film", () => {
   if (AI_FILM.logoFromSec > totalDurationSec() - 1) throw new Error("logo shows for less than a second");
 });
 
-test("ai shots follow the card entrance and never ask the model for a logo", () => {
+test("ai film follows the brief: fraud insurance, heroine, dome, voice, up to 10 s", () => {
+  eq(AI_FILM.id, "ai");
+  eq(AI_FILM.shots.length, 5);
+  const total = totalDurationSec(AI_FILM.shots);
+  if (total > 10) throw new Error(String(total));
+  const spoken = voiceoverText(AI_FILM.cues);
+  for (const part of ["Приятно откладывать деньги", "под защитой от мошенников", "страховка", "приложении Ozon Банка", "палочка"]) {
+    if (!spoken.includes(part)) throw new Error(`voice misses ${part}`);
+  }
+  if (spoken.includes("140") || spoken.includes("Кредитная карта")) throw new Error("credit-card master leaked into the AI film");
+  if (!/young woman/i.test(AI_FILM.character)) throw new Error(AI_FILM.character);
+  if (!/wand/i.test(AI_FILM.shots[1].prompt) || !/dome/i.test(AI_FILM.shots[2].prompt)) throw new Error("wand or dome missing");
+  if (!/smile/i.test(AI_FILM.shots[4].prompt) || !/for the logo/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
+  if (AI_FILM.logoFromSec <= 0 || AI_FILM.logoFromSec > total - 1) throw new Error("logo does not arrive at the end");
+  const angles = new Set(AI_FILM.shots.map((shot) => shot.angle));
+  eq(angles.size, AI_FILM.shots.length);
+  const clips = filmAnimClips(AI_FILM);
+  const roles = new Set(clips.map((clip) => clip.role));
+  for (const shot of AI_FILM.shots) {
+    const layers = depthLayers(shot, AI_FILM);
+    if (layers.length < 2) throw new Error(`shot ${shot.index} has ${layers.length} layers`);
+    if (layers[0].kind !== "plate") throw new Error(`shot ${shot.index} lacks a background plate`);
+    for (let index = 1; index < layers.length; index += 1) {
+      if (layers[index].z >= layers[index - 1].z) throw new Error(`shot ${shot.index} depth order`);
+    }
+    for (const layer of layers) {
+      if (!roles.has(stillRole(shot.index, layer.id))) throw new Error(`missing ${stillRole(shot.index, layer.id)}`);
+      if (layer.hero && !layerPrompt(layer, AI_FILM).includes(AI_FILM.character)) throw new Error(`${layer.id} lost the heroine`);
+    }
+  }
+  for (const role of ["kv-1-headline", "kv-3-coins", "kv-3-spiral"]) {
+    if (roles.has(role)) throw new Error(`master track ${role} in the AI film`);
+  }
+  const dome = clips.find((clip) => clip.role === "still-3-L3")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!dome || !(dome.keys[dome.keys.length - 1].value > dome.keys[0].value * 2)) throw new Error("dome does not grow");
+  const threats = clips.find((clip) => clip.role === "still-4-L3")?.tracks.find((item) => item.property === "TRANSLATION_X");
+  if (!threats || Math.abs(threats.keys[0].value) < 150) throw new Error("threats do not fly in");
+  const logo = clips.find((clip) => clip.role === "logo")?.tracks[0];
+  if (!logo || logo.keys[0].value !== 0 || logo.keys[logo.keys.length - 1].value !== 1) throw new Error("logo does not fade in");
+  for (let index = 1; index <= AI_FILM.cues.length; index += 1) {
+    if (!roles.has(`cue-${index}`)) throw new Error(`no subtitle cue-${index}`);
+  }
+});
+
+test("layout builds the DOOH master film, model stills build the AI film", () => {
+  eq(filmFor(true).id, "dooh-140");
+  eq(filmFor(false).id, "ai");
+  eq(filmById("dooh-140"), DOOH_FILM);
+  eq(filmById(""), AI_FILM);
+  if (motionFrameName(DOOH_FILM) === motionFrameName(AI_FILM)) throw new Error("the two films share a frame name");
+  if (totalDurationSec(DOOH_FILM.shots) !== 5) throw new Error("dooh master is not five seconds");
+  const dooh = shotListText("x.mp4", DOOH_FILM, false, true);
+  if (!dooh.includes("не AI-ролик")) throw new Error(dooh);
+  const ai = shotListText("x.mp4", AI_FILM);
+  if (!ai.includes("ГОЛОС ЗА КАДРОМ") || ai.includes("140")) throw new Error(ai);
+});
+
+test("dooh film shots follow the card entrance and never ask the model for a logo", () => {
+  const AI_FILM = DOOH_FILM;
   const angles = new Set(AI_FILM.shots.map((shot) => shot.angle));
   eq(angles.size, AI_FILM.shots.length);
   for (const shot of AI_FILM.shots) {
     if (shot.index < 3 && shot.durationSec > 1) throw new Error(`shot ${shot.index} entrance is too long`);
-    const prompt = fullPrompt(shot);
+    const prompt = fullPrompt(shot, AI_FILM);
     if (!prompt.includes(AI_FILM.character)) throw new Error("character anchor missing");
     if (!prompt.includes("#005AFF")) throw new Error("brand blue missing");
     if (/logo/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a logo`);
@@ -534,15 +593,15 @@ test("ai shots follow the card entrance and never ask the model for a logo", () 
   }
   if (!/stylized 3D/i.test(AI_FILM.style) || /flat vector/i.test(AI_FILM.style)) throw new Error(AI_FILM.style);
   if (!/credit card/i.test(AI_FILM.character) || /young woman/i.test(AI_FILM.character)) throw new Error(AI_FILM.character);
-  if (!/TV commercial/i.test(fullPrompt(AI_FILM.shots[0]))) throw new Error(fullPrompt(AI_FILM.shots[0]));
+  if (!/TV commercial/i.test(fullPrompt(AI_FILM.shots[0], AI_FILM))) throw new Error(fullPrompt(AI_FILM.shots[0], AI_FILM));
   for (const word of ["text", "letters", "logos", "watermark", "cropped card", "extra fingers", "deformed face"]) {
     if (!AI_FILM.negative.toLowerCase().includes(word)) throw new Error(`negative misses ${word}`);
   }
   if (!/credit card/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
   if (!/spiral/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
   if (!/neon/.test(AI_FILM.negative) || !/logos/.test(AI_FILM.negative)) throw new Error(AI_FILM.negative);
-  eq(shotSubtitle(AI_FILM.shots[0]), "Кредитная карта");
-  eq(shotSubtitle(AI_FILM.shots[2]), "до 140 дней");
+  eq(shotSubtitle(AI_FILM.shots[0], AI_FILM), "Кредитная карта");
+  eq(shotSubtitle(AI_FILM.shots[2], AI_FILM), "до 140 дней");
   eq(AI_WORDMARK, "Ozon Банк");
   eq(AI_SUBTITLE_BAR, "#005AFF");
   if (AI_SUBTITLE_BAR_H > 180) throw new Error("subtitle bar covers the picture");
@@ -557,7 +616,8 @@ test("ai shots follow the card entrance and never ask the model for a logo", () 
   if (tall.y + tall.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("tall logo overlaps the subtitle");
 });
 
-test("ai film parallax splits depth layers and keeps subtitles above a flat ken burns", () => {
+test("dooh film parallax splits depth layers and keeps subtitles above a flat ken burns", () => {
+  const AI_FILM = DOOH_FILM;
   eq(PARALLAX.ampX, 44);
   eq(PARALLAX.ampY, 14);
   eq(PARALLAX.dollyZ, 68);
@@ -576,21 +636,21 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   const plate = parallaxFrame(1080, 1920);
   if (plate.w <= 1080 || plate.h <= 1920) throw new Error("layer plate does not cover the frame");
   if (plate.x > 0 || plate.y > 0) throw new Error("layer plate is not centered");
-  const clips = filmAnimClips();
+  const clips = filmAnimClips(AI_FILM);
   const byRole = new Map(clips.map((clip) => [clip.role, clip]));
   for (const shot of AI_FILM.shots) {
-    const layers = depthLayers(shot);
+    const layers = depthLayers(shot, AI_FILM);
     if (layers.length < 3 || layers.length > 6) {
       throw new Error(`shot ${shot.index} has ${layers.length} layers`);
     }
     for (let index = 1; index < layers.length; index += 1) {
       if (layers[index].z >= layers[index - 1].z) throw new Error(`shot ${shot.index} depth order`);
     }
-    const prompt = layers.map((layer) => layerPrompt(layer)).join("\n");
+    const prompt = layers.map((layer) => layerPrompt(layer, AI_FILM)).join("\n");
     if (!prompt.includes(PARALLAX_LOCK)) throw new Error(`shot ${shot.index} lost the pixel lock`);
     if (/green screen|#00FF00/i.test(prompt)) throw new Error(`shot ${shot.index} asks for a green screen`);
     for (const layer of layers) {
-      const line = layerPrompt(layer);
+      const line = layerPrompt(layer, AI_FILM);
       if (layer.kind === "rgba" && !line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} is not a true RGBA plane`);
       if (layer.kind === "plate" && line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} background asks to be transparent`);
       if (layer.hero && !line.includes(AI_FILM.character)) throw new Error(`${layer.id} lost the card`);
@@ -2091,6 +2151,7 @@ test("a short wide letter that cannot sit beside the card is one grey notice", (
 });
 
 test("the layout film moves kv layers and keeps paid calls off", () => {
+  const AI_FILM = DOOH_FILM;
   if (DEFAULT_AI.filmStills || DEFAULT_AI.seedance) throw new Error("paid film flags default on");
   if (requestsPaidStills(DEFAULT_AI) || requestsSeedance({ ...DEFAULT_AI, apiKey: "sk-or-test" })) {
     throw new Error("default settings still request a paid film");

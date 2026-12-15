@@ -9,7 +9,7 @@ import { filesFor, layerNameFor } from "../shared/naming";
 import { isProtectedVisual, roleFromName, roleOf, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode, FormatSpec } from "../shared/types";
 import { describeThrown, filmImageChoice, filmImageSentStatus, FILM_IMAGE_MODELS, requestsPaidStills, requestsSeedance, seedanceApiRoot, seedanceNotInsertedStatus, seedancePlacedStatus, type AiSettings } from "../shared/ai";
-import { AI_FILM, AI_FILM_SECTION, AI_MOTION_FRAME, AI_PROTOTYPE_GESTURE, AI_STILL_NEED_KEY, AI_WORDMARK, filmMasterPick, filmStatus, fullPrompt, kvLayerRole, kvMotionPlace, masterLayoutAfterGeneratorStatus, masterMotionAfterGeneratorFailure, placeFilmPlate, shotListText, type KvMotionRole } from "../shared/aiFilm";
+import { AI_FILM, AI_FILM_SECTION, AI_MOTION_FRAME, DOOH_FILM, DOOH_MOTION_FRAME, filmFor, AI_PROTOTYPE_GESTURE, AI_STILL_NEED_KEY, AI_WORDMARK, filmMasterPick, filmStatus, fullPrompt, kvLayerRole, kvMotionPlace, masterLayoutAfterGeneratorStatus, masterMotionAfterGeneratorFailure, placeFilmPlate, shotListText, type KvMotionRole } from "../shared/aiFilm";
 import { keepLiveIds } from "../shared/liveNode";
 import { buildAiStoryboard } from "./aiStoryboard";
 import { loadFilmStills, type FilmStillRun } from "./filmStills";
@@ -201,6 +201,9 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
         if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
       }
       filmReadyShots = Math.max(filmReadyShots, stillRun.ready);
+      // Без кадров модели плагин собирает DOOH-ролик из мастера 140 дней — это не AI-ролик по ТЗ.
+      const film = filmFor(useLayout);
+      if (useLayout) warnings.push(`${label}: собран DOOH-ролик из мастера 140 дней, а не AI-ролик по ТЗ. Для AI-ролика включите галку «Рисовать кадры Nano Banana».`);
       const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes, stillRun.needKey, stillRun.failure, useLayout);
       const stage = board.find((node) => node.getPluginData("pack") === "motion");
       const shots = (stage ? stage.children : board).filter(
@@ -253,7 +256,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
         imagePlayback = imageOutcome.text;
       }
       let restoredMaster = false;
-      if (!useLayout && imageOutcome && imageOutcome.failed && filmMaster && stage && masterMotionAfterGeneratorFailure(imageOutcome.text, imageOutcome.placed, AI_FILM.shots.length)) {
+      if (!useLayout && imageOutcome && imageOutcome.failed && filmMaster && stage && masterMotionAfterGeneratorFailure(imageOutcome.text, imageOutcome.placed, film.shots.length)) {
         const restored = restoreMasterMotion(stage, shots, filmMaster, board, imageOutcome.label);
         for (const error of restored.errors) warnings.push(`Кадр ролика из «${filmMaster.name}»: ${error}`);
         if (restored.filled > 0) {
@@ -262,7 +265,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
             label: imageOutcome.label,
             failure: imageOutcome.text,
             placed: imageOutcome.placed,
-            total: AI_FILM.shots.length,
+            total: film.shots.length,
           };
           postLog(`Кадр «${AI_MOTION_FRAME}» собран из слоёв мастера «${filmMaster.name}».`);
         }
@@ -287,11 +290,11 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
       const stillNote = imageChoice
         ? ""
         : stillRun.ready > 0
-          ? `, слои Nano Banana: ${stillRun.ready} из ${AI_FILM.shots.length} шотов`
+          ? `, слои Nano Banana: ${stillRun.ready} из ${film.shots.length} шотов`
           : useLayout
             ? `. Картинка из макета${layoutMaster ? ` «${layoutMaster}»` : ""}, Nano Banana не вызывалась`
             : "";
-      postLog(`${label}: ролик на странице «Ресайзы», ${shots.length} шотов в кадре «${AI_MOTION_FRAME}»${stillNote}.`);
+      postLog(`${label}: ролик на странице «Ресайзы», ${shots.length} шотов в кадре «${useLayout ? DOOH_MOTION_FRAME : AI_MOTION_FRAME}»${stillNote}.`);
       if (stillRun.stopped) {
         warnings.push("Остановлено до конца списка.");
         break;
@@ -392,7 +395,7 @@ export async function generatePack(request: GenerateRequest): Promise<{ count: n
     const film = filmStatus({
       missingKey: filmMissingKey,
       ready: filmReadyShots,
-      total: AI_FILM.shots.length,
+      total: filmFor(layoutFilm).shots.length,
       failure: filmFailure,
       motionOk,
       layout: layoutFilm,
@@ -796,7 +799,7 @@ function rewriteShotListAsMaster(board: FrameNode[]): void {
   if (!text || text.type !== "TEXT") return;
   const file = list.getPluginData("deliveryFile") || "1080x1920_ролик.mp4";
   try {
-    text.characters = shotListText(file, AI_FILM, false, true);
+    text.characters = shotListText(file, DOOH_FILM, false, true);
   } catch {
     // Шрифт шоплиста уже загружен при сборке.
   }

@@ -3,6 +3,7 @@ import {
   AI_WORDMARK,
   afterTimeoutMs,
   filmAnimClips,
+  filmById,
   logoClearBox,
   shotOpacityKeys,
   type AnimKey,
@@ -107,7 +108,7 @@ function writeOpacity(node: SceneNode, keys: ReadonlyArray<{ t: number; value: n
 }
 
 function writeAnimClips(stage: FrameNode): void {
-  const clips = new Map(filmAnimClips().map((clip) => [clip.role, clip]));
+  const clips = new Map(filmAnimClips(filmById(stage.getPluginData("film"))).map((clip) => [clip.role, clip]));
   if (!nodeIsLive(stage)) return;
   const tagged = stage.findAll((node) => nodeIsLive(node) && node.getPluginData("anim").length > 0);
   for (const node of tagged) {
