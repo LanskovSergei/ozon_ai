@@ -2324,3 +2324,17 @@ test("a generator failure still emits the master motion storyboard", () => {
 void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
   if (failed > 0) throw new Error(`${failed} failed`);
 });
+test("KV cell stays clear of the subhead and the button, not only the headline", () => {
+  const blocks = [
+    { slot: "logo", x: 60, y: 60, w: 300, h: 50 },
+    { slot: "headline", x: 60, y: 140, w: 700, h: 160 },
+    { slot: "subhead", x: 60, y: 320, w: 600, h: 60 },
+    { slot: "cta", x: 60, y: 400, w: 300, h: 70 },
+    { slot: "disclaimer", x: 60, y: 1700, w: 960, h: 160 },
+  ];
+  const cell = brandKvCell(1080, 1920, blocks, "stack");
+  if (cell.y < 470) throw new Error(`KV cell starts at ${cell.y}, on top of the CTA`);
+  if (cell.y + cell.h > 1700) throw new Error("KV cell runs into the disclaimer");
+});
+
+if (failed > 0) throw new Error(`${failed} failed`);

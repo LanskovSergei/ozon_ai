@@ -1216,11 +1216,24 @@ export function brandKvCell(
   composition: Composition = compositionOf(width, height),
 ): RelBox {
   const logo = blocks.find((block) => block.slot === "logo");
-  const head = blocks.find((block) => block.slot === "headline");
+  // Заголовок, подзаголовок и кнопка — один текстовый блок: KV не встаёт ни на один из них.
+  const texts = blocks.filter((block) => block.slot === "headline" || block.slot === "subhead" || block.slot === "cta");
+  const head = texts.length > 0
+    ? (() => {
+      const x = Math.min(...texts.map((block) => block.x));
+      const y = Math.min(...texts.map((block) => block.y));
+      return {
+        x,
+        y,
+        w: Math.max(...texts.map((block) => block.x + block.w)) - x,
+        h: Math.max(...texts.map((block) => block.y + block.h)) - y,
+      };
+    })()
+    : undefined;
   const legal = blocks.find((block) => block.slot === "disclaimer");
   const age = blocks.find((block) => block.slot === "age");
   const gap = 8;
-  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "disclaimer" || block.slot === "age");
+  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
   let cell: RelBox;
   if (composition === "row") {
     const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);

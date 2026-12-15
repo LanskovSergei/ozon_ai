@@ -1266,11 +1266,21 @@ function largestClearRect(width, height, obstacles) {
 }
 function brandKvCell(width, height, blocks, composition = compositionOf(width, height)) {
   const logo = blocks.find((block) => block.slot === "logo");
-  const head = blocks.find((block) => block.slot === "headline");
+  const texts = blocks.filter((block) => block.slot === "headline" || block.slot === "subhead" || block.slot === "cta");
+  const head = texts.length > 0 ? (() => {
+    const x = Math.min(...texts.map((block) => block.x));
+    const y = Math.min(...texts.map((block) => block.y));
+    return {
+      x,
+      y,
+      w: Math.max(...texts.map((block) => block.x + block.w)) - x,
+      h: Math.max(...texts.map((block) => block.y + block.h)) - y
+    };
+  })() : void 0;
   const legal = blocks.find((block) => block.slot === "disclaimer");
   const age = blocks.find((block) => block.slot === "age");
   const gap = 8;
-  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "disclaimer" || block.slot === "age");
+  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
   let cell;
   if (composition === "row") {
     const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
@@ -3228,7 +3238,13 @@ var geminiLimits = {
   /** Сколько ждать ответа Google на один запрос. */
   requestMs: 24e4,
   /** Пауза перед единственным повтором после 429 и 5xx. */
-  retryWaitMs: 4e3
+  retryWaitMs: 4e3,
+  /**
+   * Общий срок на всю картинку: повтор и запасной режим укладываются в него.
+   * UI и мост ждут ответ 250 с; дольше плагин работать не должен, иначе
+   * платный запрос дойдёт уже после того, как кадр помечен ошибкой.
+   */
+  totalMs: 235e3
 };
 var provenMode = /* @__PURE__ */ new Map();
 async function fetchGemini(settings, prompt, ratio, imageBase64, note) {
@@ -3236,21 +3252,23 @@ async function fetchGemini(settings, prompt, ratio, imageBase64, note) {
   const memo = `${route}
 ${settings.model}`;
   const first = provenMode.get(memo) ?? settings.apiMode;
+  const deadline = Date.now() + geminiLimits.totalMs;
   if (isOpenRouterHost(imageHostOf(route))) {
-    return postModel(settings, prompt, ratio, first, imageBase64);
+    return postModel(settings, prompt, ratio, first, deadline, imageBase64);
   }
   let firstFailure;
   try {
-    const image = await postModel(settings, prompt, ratio, first, imageBase64);
+    const image = await postModel(settings, prompt, ratio, first, deadline, imageBase64);
     provenMode.set(memo, first);
     return image;
   } catch (error) {
     firstFailure = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
     if (!shouldTryOtherApi(firstFailure)) throw new Error(firstFailure);
   }
+  if (deadline - Date.now() < 5e3) throw new Error(firstFailure);
   const second = otherApiMode(first);
   try {
-    const image = await postModel(settings, prompt, ratio, second, imageBase64);
+    const image = await postModel(settings, prompt, ratio, second, deadline, imageBase64);
     provenMode.set(memo, second);
     if (note) note(`${apiModeLabel(first)} \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0434\u0430\u043B (${firstFailure.slice(0, 160)}). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0430 \u0447\u0435\u0440\u0435\u0437 ${apiModeLabel(second)}.`);
     return image;
@@ -3259,23 +3277,24 @@ ${settings.model}`;
     throw new Error(`${firstFailure.replace(/[.\s]+$/, "")}; \u0437\u0430\u043F\u0430\u0441\u043D\u043E\u0439 \u0440\u0435\u0436\u0438\u043C ${apiModeLabel(second)}: ${secondFailure}`);
   }
 }
-async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
+async function postModel(settings, prompt, ratio, apiMode, deadline, imageBase64) {
   const request = buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64);
   const route = resolveImageBaseUrl(settings);
   const shown3 = (detail) => withRouteNote(redactSecret(detail, settings.apiKey), route);
   for (let attempt = 0; ; attempt += 1) {
     let response;
     let text;
+    const left = () => Math.max(1, Math.min(geminiLimits.requestMs, deadline - Date.now()));
     try {
       const waitSec = Math.round(geminiLimits.requestMs / 1e3);
       response = await withTimeout(
         fetch(request.url, { method: "POST", headers: request.headers, body: request.body }),
-        geminiLimits.requestMs,
+        left(),
         `\u0442\u0430\u0439\u043C\u0430\u0443\u0442: ${apiModeLabel(apiMode)} \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 ${waitSec} \u0441`
       );
       text = await withTimeout(
         response.text(),
-        geminiLimits.requestMs,
+        left(),
         `\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 ${apiModeLabel(apiMode)} \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F \u0437\u0430 ${waitSec} \u0441`
       );
     } catch (error) {
@@ -3283,7 +3302,7 @@ async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
       throw new Error(shown3(raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`));
     }
     const retryable = response.status === 429 && !/limit:\s*0\b/.test(text) || response.status >= 500;
-    if (retryable && attempt < 1) {
+    if (retryable && attempt < 1 && deadline - Date.now() > geminiLimits.retryWaitMs + 5e3) {
       await new Promise((resolve) => setTimeout(resolve, geminiLimits.retryWaitMs));
       continue;
     }
@@ -5977,3 +5996,16 @@ test("a generator failure still emits the master motion storyboard", () => {
 void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
   if (failed > 0) throw new Error(`${failed} failed`);
 });
+test("KV cell stays clear of the subhead and the button, not only the headline", () => {
+  const blocks = [
+    { slot: "logo", x: 60, y: 60, w: 300, h: 50 },
+    { slot: "headline", x: 60, y: 140, w: 700, h: 160 },
+    { slot: "subhead", x: 60, y: 320, w: 600, h: 60 },
+    { slot: "cta", x: 60, y: 400, w: 300, h: 70 },
+    { slot: "disclaimer", x: 60, y: 1700, w: 960, h: 160 }
+  ];
+  const cell = brandKvCell(1080, 1920, blocks, "stack");
+  if (cell.y < 470) throw new Error(`KV cell starts at ${cell.y}, on top of the CTA`);
+  if (cell.y + cell.h > 1700) throw new Error("KV cell runs into the disclaimer");
+});
+if (failed > 0) throw new Error(`${failed} failed`);
