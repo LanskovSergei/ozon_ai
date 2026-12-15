@@ -728,10 +728,11 @@ function compositionOf(width, height) {
   if (width / height > SPLIT_RATIO) return "split";
   return "stack";
 }
-function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0) {
+function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0, edges) {
   if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
     return { x: legal.x + legal.w + gap, y: legal.y };
   }
+  if (edges) return { x: Math.max(0, frameW - edges.right - ageW), y: Math.max(0, edges.top) };
   const margin = Math.max(8, Math.round(frameW * 0.03));
   const y = frameH > ageH + 8 ? Math.max(8, Math.round(frameH * 0.045)) : 0;
   return { x: Math.max(0, frameW - margin - ageW), y };
@@ -843,7 +844,7 @@ function layoutPlan(input, statedLegalPx, composition) {
     const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
     const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
     let legalW = Math.max(8, legalRight - marginL);
-    const edge = Math.round(pad.bottom);
+    const edge = Math.round(Math.max(pad.bottom, marginV));
     const rowType = typeLimits(W, H, "row");
     const readable = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : (input.legalChars ?? 0) > 0 ? rowType.disclaimer.min : 0;
     const measure = (zoneW, font) => legalTextHeight(input.legalChars ?? 0, font, zoneW);
@@ -904,7 +905,7 @@ function layoutPlan(input, statedLegalPx, composition) {
     const stated = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : Math.max(8, Math.round(Math.min(W, H) * 0.02));
     const textNeed = input.legal ? legalTextHeight(input.legalChars ?? 0, stated, fullW) : 0;
     const legalH = input.legal ? Math.max(areaH, Math.min(Math.max(textNeed, areaH), capH)) : 0;
-    const edge = Math.round(pad.bottom > 0 ? pad.bottom : 20);
+    const edge = marginB;
     const room = Math.max(1, H - edge - legalH - gap - textY2);
     const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
     const beside = W / H < 1.7;
@@ -949,7 +950,10 @@ function cardMetrics(plan, input) {
   const legalH = plan.legal ? plan.legal.fixedH ?? plan.legal.minH : 0;
   const legalY = plan.legal ? plan.legal.fixedY ?? Math.max(0, plan.legal.bottom - legalH) : H;
   const legalBox = plan.legal ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) } : null;
-  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H);
+  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H, {
+    right: plan.marginRight ?? plan.margin,
+    top: plan.logo.y + (plan.logo.h - input.ageH) / 2
+  });
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
     { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
@@ -1266,11 +1270,21 @@ function largestClearRect(width, height, obstacles) {
 }
 function brandKvCell(width, height, blocks, composition = compositionOf(width, height)) {
   const logo = blocks.find((block) => block.slot === "logo");
-  const head = blocks.find((block) => block.slot === "headline");
+  const texts = blocks.filter((block) => block.slot === "headline" || block.slot === "subhead" || block.slot === "cta");
+  const head = texts.length > 0 ? (() => {
+    const x = Math.min(...texts.map((block) => block.x));
+    const y = Math.min(...texts.map((block) => block.y));
+    return {
+      x,
+      y,
+      w: Math.max(...texts.map((block) => block.x + block.w)) - x,
+      h: Math.max(...texts.map((block) => block.y + block.h)) - y
+    };
+  })() : void 0;
   const legal = blocks.find((block) => block.slot === "disclaimer");
   const age = blocks.find((block) => block.slot === "age");
   const gap = 8;
-  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "disclaimer" || block.slot === "age");
+  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
   let cell;
   if (composition === "row") {
     const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
@@ -3368,7 +3382,13 @@ var geminiLimits = {
   /** Сколько ждать ответа Google на один запрос. */
   requestMs: 24e4,
   /** Пауза перед единственным повтором после 429 и 5xx. */
-  retryWaitMs: 4e3
+  retryWaitMs: 4e3,
+  /**
+   * Общий срок на всю картинку: повтор и запасной режим укладываются в него.
+   * UI и мост ждут ответ 250 с; дольше плагин работать не должен, иначе
+   * платный запрос дойдёт уже после того, как кадр помечен ошибкой.
+   */
+  totalMs: 235e3
 };
 var provenMode = /* @__PURE__ */ new Map();
 async function fetchGemini(settings, prompt, ratio, imageBase64, note) {
@@ -3376,21 +3396,23 @@ async function fetchGemini(settings, prompt, ratio, imageBase64, note) {
   const memo = `${route}
 ${settings.model}`;
   const first = provenMode.get(memo) ?? settings.apiMode;
+  const deadline = Date.now() + geminiLimits.totalMs;
   if (isOpenRouterHost(imageHostOf(route))) {
-    return postModel(settings, prompt, ratio, first, imageBase64);
+    return postModel(settings, prompt, ratio, first, deadline, imageBase64);
   }
   let firstFailure;
   try {
-    const image = await postModel(settings, prompt, ratio, first, imageBase64);
+    const image = await postModel(settings, prompt, ratio, first, deadline, imageBase64);
     provenMode.set(memo, first);
     return image;
   } catch (error) {
     firstFailure = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
     if (!shouldTryOtherApi(firstFailure)) throw new Error(firstFailure);
   }
+  if (deadline - Date.now() < 5e3) throw new Error(firstFailure);
   const second = otherApiMode(first);
   try {
-    const image = await postModel(settings, prompt, ratio, second, imageBase64);
+    const image = await postModel(settings, prompt, ratio, second, deadline, imageBase64);
     provenMode.set(memo, second);
     if (note) note(`${apiModeLabel(first)} \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0434\u0430\u043B (${firstFailure.slice(0, 160)}). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0430 \u0447\u0435\u0440\u0435\u0437 ${apiModeLabel(second)}.`);
     return image;
@@ -3399,23 +3421,24 @@ ${settings.model}`;
     throw new Error(`${firstFailure.replace(/[.\s]+$/, "")}; \u0437\u0430\u043F\u0430\u0441\u043D\u043E\u0439 \u0440\u0435\u0436\u0438\u043C ${apiModeLabel(second)}: ${secondFailure}`);
   }
 }
-async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
+async function postModel(settings, prompt, ratio, apiMode, deadline, imageBase64) {
   const request = buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64);
   const route = resolveImageBaseUrl(settings);
   const shown3 = (detail) => withRouteNote(redactSecret(detail, settings.apiKey), route);
   for (let attempt = 0; ; attempt += 1) {
     let response;
     let text;
+    const left = () => Math.max(1, Math.min(geminiLimits.requestMs, deadline - Date.now()));
     try {
       const waitSec = Math.round(geminiLimits.requestMs / 1e3);
       response = await withTimeout(
         fetch(request.url, { method: "POST", headers: request.headers, body: request.body }),
-        geminiLimits.requestMs,
+        left(),
         `\u0442\u0430\u0439\u043C\u0430\u0443\u0442: ${apiModeLabel(apiMode)} \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 ${waitSec} \u0441`
       );
       text = await withTimeout(
         response.text(),
-        geminiLimits.requestMs,
+        left(),
         `\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 ${apiModeLabel(apiMode)} \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F \u0437\u0430 ${waitSec} \u0441`
       );
     } catch (error) {
@@ -3423,7 +3446,7 @@ async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
       throw new Error(shown3(raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`));
     }
     const retryable = response.status === 429 && !/limit:\s*0\b/.test(text) || response.status >= 500;
-    if (retryable && attempt < 1) {
+    if (retryable && attempt < 1 && deadline - Date.now() > geminiLimits.retryWaitMs + 5e3) {
       await new Promise((resolve) => setTimeout(resolve, geminiLimits.retryWaitMs));
       continue;
     }
@@ -4949,12 +4972,14 @@ test("disclaimer text is bottom-aligned and the last line sits on the inset", ()
   if (!dbbPlan.legal || dbbPlan.legal.fixedY == null || dbbPlan.legal.fixedH == null) throw new Error("1440 lost the band");
   eq(dbbPlan.composition, "split");
   if (dbbPlan.legal.w < 1440 * 0.75) throw new Error(`legal is not full width: ${dbbPlan.legal.w}`);
-  eq(720 - (dbbPlan.legal.fixedY + dbbPlan.legal.fixedH), 20);
+  const dbbGap = 720 - (dbbPlan.legal.fixedY + dbbPlan.legal.fixedH);
+  eq(dbbGap, dbbPlan.marginBottom);
+  eq(dbbPlan.marginBottom, dbbPlan.logo.x);
   const fitted = fittedLegalFont(dbsChars, dbbPlan.legal.w, dbbPlan.legal.fixedH, 40);
   if (fitted >= 40) throw new Error(`20px letter unexpectedly fits at ${fitted}`);
   const dbbSeat = disclaimerTextAnchor(720, { y: dbbPlan.legal.fixedY, h: dbbPlan.legal.fixedH }, 40);
   eq(dbbSeat.align, "BOTTOM");
-  eq(dbbSeat.gapUnderLastLine, 20);
+  eq(dbbSeat.gapUnderLastLine, dbbGap);
   if (dbbSeat.textY <= dbbPlan.legal.fixedY + 1) throw new Error("1440 text sits on the top of the band");
   const judged = wideLetterCeiling("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20% \u043A\u0430\u0434\u0440\u0430", 13, 20, true, false);
   if (judged.remark) throw new Error("1440 must stay one grey note, without a counted warning");
@@ -4982,10 +5007,9 @@ test("programmatic 1280\xD7720 disclaimer clears the cut on the DBB safe field a
   if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("1280\xD7720 lost the disclaimer band");
   const bottom = plan.legal.fixedY + plan.legal.fixedH;
   const gap = format.heightPx - bottom;
-  eq(gap, 20);
-  eq(bottom, 700);
+  eq(gap, plan.marginBottom);
+  eq(gap, plan.logo.x);
   if (plan.legal.bottom !== bottom) throw new Error(`disclaimer bottom ${plan.legal.bottom} is not the band edge`);
-  if (gap >= plan.marginBottom - 0.5) throw new Error(`disclaimer reused the logo margin ${plan.marginBottom}px`);
   if (plan.legal.x > format.widthPx * 0.08) throw new Error(`disclaimer is not at the left margin, x=${plan.legal.x}`);
   const mid = plan.legal.fixedY + plan.legal.fixedH / 2;
   if (Math.abs(mid - format.heightPx / 2) < format.heightPx * 0.2) throw new Error("disclaimer is centered in the frame");
@@ -5024,7 +5048,8 @@ test("scanners 728\xD790 headline stays within the strip grid and clears the dis
   }, format.disclaimerMinPx ?? 0);
   if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("728\xD790 lost the disclaimer");
   const gap = format.heightPx - (plan.legal.fixedY + plan.legal.fixedH);
-  if (gap > 0.5) throw new Error(`disclaimer bottom inset is ${gap}px`);
+  if (Math.abs(gap - plan.logo.y) > 0.5) throw new Error(`disclaimer bottom inset ${gap}px, top ${plan.logo.y}px`);
+  if (gap < 2) throw new Error(`disclaimer sits on the frame edge: ${gap}px`);
   if (plan.legal.x > 24) throw new Error(`disclaimer is not bottom-left, x=${plan.legal.x}`);
   if (plan.legal.x + plan.legal.w / 2 > format.widthPx * 0.5) throw new Error("disclaimer is centered");
   if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline overlaps the disclaimer");
@@ -5044,7 +5069,7 @@ test("scanners 728\xD790 headline stays within the strip grid and clears the dis
   if (digit < 9 || digit > 11) throw new Error(`18+ digit ${digit}px`);
   let font = limits.headline.max;
   while (font > 1 && font * 1.1 > plan.text.h + 0.5) font -= 1;
-  eq(font, 32);
+  eq(font, 30);
   if (font <= used) throw new Error(`headline ${font}px is not larger than the disclaimer`);
   if (!headlineFits("\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", plan.text.w, plan.text.h, font)) {
     throw new Error(`headline at ${font}px does not fit ${Math.round(plan.text.w)}\xD7${Math.round(plan.text.h)}`);
@@ -6175,4 +6200,39 @@ test("a generator failure still emits the master motion storyboard", () => {
 });
 void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
   if (failed > 0) throw new Error(`${failed} failed`);
+});
+test("KV cell stays clear of the subhead and the button, not only the headline", () => {
+  const blocks = [
+    { slot: "logo", x: 60, y: 60, w: 300, h: 50 },
+    { slot: "headline", x: 60, y: 140, w: 700, h: 160 },
+    { slot: "subhead", x: 60, y: 320, w: 600, h: 60 },
+    { slot: "cta", x: 60, y: 400, w: 300, h: 70 },
+    { slot: "disclaimer", x: 60, y: 1700, w: 960, h: 160 }
+  ];
+  const cell = brandKvCell(1080, 1920, blocks, "stack");
+  if (cell.y < 470) throw new Error(`KV cell starts at ${cell.y}, on top of the CTA`);
+  if (cell.y + cell.h > 1700) throw new Error("KV cell runs into the disclaimer");
+});
+if (failed > 0) throw new Error(`${failed} failed`);
+test("18+ sits on the logo margin on the right, not on 3% of the width", () => {
+  const plan = planFrame({
+    width: 1280,
+    height: 720,
+    safePx: 0,
+    logoAspect: 6.5,
+    stackedLogo: false,
+    ageW: 40,
+    ageH: 30,
+    legal: true,
+    legalFontPx: 0,
+    legalChars: disclaimerText("digital").length
+  }, 0);
+  const seat = ageSeat(plan.composition, 40, 30, null, 1280, plan.text.y, plan.gap, 720, {
+    right: plan.marginRight,
+    top: plan.logo.y + (plan.logo.h - 30) / 2
+  });
+  eq(1280 - (seat.x + 40), plan.logo.x);
+  if (Math.abs(seat.y + 15 - (plan.logo.y + plan.logo.h / 2)) > 0.5) throw new Error(`18+ left the logo line at y=${seat.y}`);
+  const legacy = ageSeat(plan.composition, 40, 30, null, 1280, plan.text.y, plan.gap, 720);
+  if (1280 - (legacy.x + 40) === plan.logo.x) throw new Error("the default seat should differ, or the test proves nothing");
 });

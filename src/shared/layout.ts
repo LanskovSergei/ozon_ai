@@ -359,11 +359,14 @@ export function ageSeat(
   _rowY: number,
   gap: number,
   frameH = 0,
+  edges?: { right: number; top: number },
 ): { x: number; y: number } {
   // Полная нижняя плашка не оставляет места справа: 18+ остаётся на верхней строке.
   if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
     return { x: legal.x + legal.w + gap, y: legal.y };
   }
+  // Поле справа то же, что у логотипа слева (брендбук: поле = высота логотипа).
+  if (edges) return { x: Math.max(0, frameW - edges.right - ageW), y: Math.max(0, edges.top) };
   const margin = Math.max(8, Math.round(frameW * 0.03));
   const y = frameH > ageH + 8 ? Math.max(8, Math.round(frameH * 0.045)) : 0;
   return { x: Math.max(0, frameW - margin - ageW), y };
@@ -567,7 +570,8 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
     let legalW = Math.max(8, legalRight - marginL);
     // Отступ логотипа не поднимает дисклеймер: плашка сидит на нижнем поле кадра.
     // У digital-полосы это поле нулевое, поэтому текст у нижнего края, слева, не по центру.
-    const edge = Math.round(pad.bottom);
+    // Нижнее поле полосы — то же, что верхнее (marginV): текст не прилипает к краю кадра.
+    const edge = Math.round(Math.max(pad.bottom, marginV));
     // Кегль 0 — не «без текста». Полоса тогда берёт минимум сетки (6 px), иначе
     // плашка схлопывается до 5% площади и заголовок съедает строку.
     const rowType = typeLimits(W, H, "row");
@@ -651,7 +655,9 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
     // programmatic отступа нет). Берём нижнее поле DBB 1440×720: 20 px. Это safePx
     // формата — буква ТТ-1, её же motion() кладёт в охранное поле, и плашка сидит на нём.
     // Своё поле формата (DBB, печать, 1000×500) не подменяется.
-    const edge = Math.round(pad.bottom > 0 ? pad.bottom : 20);
+    // Брендбук: поле со всех сторон — высота логотипа. Низ плашки на том же поле,
+    // что логотип слева (marginB), а не на 20 px.
+    const edge = marginB;
     const room = Math.max(1, H - edge - legalH - gap - textY);
     const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
     // Широкий кадр держит короткий заголовок: карточка стоит под логотипом.
@@ -707,7 +713,10 @@ function cardMetrics(plan: FramePlan, input: PlanInput): { share: number; legalS
   const legalBox = plan.legal
     ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) }
     : null;
-  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H);
+  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H, {
+    right: plan.marginRight ?? plan.margin,
+    top: plan.logo.y + (plan.logo.h - input.ageH) / 2,
+  });
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
     { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
@@ -1216,11 +1225,24 @@ export function brandKvCell(
   composition: Composition = compositionOf(width, height),
 ): RelBox {
   const logo = blocks.find((block) => block.slot === "logo");
-  const head = blocks.find((block) => block.slot === "headline");
+  // Заголовок, подзаголовок и кнопка — один текстовый блок: KV не встаёт ни на один из них.
+  const texts = blocks.filter((block) => block.slot === "headline" || block.slot === "subhead" || block.slot === "cta");
+  const head = texts.length > 0
+    ? (() => {
+      const x = Math.min(...texts.map((block) => block.x));
+      const y = Math.min(...texts.map((block) => block.y));
+      return {
+        x,
+        y,
+        w: Math.max(...texts.map((block) => block.x + block.w)) - x,
+        h: Math.max(...texts.map((block) => block.y + block.h)) - y,
+      };
+    })()
+    : undefined;
   const legal = blocks.find((block) => block.slot === "disclaimer");
   const age = blocks.find((block) => block.slot === "age");
   const gap = 8;
-  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "disclaimer" || block.slot === "age");
+  const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
   let cell: RelBox;
   if (composition === "row") {
     const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);

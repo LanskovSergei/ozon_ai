@@ -88,7 +88,9 @@ async function handle(message: UiToPlugin): Promise<void> {
       return;
     }
     if (message.type === "save-ai") {
-      await figma.clientStorage.setAsync("ai-settings", message.ai);
+      // Пустое поле ключа (или ключ, который сейчас перепечатывают) не стирает сохранённый.
+      const saved = readAiSettings(await figma.clientStorage.getAsync("ai-settings"));
+      await figma.clientStorage.setAsync("ai-settings", withSavedApiKey(readAiSettings(message.ai), saved));
       return;
     }
     if (message.type === "audit") {
