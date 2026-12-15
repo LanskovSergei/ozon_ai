@@ -110,6 +110,23 @@ function motion(args: {
   };
 }
 
+/** Подрядчик digital-формата по id: папка «название подрядчика» при сдаче клиенту. */
+const DIGITAL_CONTRACTORS: Record<string, string> = {
+  vk: "VK",
+  avito: "Avito",
+  prg: "Programmatic",
+  bankiros: "Банкирос",
+  fm: "Formats_Media",
+  gnezdo: "Gnezdo",
+  rent: "Native_Rent",
+  scan: "Scanners",
+};
+
+export function digitalContractorOf(id: string): string | undefined {
+  const key = /^dig-([a-z]+)-/.exec(id)?.[1];
+  return key ? DIGITAL_CONTRACTORS[key] : undefined;
+}
+
 function banner(args: {
   id: string;
   title: string;
@@ -134,6 +151,7 @@ function banner(args: {
     id: args.id,
     channel: "digital",
     title: args.title,
+    contractor: digitalContractorOf(args.id),
     sizeLabel: args.sizeLabel ?? `${args.width}x${args.height}`,
     widthPx: args.width,
     heightPx: args.height,
@@ -393,10 +411,10 @@ const DIGITAL: FormatSpec[] = [
     hint: "Не меньше 400×300, горизонталь. В ТТ у дисклеймера прочерк. Значимое в центре: сверху и снизу может срезаться до 10%, по бокам нет.",
     adLabel: AD_LABEL,
   }),
-  banner({ id: "dig-scan-240x400", title: "Scanners 240×400", width: 240, height: 400, fileKind: "svg", maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-300x250", title: "Scanners 300×250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-250x250", title: "Scanners 250×250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-120x600", title: "Scanners 120×600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-240x400", title: "Scanners 240×400", width: 240, height: 400, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-300x250", title: "Scanners 300×250", width: 300, height: 250, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-250x250", title: "Scanners 250×250", width: 250, height: 250, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-120x600", title: "Scanners 120×600", width: 120, height: 600, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
   banner({ id: "dig-scan-728x90", title: "Scanners 728×90", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG. ТТ Scanners, стр. 8: размера заголовка и высоты буквы нет. Предупреждающая набивка — не меньше 5% площади кадра (вкладка «Дисклеймер»).", adLabel: AD_LABEL }),
 ];
 
@@ -548,11 +566,13 @@ function parseRow(row: unknown, line: number): FormatSpec {
   const id = String(record.id ?? `${channel}-${sizeLabel}-${line}`).trim();
   const defaultOn = blank(record.defaultOn) ? true : truthy(record.defaultOn);
   const hint = blank(record.hint) ? undefined : String(record.hint);
+  const contractor = blank(record.contractor) ? undefined : String(record.contractor).trim();
   return {
     id,
     channel,
     title,
     sizeLabel,
+    ...(channel === "digital" && contractor ? { contractor } : {}),
     widthPx,
     heightPx,
     safePx,

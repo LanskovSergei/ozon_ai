@@ -87,9 +87,10 @@ test("dooh folder is the pixel size", () => {
 test("digital name is contractor and size, not weight", () => {
   const banner = STARTER_FORMATS.find((format) => format.id === "dig-prg-300x250");
   if (!banner) throw new Error("no banner");
+  // Папка — подрядчик из медиаплана, поле «Подрядчик» его не подменяет.
   const [file] = filesFor(banner, "что угодно", "Мастерская");
-  eq(file.folder, "Мастерская");
-  eq(file.filename, "Мастерская_300x250.jpg");
+  eq(file.folder, "Programmatic");
+  eq(file.filename, "Programmatic_300x250.jpg");
   eq(banner.maxKb, 150);
 });
 
@@ -2387,9 +2388,32 @@ test("a generator failure still emits the master motion storyboard", () => {
   if (!proto.endsWith(AI_PROTOTYPE_GESTURE) || proto.includes(AI_PLAY_GESTURE)) throw new Error(proto);
 });
 
-void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
-  if (failed > 0) throw new Error(`${failed} failed`);
+
+test("client delivery: static size folder with jpg and tiff, DOOH pixel folder with mp4, digital contractor folders", () => {
+  const ooh = STARTER_FORMATS.find((format) => format.channel === "ooh");
+  const dooh = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1152x576");
+  if (!ooh || !dooh) throw new Error("missing formats");
+  const still = filesFor(ooh, "Кредитная карта", "");
+  eq(still.length, 2);
+  eq(still[0].folder, ooh.sizeLabel);
+  eq(still[0].filename, `${ooh.sizeLabel}_Кредитная_карта_jpg.jpg`);
+  eq(still[1].filename, `${ooh.sizeLabel}_Кредитная_карта_tiff.tiff`);
+  const [film] = filesFor(dooh, "Кредитная карта", "");
+  eq(film.folder, "1152x576");
+  eq(film.filename, "1152x576_Кредитная_карта_mp4.mp4");
+  const owners = new Set<string>();
+  for (const format of STARTER_FORMATS.filter((item) => item.channel === "digital")) {
+    if (!format.contractor) throw new Error(`${format.id} has no contractor`);
+    const [file] = filesFor(format, "Кредитная карта", "");
+    eq(file.folder, format.contractor);
+    eq(file.filename, `${format.contractor}_${format.widthPx}x${format.heightPx}.${format.fileKind}`);
+    owners.add(file.folder);
+  }
+  for (const name of ["VK", "Avito", "Programmatic", "Банкирос", "Scanners"]) {
+    if (!owners.has(name)) throw new Error(`no ${name} folder`);
+  }
 });
+
 test("KV cell stays clear of the subhead and the button, not only the headline", () => {
   const blocks = [
     { slot: "logo", x: 60, y: 60, w: 300, h: 50 },
@@ -2403,7 +2427,6 @@ test("KV cell stays clear of the subhead and the button, not only the headline",
   if (cell.y + cell.h > 1700) throw new Error("KV cell runs into the disclaimer");
 });
 
-if (failed > 0) throw new Error(`${failed} failed`);
 
 test("18+ sits on the logo margin on the right, not on 3% of the width", () => {
   const plan = planFrame({
@@ -2418,4 +2441,8 @@ test("18+ sits on the logo margin on the right, not on 3% of the width", () => {
   if (Math.abs(seat.y + 15 - (plan.logo.y + plan.logo.h / 2)) > 0.5) throw new Error(`18+ left the logo line at y=${seat.y}`);
   const legacy = ageSeat(plan.composition, 40, 30, null, 1280, plan.text.y, plan.gap, 720);
   if (1280 - (legacy.x + 40) === plan.logo.x) throw new Error("the default seat should differ, or the test proves nothing");
+});
+
+void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
+  if (failed > 0) throw new Error(`${failed} failed`);
 });

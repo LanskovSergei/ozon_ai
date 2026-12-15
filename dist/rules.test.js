@@ -1399,11 +1399,26 @@ function motion(args) {
     ageDigitPx: args.agePx ?? (stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0)
   };
 }
+var DIGITAL_CONTRACTORS = {
+  vk: "VK",
+  avito: "Avito",
+  prg: "Programmatic",
+  bankiros: "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441",
+  fm: "Formats_Media",
+  gnezdo: "Gnezdo",
+  rent: "Native_Rent",
+  scan: "Scanners"
+};
+function digitalContractorOf(id) {
+  const key = /^dig-([a-z]+)-/.exec(id)?.[1];
+  return key ? DIGITAL_CONTRACTORS[key] : void 0;
+}
 function banner(args) {
   return {
     id: args.id,
     channel: "digital",
     title: args.title,
+    contractor: digitalContractorOf(args.id),
     sizeLabel: args.sizeLabel ?? `${args.width}x${args.height}`,
     widthPx: args.width,
     heightPx: args.height,
@@ -1659,10 +1674,10 @@ var DIGITAL = [
     hint: "\u041D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 400\xD7300, \u0433\u043E\u0440\u0438\u0437\u043E\u043D\u0442\u0430\u043B\u044C. \u0412 \u0422\u0422 \u0443 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043F\u0440\u043E\u0447\u0435\u0440\u043A. \u0417\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u0432 \u0446\u0435\u043D\u0442\u0440\u0435: \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443 \u043C\u043E\u0436\u0435\u0442 \u0441\u0440\u0435\u0437\u0430\u0442\u044C\u0441\u044F \u0434\u043E 10%, \u043F\u043E \u0431\u043E\u043A\u0430\u043C \u043D\u0435\u0442.",
     adLabel: AD_LABEL
   }),
-  banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, fileKind: "svg", maxKb: 300, sizeLabel: "240x400_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-240x400", title: "Scanners 240\xD7400", width: 240, height: 400, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
   banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG. \u0422\u0422 Scanners, \u0441\u0442\u0440. 8: \u0440\u0430\u0437\u043C\u0435\u0440\u0430 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430 \u0438 \u0432\u044B\u0441\u043E\u0442\u044B \u0431\u0443\u043A\u0432\u044B \u043D\u0435\u0442. \u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0430\u044E\u0449\u0430\u044F \u043D\u0430\u0431\u0438\u0432\u043A\u0430 \u2014 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430 (\u0432\u043A\u043B\u0430\u0434\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB).", adLabel: AD_LABEL })
 ];
 var AI = [
@@ -1803,11 +1818,13 @@ function parseRow(row, line) {
   const id = String(record.id ?? `${channel}-${sizeLabel}-${line}`).trim();
   const defaultOn = blank(record.defaultOn) ? true : truthy(record.defaultOn);
   const hint = blank(record.hint) ? void 0 : String(record.hint);
+  const contractor = blank(record.contractor) ? void 0 : String(record.contractor).trim();
   return {
     id,
     channel,
     title,
     sizeLabel,
+    ...channel === "digital" && contractor ? { contractor } : {},
     widthPx,
     heightPx,
     safePx,
@@ -3867,7 +3884,7 @@ function filesFor(format, campaign, contractor) {
       }
     ];
   }
-  const owner = sanitizeFilePart(contractor);
+  const owner = sanitizeFilePart(format.contractor || contractor);
   const base = sourceNote(format);
   const note = deliveryNote(format, base).trim();
   return [
@@ -3882,7 +3899,7 @@ function filesFor(format, campaign, contractor) {
 var RULES = {
   ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
   dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
-  digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A. \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
+  digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A (\u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0430 \u0438\u0437 \u043C\u0435\u0434\u0438\u0430\u043F\u043B\u0430\u043D\u0430: VK, Avito, Scanners\u2026). \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
   ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
 };
 function buildManifest(formats, campaign, contractor) {
@@ -3982,8 +3999,8 @@ test("digital name is contractor and size, not weight", () => {
   const banner2 = STARTER_FORMATS.find((format) => format.id === "dig-prg-300x250");
   if (!banner2) throw new Error("no banner");
   const [file] = filesFor(banner2, "\u0447\u0442\u043E \u0443\u0433\u043E\u0434\u043D\u043E", "\u041C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F");
-  eq(file.folder, "\u041C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F");
-  eq(file.filename, "\u041C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F_300x250.jpg");
+  eq(file.folder, "Programmatic");
+  eq(file.filename, "Programmatic_300x250.jpg");
   eq(banner2.maxKb, 150);
 });
 test("ai file carries no disclaimer", () => {
@@ -6198,8 +6215,29 @@ test("a generator failure still emits the master motion storyboard", () => {
   });
   if (!proto.endsWith(AI_PROTOTYPE_GESTURE) || proto.includes(AI_PLAY_GESTURE)) throw new Error(proto);
 });
-void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
-  if (failed > 0) throw new Error(`${failed} failed`);
+test("client delivery: static size folder with jpg and tiff, DOOH pixel folder with mp4, digital contractor folders", () => {
+  const ooh = STARTER_FORMATS.find((format) => format.channel === "ooh");
+  const dooh = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1152x576");
+  if (!ooh || !dooh) throw new Error("missing formats");
+  const still = filesFor(ooh, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "");
+  eq(still.length, 2);
+  eq(still[0].folder, ooh.sizeLabel);
+  eq(still[0].filename, `${ooh.sizeLabel}_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_jpg.jpg`);
+  eq(still[1].filename, `${ooh.sizeLabel}_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_tiff.tiff`);
+  const [film] = filesFor(dooh, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "");
+  eq(film.folder, "1152x576");
+  eq(film.filename, "1152x576_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_mp4.mp4");
+  const owners = /* @__PURE__ */ new Set();
+  for (const format of STARTER_FORMATS.filter((item) => item.channel === "digital")) {
+    if (!format.contractor) throw new Error(`${format.id} has no contractor`);
+    const [file] = filesFor(format, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "");
+    eq(file.folder, format.contractor);
+    eq(file.filename, `${format.contractor}_${format.widthPx}x${format.heightPx}.${format.fileKind}`);
+    owners.add(file.folder);
+  }
+  for (const name of ["VK", "Avito", "Programmatic", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441", "Scanners"]) {
+    if (!owners.has(name)) throw new Error(`no ${name} folder`);
+  }
 });
 test("KV cell stays clear of the subhead and the button, not only the headline", () => {
   const blocks = [
@@ -6213,7 +6251,6 @@ test("KV cell stays clear of the subhead and the button, not only the headline",
   if (cell.y < 470) throw new Error(`KV cell starts at ${cell.y}, on top of the CTA`);
   if (cell.y + cell.h > 1700) throw new Error("KV cell runs into the disclaimer");
 });
-if (failed > 0) throw new Error(`${failed} failed`);
 test("18+ sits on the logo margin on the right, not on 3% of the width", () => {
   const plan = planFrame({
     width: 1280,
@@ -6235,4 +6272,7 @@ test("18+ sits on the logo margin on the right, not on 3% of the width", () => {
   if (Math.abs(seat.y + 15 - (plan.logo.y + plan.logo.h / 2)) > 0.5) throw new Error(`18+ left the logo line at y=${seat.y}`);
   const legacy = ageSeat(plan.composition, 40, 30, null, 1280, plan.text.y, plan.gap, 720);
   if (1280 - (legacy.x + 40) === plan.logo.x) throw new Error("the default seat should differ, or the test proves nothing");
+});
+void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
+  if (failed > 0) throw new Error(`${failed} failed`);
 });

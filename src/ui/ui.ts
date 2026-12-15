@@ -224,7 +224,7 @@ function onGenerate(): void {
     showTab("formats");
     return;
   }
-  if (masters.length > 0 && chosen.some((format) => format.channel === "digital") && contractor.value.trim() === "") {
+  if (masters.length > 0 && chosen.some((format) => format.channel === "digital" && !format.contractor) && contractor.value.trim() === "") {
     refuse("Для digital нужно имя подрядчика.");
     showTab("master");
     return;

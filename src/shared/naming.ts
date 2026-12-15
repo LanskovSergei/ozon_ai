@@ -75,7 +75,9 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
       },
     ];
   }
-  const owner = sanitizeFilePart(contractor);
+  // Папка — подрядчик формата из медиаплана (VK, Avito, Scanners…). Поле «Подрядчик»
+  // нужно только своим форматам из CSV, у которых подрядчика нет.
+  const owner = sanitizeFilePart(format.contractor || contractor);
   const base = sourceNote(format);
   const note = deliveryNote(format, base).trim();
   return [
@@ -111,7 +113,7 @@ export function deliveryTree(files: DeliveryFile[]): string {
 const RULES: Record<Channel, string> = {
   ooh: "Папка — размер макета. Два файла: размер_название_jpg и размер_название_tiff. Кадр в пикселях считается из миллиметров и dpi листа «ТТ_Статика».",
   dooh: "Папка — размер ролика в пикселях. Файл: размер_название_mp4. Плагин пишет кадр, не MP4. Исходник движения — Master_KK-140day, его в репозиторий не кладём.",
-  digital: "Папка — подрядчик. Файл: подрядчик_размер. Размер — габариты, не вес. У digital-баннера из дисклеймера убрана первая строка «ООО «ОЗОН БАНК».",
+  digital: "Папка — подрядчик (площадка из медиаплана: VK, Avito, Scanners…). Файл: подрядчик_размер. Размер — габариты, не вес. У digital-баннера из дисклеймера убрана первая строка «ООО «ОЗОН БАНК».",
   ai: "Ролик 9:16, 1080×1920, 5 с (в ТТ до 10 с и 50 МБ). Картинка — слои KV_Trail / KV_Trail1, они двигаются между шотами. Nano Banana выключена. На экране «Кредитная карта» и «до 140 дней». Дисклеймер не ставим. Ролик на странице «Ресайзы»: выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion.",
 };
 
