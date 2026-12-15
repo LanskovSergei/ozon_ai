@@ -32,7 +32,7 @@ AI-ролик — отдельный сценарий, не KV_Trail. Он це�
 node scripts/assemble-ai-film.mjs --shots shots --audio voice.wav --logo logo_white.png --campaign ролик
 ```
 
-`shots` — папка с `01.mp4`–`05.mp4`. Скрипт приводит шоты к 1080×1920 и их длительностям, вшивает субтитры и ставит логотип на финальном кадре с тем же охранным полем. Нужен ffmpeg. Черновик из PNG: `node scripts/assemble-ai-film.mjs --draft --shots frames`.
+`shots` — папка с `01.mp4`–`05.mp4`. Скрипт приводит шоты к 1080×1920 и их длительностям, вшивает субтитры и ставит логотип на финальном кадре с тем же охранным полем. Нужен ffmpeg. Черновик из PNG: `node scripts/assemble-ai-film.mjs --draft --shots frames`. Сдача клиенту: папка `1080x1920` с одним файлом `1080x1920_<название>_mp4.mp4`; SRT и текст голоса лежат отдельно в `_service`.
 
 В Figma «Исходники для подрядчиков» нет статичных кадров Гоши, Лизы, кэшбэка, «1 рубля», перевода и кэш-мастера. `KV_Cashback`, `Master_free-KK_Gosha`, `Master_free-KK_Liza`, `Master_1rub`, `Master_KK_transf`, `Master_KK_cash` и ролик `Master_KK-140day` есть только как композиции After Effects. Плагин их не рисует.
 

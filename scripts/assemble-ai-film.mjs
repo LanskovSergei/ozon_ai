@@ -12,7 +12,8 @@
  *   --logo    PNG логотипа Ozon Банка (белый, прозрачный фон). Ставится по левому краю:
  *             отступ равен высоте знака после масштаба, низ знака выше субтитров.
  *   --music   необязательно, подложка; уводится под голос.
- *   --out     путь файла; по умолчанию 1080x1920/1080x1920_<campaign>_mp4.mp4.
+ *   --out     путь файла; по умолчанию 1080x1920/1080x1920_<campaign>_mp4.mp4 (формат сдачи «Цифра»).
+ *             SRT и текст голоса пишутся в соседнюю папку _service, в папке размера остаётся только MP4.
  *
  * Черновик (аниматик) из PNG-кадров плагина и синтезированного голоса:
  *   node scripts/assemble-ai-film.mjs --draft --shots frames
@@ -25,7 +26,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -434,10 +435,15 @@ function finalPass({ film, video, voice, music, logo, out, total, bitrate, work 
   run("ffmpeg", args, work);
 }
 
+// Папка размера уходит клиенту как есть: в ней только MP4 («Цифра»: 1080x1920/1080x1920_<название>_mp4).
+// Субтитры и текст голоса — рядом, в _service, чтобы не попасть в сдачу.
 function writeSidecars(out, film) {
-  const srtPath = out.replace(/\.[^.]+$/, ".srt");
-  const textPath = out.replace(/\.[^.]+$/, ".voice.txt");
+  const service = join(dirname(dirname(out)), "_service");
+  const stem = basename(out).replace(/\.[^.]+$/, "");
+  const srtPath = join(service, `${stem}.srt`);
+  const textPath = join(service, `${stem}.voice.txt`);
   mkdirSync(dirname(out), { recursive: true });
+  mkdirSync(service, { recursive: true });
   writeFileSync(srtPath, toSrt(film.cues), "utf8");
   writeFileSync(textPath, `${voiceoverText(film.cues)}\n`, "utf8");
   return { srtPath, textPath };
