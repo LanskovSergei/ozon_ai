@@ -174,6 +174,7 @@ var DISCLAIMER_WARNING = "\u041E\u0426\u0415\u041D\u0418\u0412\u0410\u0419\u0422
 var DISCLAIMER_BODY = "\u041B\u044C\u0433\u043E\u0442\u043D\u044B\u0439 \u043F\u0435\u0440\u0438\u043E\u0434 \u0434\u043E 140 \u0434\u043D\u0435\u0439 \u043F\u0440\u0435\u0434\u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0417\u0430\u0435\u043C\u0449\u0438\u043A\u0443 \u043D\u0430 \u043F\u043E\u043A\u0443\u043F\u043A\u0438 \u0442\u043E\u0432\u0430\u0440\u043E\u0432 \u043D\u0430 Ozon \u043F\u0440\u0438 \u043D\u0430\u043B\u0438\u0447\u0438\u0438 \u0441\u043E\u043E\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044E\u0449\u0435\u0439 \u0438\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u043E\u043D\u043D\u043E\u0439 \u043F\u043B\u0430\u0448\u043A\u0438 \u0438 \u043F\u0440\u0438 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u0438\u0438 \u0417\u0430\u0435\u043C\u0449\u0438\u043A\u043E\u043C \u0443\u0441\u043B\u043E\u0432\u0438\u0439, \u043E\u043F\u0440\u0435\u0434\u0435\u043B\u0435\u043D\u043D\u044B\u0445 \u0432 \u041E\u0431\u0449\u0438\u0445 \u0443\u0441\u043B\u043E\u0432\u0438\u044F\u0445 \u043F\u043E\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C\u0441\u043A\u043E\u0433\u043E \u043A\u0440\u0435\u0434\u0438\u0442\u0430 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F Ozon \u041A\u0430\u0440\u0442\u0430\xBB. \u041F\u043E\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0435\u0434\u0438\u0442 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F Ozon \u041A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u0435\u0434\u043E\u0441\u0442\u0430\u0432\u043B\u044F\u0435\u0442 \u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0430\u043D\u043A\xBB. \u0418\u043D\u0444\u043E\u0440\u043C\u0430\u0446\u0438\u044F \u0434\u0435\u0439\u0441\u0442\u0432\u0438\u0442\u0435\u043B\u044C\u043D\u0430 \u043D\u0430 01.08.2026 \u0438 \u043C\u043E\u0436\u0435\u0442 \u0431\u044B\u0442\u044C \u0438\u0437\u043C\u0435\u043D\u0435\u043D.";
 var DISCLAIMER = [DISCLAIMER_ENTITY, DISCLAIMER_WARNING, DISCLAIMER_BODY].join("\n");
 var DISCLAIMER_MIN_AREA = 0.05;
+var LEGAL_INK = "#FFFFFF";
 var BOLD_PHRASES = [
   "\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB",
   "\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0430\u043D\u043A\xBB",
@@ -255,13 +256,34 @@ var LIMITATION_NOTICE = [
   /оста[её]тся черновиком/i,
   /таймлайн motion не записался/i,
   /таймлайн motion на кадре/i,
-  /^формат вмещает карточку/i
+  /^формат вмещает карточку/i,
+  /буква тт рядом с ней не помещается/i
 ];
 function isLimitationNotice(text) {
   return LIMITATION_NOTICE.some((pattern) => pattern.test(text));
 }
 function countedRemarks(messages) {
   return messages.filter((text) => !isLimitationNotice(text));
+}
+function disclaimerBandPacked(textHeight, textY, bandHeight, fontPx = 0) {
+  if (!(textHeight > 0) || !(bandHeight > 0)) return false;
+  const slack = Math.max(0, textY) + Math.max(0, bandHeight - (textY + textHeight));
+  const line = fontPx > 0 ? fontPx * 1.1 : bandHeight * 0.08;
+  return slack <= Math.max(6, line) + 2;
+}
+function wideLetterCeiling(ceiling, letterPx, ttPx, bandPacked, ttFitsInBand = true) {
+  const letter = Math.round(letterPx);
+  const tt = Math.round(ttPx);
+  const remark = `\u0421\u0442\u0440\u043E\u0447\u043D\u0430\u044F \u0431\u0443\u043A\u0432\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 ${letter} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${tt} px: \u043A\u0435\u0433\u043B\u044C \u0443\u043C\u0435\u043D\u044C\u0448\u0435\u043D, \u0447\u0442\u043E\u0431\u044B \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043E\u0441\u0442\u0430\u043B\u0430\u0441\u044C \u043A\u0440\u0443\u043F\u043D\u043E\u0439`;
+  const compromise = `\u0421\u0442\u0440\u043E\u0447\u043D\u0430\u044F \u0431\u0443\u043A\u0432\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 ${letter} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${tt} px: \u043A\u0435\u0433\u043B\u044C \u0443\u043C\u0435\u043D\u044C\u0448\u0435\u043D, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043E\u0441\u0442\u0430\u043B\u0430\u0441\u044C \u043A\u0440\u0443\u043F\u043D\u043E\u0439, \u043F\u043E\u0442\u043E\u043C\u0443 \u0447\u0442\u043E \u0431\u0443\u043A\u0432\u0430 \u0422\u0422 \u0440\u044F\u0434\u043E\u043C \u0441 \u043D\u0435\u0439 \u043D\u0435 \u043F\u043E\u043C\u0435\u0449\u0430\u0435\u0442\u0441\u044F`;
+  const atCeiling = ceiling != null && ceiling.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443");
+  if (bandPacked && atCeiling && ceiling) {
+    return { line: `${ceiling}. ${compromise}`, remark: null };
+  }
+  if (!ttFitsInBand) {
+    return { line: atCeiling && ceiling ? `${ceiling}. ${compromise}` : compromise, remark: null };
+  }
+  return { line: ceiling, remark };
 }
 var SLOT_LABEL = {
   logo: "\u041B\u043E\u0433\u043E\u0442\u0438\u043F",
@@ -418,10 +440,24 @@ function legalRowSpot(block, legal, frameW) {
   const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
   return { ...block, x: spot.x, y: spot.y };
 }
+function isStripFrame(frameW, frameH) {
+  const ratio = frameW / Math.max(1, frameH);
+  return frameH <= 120 || frameH <= 250 && ratio >= 4;
+}
 function placeBadge(block, obstacles, frameW, frameH) {
   const fitted = fitInside(block, frameBox(frameW, frameH));
   const legal = obstacles.find((item) => item.slot === "disclaimer");
   const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
+  if (!isStripFrame(frameW, frameH)) {
+    const margin = Math.max(8, Math.round(frameW * 0.03));
+    const top = {
+      ...fitted,
+      x: Math.max(0, frameW - margin - fitted.w),
+      y: Math.max(8, Math.round(frameH * 0.045))
+    };
+    const inside2 = top.x >= -0.5 && top.y >= -0.5 && top.x + top.w <= frameW + 0.5 && top.y + top.h <= frameH + 0.5;
+    if (inside2 && art.every((item) => !intersects(top, item))) return top;
+  }
   if (legal) {
     const beside = legalRowSpot(fitted, legal, frameW);
     const inside2 = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
@@ -494,7 +530,7 @@ function geometryRemarks(blocks, frameW, frameH, pad, disclaimerRequired) {
 // src/shared/layout.ts
 function aspectOf(width, height) {
   const ratio = width / height;
-  if (height <= 120 || height <= 250 && ratio >= 4) return "strip";
+  if (height <= 250 && ratio >= 4 || height <= 120 && ratio >= 2.5) return "strip";
   if (ratio <= 0.45) return "skyscraper";
   if (ratio >= 1.2) return "landscape";
   if (ratio <= 0.85) return "portrait";
@@ -524,6 +560,33 @@ function fitCluster(items, zone, anchor) {
     x: originX + (item.x - minX) * k,
     y: originY + (item.y - minY) * k
   }));
+}
+function logoLeftInset(markH, stacked, frameW, markW) {
+  const inset = edgeMarginPx(markH, stacked);
+  const max = Math.max(0, frameW - Math.max(1, markW));
+  return Math.max(0, Math.min(inset, max));
+}
+function placeLogoCluster(items, zone, frameW) {
+  const fitted = fitCluster(items, zone, "start");
+  if (fitted.length === 0 || items.length === 0) return fitted;
+  const k = fitted[0].k;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let index = 0; index < items.length; index += 1) {
+    const x = fitted[index].x;
+    const y = fitted[index].y;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + items[index].w * k);
+    maxY = Math.max(maxY, y + items[index].h * k);
+  }
+  const markW = Math.max(1, maxX - minX);
+  const markH = Math.max(1, maxY - minY);
+  const left = logoLeftInset(markH, markH > markW, frameW, markW);
+  const dx = left - minX;
+  return fitted.map((item) => ({ k: item.k, x: item.x + dx, y: item.y }));
 }
 function fillCluster(items, zone) {
   if (items.length === 0 || zone.w <= 0 || zone.h <= 0) {
@@ -625,7 +688,7 @@ function disclaimerBarBox(frameW, frameH, safe, statedPx = 0) {
 function growDisclaimerBox(frameW, frameH, band, textH, pad) {
   const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
   let w = Math.max(1, band.w);
-  let h = Math.max(4, band.h, textH + pad * 2);
+  let h = Math.max(4, textH + pad * 2);
   let x = band.x;
   let y = band.y + band.h - h;
   if (w * h < minArea) {
@@ -649,20 +712,41 @@ function growDisclaimerBox(frameW, frameH, band, textH, pad) {
   if (x + w > frameW) w = frameW - x;
   return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
 }
+var DISCLAIMER_TEXT_ALIGN = "BOTTOM";
+function disclaimerTextAnchor(frameH, box, textH) {
+  const glyphH = Math.max(0, Math.min(Math.max(0, textH), Math.max(0, box.h)));
+  const textY = box.y + Math.max(0, box.h - glyphH);
+  return {
+    align: DISCLAIMER_TEXT_ALIGN,
+    textY,
+    gapUnderLastLine: frameH - (textY + glyphH)
+  };
+}
 var SPLIT_RATIO = 1.4;
 function compositionOf(width, height) {
   if (aspectOf(width, height) === "strip") return "row";
   if (width / height > SPLIT_RATIO) return "split";
   return "stack";
 }
-function ageSeat(composition, ageW, ageH, legal, frameW, rowY, gap, frameH = 0) {
-  if (composition === "row" && legal) return { x: legal.x + legal.w + gap, y: legal.y };
-  if (composition === "split" && legal && legal.w > frameW * 0.55) {
-    return { x: Math.max(0, legal.x + legal.w + Math.max(4, gap)), y: legal.y };
+function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0) {
+  if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
+    return { x: legal.x + legal.w + gap, y: legal.y };
   }
-  if (legal) return ageBesideLegal(ageW, ageH, legal.y, frameW);
-  const y = frameH > ageH + 8 ? frameH - ageH - 8 : Math.min(0, rowY);
-  return { x: Math.max(0, frameW - ageW - 8), y };
+  const margin = Math.max(8, Math.round(frameW * 0.03));
+  const y = frameH > ageH + 8 ? Math.max(8, Math.round(frameH * 0.045)) : 0;
+  return { x: Math.max(0, frameW - margin - ageW), y };
+}
+function fittedLegalFont(chars, width, bandH, preferred) {
+  if (chars <= 0 || width <= 0 || bandH <= 0) return Math.max(6, preferred);
+  if (legalTextHeight(chars, preferred, width) <= bandH + 0.5) return preferred;
+  let lo = 6;
+  let hi = Math.max(6, preferred);
+  for (let step = 0; step < 24 && hi - lo > 0.4; step += 1) {
+    const mid = (lo + hi) / 2;
+    if (legalTextHeight(chars, mid, width) <= bandH + 0.5) lo = mid;
+    else hi = mid;
+  }
+  return Math.max(6, Math.floor(lo * 2) / 2);
 }
 var X_HEIGHT_SHARE = 0.5;
 var DIGIT_HEIGHT_SHARE = 0.7;
@@ -685,6 +769,31 @@ function headlineBlock(width, height, composition, fixed) {
   const cap = typeLimits(width, height, composition).headline.max;
   if (composition === "row") return Math.max(cap, height * 0.62);
   return Math.min(height * 0.2, cap * 2.35);
+}
+var HEADLINE_CHAR_EM = 0.6;
+function headlineFits(text, width, height, fontPx) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || !(width > 0) || !(height > 0) || !(fontPx > 0)) return false;
+  const charW = fontPx * HEADLINE_CHAR_EM;
+  let lines = 1;
+  let used = 0;
+  for (const word of words) {
+    const wordW = word.length * charW;
+    if (wordW > width + 0.5) return false;
+    if (used > 0 && used + charW + wordW > width + 0.5) {
+      lines += 1;
+      used = wordW;
+    } else {
+      used += (used > 0 ? charW : 0) + wordW;
+    }
+  }
+  return lines * fontPx * 1.1 <= height + 0.5;
+}
+function headlineColumnFont(text, width, minPx, maxPx) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const longest = words.reduce((best, word) => Math.max(best, word.length), 1);
+  const fit = Math.floor((Math.max(0, width) + 0.5) / Math.max(0.1, longest * HEADLINE_CHAR_EM));
+  return Math.max(1, minPx, Math.min(maxPx, fit));
 }
 function layoutPlan(input, statedLegalPx, composition) {
   const W = Math.max(1, input.width);
@@ -733,14 +842,31 @@ function layoutPlan(input, statedLegalPx, composition) {
     const cardX = W - marginR - cardW;
     const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
     const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
-    const legalW = Math.max(8, legalRight - marginL);
-    const textNeed = input.legal ? need(legalW) : 0;
-    const areaH = input.legal ? floor(legalW) : 0;
-    const capH = Math.max(4, H - marginV - marginB - gap);
-    const legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
-    const legalY = H - marginB - legalH;
+    let legalW = Math.max(8, legalRight - marginL);
+    const edge = Math.round(pad.bottom);
+    const rowType = typeLimits(W, H, "row");
+    const readable = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : (input.legalChars ?? 0) > 0 ? rowType.disclaimer.min : 0;
+    const measure = (zoneW, font) => legalTextHeight(input.legalChars ?? 0, font, zoneW);
+    let textNeed = input.legal ? measure(legalW, readable) : 0;
+    let areaH = input.legal ? floor(legalW) : 0;
+    const capH = Math.max(4, H - marginV - edge - gap);
+    let legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+    let legalY = H - edge - legalH;
+    const minFont = rowType.disclaimer.min;
+    const sideNeed = input.legal ? measure(legalW, minFont) : 0;
+    const roomH = Math.max(4, H - marginV - edge);
+    const fullLegal = input.legal && sideNeed > roomH - 4;
+    if (fullLegal) {
+      legalW = Math.max(8, W - marginL - marginR);
+      textNeed = measure(legalW, minFont);
+      areaH = floor(legalW);
+      const bandCap = Math.max(4, roomH - 16);
+      legalH = Math.min(bandCap, Math.max(areaH, textNeed));
+      legalY = Math.max(0, H - edge - legalH);
+      if (legalY + legalH > H) legalH = Math.max(4, H - legalY);
+    }
     const topY = marginV;
-    const topLimit = input.legal ? legalY - gap : H - marginB;
+    const topLimit = input.legal ? legalY - gap : H - edge;
     const topH = Math.max(4, topLimit - topY);
     const leftLimit = cardX - gap;
     const leftRoom = Math.max(16, leftLimit - marginL);
@@ -757,30 +883,32 @@ function layoutPlan(input, statedLegalPx, composition) {
       logo: { x: marginL, y: topY, w: fittedLogoW, h: fittedLogoH },
       age: { x: legalRight, y: input.legal ? legalY : topY },
       text: { x: headX, y: topY, w: headW, h: topH },
-      legal: input.legal ? { x: marginL, w: legalW, bottom: H - marginB, minH: legalH, maxH: Math.max(legalH, textNeed), fixedY: legalY, fixedH: legalH } : null
+      legal: input.legal ? {
+        x: marginL,
+        w: legalW,
+        bottom: H - edge,
+        minH: legalH,
+        maxH: fullLegal ? legalH : Math.max(legalH, textNeed),
+        fixedY: legalY,
+        fixedH: legalH
+      } : null
     };
   }
   if (composition === "split") {
-    const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.46;
+    const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.42;
     const colW = (W - marginL - marginR - gap) * colShare;
     const textY2 = logo.y + logo.h + gap;
-    if (input.legal && need(colW) > H * 0.45) {
-      const reserved = input.ageW > 0 ? input.ageW + gap : 0;
-      const fullW = Math.max(8, W - marginL - marginR - reserved);
-      const legalH = Math.max(floor(fullW), need(fullW));
-      const textH = Math.max(1, Math.min(headlineBlock(W, H, composition, input.headlineH), H - marginB - legalH - gap - textY2));
-      return {
-        composition,
-        margin,
-        marginRight: marginR,
-        marginBottom: marginB,
-        gap,
-        logo,
-        age,
-        text: { x: marginL, y: textY2, w: colW, h: textH },
-        legal: { x: marginL, w: fullW, bottom: H - marginB, minH: legalH, maxH: Math.max(H * 0.45, legalH) }
-      };
-    }
+    const fullW = Math.max(8, W - marginL - marginR);
+    const areaH = input.legal ? floor(fullW) : 0;
+    const capH = Math.max(areaH, Math.round(H * 0.22));
+    const stated = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : Math.max(8, Math.round(Math.min(W, H) * 0.02));
+    const textNeed = input.legal ? legalTextHeight(input.legalChars ?? 0, stated, fullW) : 0;
+    const legalH = input.legal ? Math.max(areaH, Math.min(Math.max(textNeed, areaH), capH)) : 0;
+    const edge = Math.round(pad.bottom > 0 ? pad.bottom : 20);
+    const room = Math.max(1, H - edge - legalH - gap - textY2);
+    const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
+    const beside = W / H < 1.7;
+    const textH = Math.max(1, beside ? room : Math.min(room, wanted));
     return {
       composition,
       margin,
@@ -789,8 +917,16 @@ function layoutPlan(input, statedLegalPx, composition) {
       gap,
       logo,
       age,
-      text: { x: marginL, y: textY2, w: colW, h: headlineBlock(W, H, composition, input.headlineH) },
-      legal: input.legal ? { x: marginL, w: colW, bottom: H - marginB, minH: Math.max(floor(colW), need(colW)), maxH: H * 0.45 } : null
+      text: { x: marginL, y: textY2, w: Math.max(8, colW), h: textH },
+      legal: input.legal ? {
+        x: marginL,
+        w: fullW,
+        bottom: H - edge,
+        minH: legalH,
+        maxH: legalH,
+        fixedY: H - edge - legalH,
+        fixedH: legalH
+      } : null
     };
   }
   const textY = logo.y + logo.h + gap;
@@ -1040,6 +1176,16 @@ function kvDeadBandIssue(frameH, artBottom, legalTop) {
   if (gap > limit) return `\u041C\u0435\u0436\u0434\u0443 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u043E\u0439 \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u043E\u043C \u043F\u0443\u0441\u0442\u0430\u044F \u043F\u043E\u043B\u043E\u0441\u0430 ${Math.round(gap)} px`;
   return null;
 }
+function cardMissesRoom(share, ceiling) {
+  if (!(ceiling > 0.01)) return false;
+  if (share + 8e-3 >= MASTER_CARD_SHARE * 0.85) return false;
+  return share + 8e-3 < ceiling * 0.87;
+}
+function wideStampIssue(share, ceilingShare, composition, ratio) {
+  if (composition !== "split" || ratio < 1.7 || ratio > 2.4 || !(share < 0.14)) return null;
+  if (ceilingShare > 0.01 && !cardMissesRoom(share, ceilingShare)) return null;
+  return `\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 ${Math.round(share * 100)}% \u043A\u0430\u0434\u0440\u0430: \u043D\u0430 \u0448\u0438\u0440\u043E\u043A\u043E\u043C \u043A\u0430\u0434\u0440\u0435 \u043E\u043D\u0430 \u0434\u043E\u043B\u0436\u043D\u0430 \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u043E\u0439, \u0430 \u043D\u0435 \u043C\u0430\u0440\u043A\u043E\u0439`;
+}
 function kvShareIssue(content, cell, frameW, frameH, ceiling) {
   const frame = Math.max(1, frameW * frameH);
   const share = content.w * content.h / frame;
@@ -1136,18 +1282,19 @@ function brandKvCell(width, height, blocks, composition = compositionOf(width, h
   } else if (composition === "split") {
     const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
     const x = column + gap;
-    const y = Math.max(0, logo ? logo.y : gap);
+    const wide = width / Math.max(1, height) >= 1.7;
+    let y = wide && logo ? logo.y + logo.h + gap : gap;
+    if (!wide && logo && logo.x + logo.w > x - 1) y = Math.max(y, logo.y + logo.h + gap);
+    if (age && age.y < height * 0.35 && age.x + age.w > x) y = Math.max(y, age.y + age.h + gap);
     let bottom = height;
-    if (legal && legal.x < width && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
-    const ageInBand = !!(age && legal && age.y >= legal.y - 2);
-    if (!ageInBand && age && age.x < width && age.x + age.w > x) bottom = Math.min(bottom, age.y);
+    if (legal && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
     cell = { x, y, w: Math.max(1, width - x), h: Math.max(1, bottom - y) };
   } else {
     const inset = Math.max(gap, logo ? logo.x : gap);
     const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
     let bottom = height - inset;
     if (legal && legal.x < width - inset && legal.x + legal.w > inset) bottom = Math.min(bottom, legal.y - gap);
-    if (age && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
+    if (age && age.y > height * 0.4 && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
     cell = { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
   }
   if (cell.w >= 8 && cell.h >= 8 && !obstacles.some((block) => boxesOverlap(cell, block))) return cell;
@@ -1502,7 +1649,7 @@ var DIGITAL = [
   banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
   banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
   banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL })
+  banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG. \u0422\u0422 Scanners, \u0441\u0442\u0440. 8: \u0440\u0430\u0437\u043C\u0435\u0440\u0430 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430 \u0438 \u0432\u044B\u0441\u043E\u0442\u044B \u0431\u0443\u043A\u0432\u044B \u043D\u0435\u0442. \u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0430\u044E\u0449\u0430\u044F \u043D\u0430\u0431\u0438\u0432\u043A\u0430 \u2014 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430 (\u0432\u043A\u043B\u0430\u0434\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB).", adLabel: AD_LABEL })
 ];
 var AI = [
   motion({
@@ -1511,11 +1658,11 @@ var AI = [
     title: "AI-\u0440\u043E\u043B\u0438\u043A 9:16",
     width: 1080,
     height: 1920,
-    durationSec: 10,
+    durationSec: 5,
     maxKb: 51200,
     disclaimer: "omit",
     defaultOn: true,
-    hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432 \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
+    hint: "1080\xD71920, \u043C\u0430\u0441\u0442\u0435\u0440 Master_KK-140day \u2014 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u0442\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
   })
 ];
 var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
@@ -1867,6 +2014,10 @@ function filmProgressText(done, total) {
 }
 function filmStatus(input) {
   const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+  if (input.layout) {
+    const playback = input.motionOk ? AI_LAYOUT_PLAYBACK : AI_LAYOUT_PLAYBACK.replace(AI_PLAY_GESTURE, gesture);
+    return { playback, gesture };
+  }
   const place = `AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB.`;
   const reason = input.failure.replace(/\s+/g, " ").trim();
   if (input.ready > 0 && !reason) {
@@ -1881,64 +2032,167 @@ function filmStatus(input) {
   if (input.motionOk) return { playback: `${gap} ${gesture}`, gesture };
   return { playback: `${gap} ${place} ${gesture}`, gesture };
 }
+function masterMotionAfterGeneratorFailure(failure, placed, total) {
+  const text = failure.replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  const count = Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+  const done = Number.isFinite(placed) && placed > 0 ? Math.floor(placed) : 0;
+  if (count > 0 && done >= count) return false;
+  return true;
+}
+function masterLayoutAfterGeneratorStatus(input) {
+  const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+  const label = input.label.replace(/\s+/g, " ").trim() || "\u0413\u0435\u043D\u0435\u0440\u0430\u0442\u043E\u0440";
+  const failure = input.failure.replace(/\s+/g, " ").trim();
+  const blocked = /content moderation|модерац|blocked this request/i.test(failure);
+  const http = /HTTP\s+\d{3}/.exec(failure);
+  const done = Number.isFinite(input.placed) && input.placed > 0 ? Math.floor(input.placed) : 0;
+  const total = Number.isFinite(input.total) && input.total > 0 ? Math.floor(input.total) : 0;
+  const head = done > 0 && total > 0 ? `${label}: \u0433\u043E\u0442\u043E\u0432\u043E ${done} \u0438\u0437 ${total}, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0448\u043E\u0442\u044B \u0441\u043E\u0431\u0440\u0430\u043D\u044B \u0438\u0437 \u043C\u0430\u0441\u0442\u0435\u0440\u0430${blocked ? ", \u0437\u0430\u043F\u0440\u043E\u0441 \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u043C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430" : ""}.` : blocked ? `${label} \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u043C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430${http ? ` (${http[0]})` : ""}.` : `${label} \u043D\u0435 \u043F\u043E\u0441\u0442\u0430\u0432\u0438\u043B \u043A\u0430\u0434\u0440\u044B.`;
+  const video = "\u041A\u0440\u0435\u0434\u0438\u0442\u044B \u043D\u0430 \u0432\u0438\u0434\u0435\u043E \u043D\u0435 \u0441\u043F\u0438\u0441\u0430\u043D\u044B: \u0440\u043E\u043B\u0438\u043A \u043D\u0435 \u0437\u0430\u043A\u0430\u0437\u044B\u0432\u0430\u043B\u0441\u044F.";
+  const film = "\u041D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion \u2014 \u0440\u043E\u043B\u0438\u043A \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail1: \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435.";
+  const detail = blocked || done > 0 ? "" : failure;
+  const tail = `${film} ${gesture}`;
+  const body = [head, video, detail].filter(Boolean).join(" ");
+  const room = 760 - tail.length - 1;
+  const clipped = room > 40 && body.length > room ? `${body.slice(0, room - 1)}\u2026` : body;
+  return `${clipped} ${tail}`.replace(/\s+/g, " ").trim();
+}
 var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
+var AI_LAYOUT_PLAYBACK = `\u0420\u043E\u043B\u0438\u043A \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u043A\u0435\u0442\u0430 KV_Trail / KV_Trail1 \u043F\u043E Master_KK-140day: 5 \u0441, \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043C\u043E\u043D\u0435\u0442\u044B, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430: \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430 \xAB\u0420\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u043A\u0430\u0434\u0440\u044B Nano Banana\xBB. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
 var AI_FILM_JSON = `
 {
   "width": 1080,
   "height": 1920,
   "maxSec": 10,
   "maxMb": 50,
-  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
-  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
-  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
-  "logoFromSec": 8.7,
+  "character": "the same whole Ozon Bank credit card, uncropped, with two ruble coins and a blue spiral",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, vertical 9:16, blue and purple gradient, Ozon Bank blue #005AFF and deep blue #001EBE, green backdrop #9BF050, a small heart accent #FF0078",
+  "negative": "text, letters, logos, watermark, cropped card, cut-off card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 0,
   "shots": [
     {
       "index": 1,
-      "durationSec": 2.6,
-      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u0437\u0430\u0434\u0438, \u0442\u0438\u0445\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430",
-      "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
-      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
+      "durationSec": 0.6,
+      "angle": "\u0412\u0445\u043E\u0434: \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0438 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0441\u043F\u0440\u0430\u0432\u0430",
+      "action": "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \xABozon \u0431\u0430\u043D\u043A\xBB \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435. \u041F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB. \u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C, \u043C\u0435\u043D\u044C\u0448\u0435 \u0438 \u043F\u0440\u0430\u0432\u0435\u0435, \u043C\u043E\u043D\u0435\u0442\u044B \u0441\u043F\u0440\u0430\u0432\u0430 \u0441\u0432\u0435\u0440\u0445\u0443, \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043D\u0438\u0436\u0435.",
+      "prompt": "Opening of the vertical Ozon Bank credit-card key visual. The bank mark is already at the top and the legal block is already at the bottom. The headline is appearing. A whole uncropped purple credit card is smaller and sits to the right. Two ruble coins are arriving at the upper right. The green backdrop comes in from the right and the blue spiral is still low."
     },
     {
       "index": 2,
-      "durationSec": 1,
-      "angle": "\u0422\u0440\u0438 \u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438 \u0441\u0437\u0430\u0434\u0438, \u043F\u0430\u043B\u043E\u0447\u043A\u0430",
-      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
-      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
+      "durationSec": 0.6,
+      "angle": "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432\u0441\u0442\u0430\u0451\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB",
+      "action": "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0438 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432 \u043A\u0430\u0434\u0440\u0435. \u041D\u0430 \u043D\u0435\u0439 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u041C\u043E\u043D\u0435\u0442\u044B \u0441\u0430\u0434\u044F\u0442\u0441\u044F \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0438\u0439 \u043F\u0440\u0430\u0432\u044B\u0439 \u043A\u0440\u0430\u0439, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u0434\u043E\u0445\u043E\u0434\u044F\u0442 \u0434\u043E \u0441\u0432\u043E\u0438\u0445 \u043C\u0435\u0441\u0442. \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F.",
+      "prompt": "The same whole credit card grows toward its final size and stays fully inside the frame. The 3D 140-day offer is readable on the card. Two ruble coins settle on the upper right of the card. The green backdrop and the blue spiral reach their places. The headline stays."
     },
     {
       "index": 3,
-      "durationSec": 2.5,
-      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u043A\u0443\u043F\u043E\u043B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442",
-      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
-      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
-    },
-    {
-      "index": 4,
-      "durationSec": 2.4,
-      "angle": "\u0428\u0438\u0440\u0435, \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430",
-      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
-      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
-    },
-    {
-      "index": 5,
-      "durationSec": 1.5,
-      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430 \u043D\u0430 \u0441\u0438\u043D\u0435\u043C, \u0443\u043B\u044B\u0431\u043A\u0430",
-      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
-      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
-      "lockup": "Ozon \u0411\u0430\u043D\u043A"
+      "durationSec": 3.8,
+      "angle": "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435 \u0434\u043E 5 \u0441\u0435\u043A\u0443\u043D\u0434",
+      "action": "\u041A\u0430\u0434\u0440 \u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u043F\u044F\u0442\u0438 \u0441\u0435\u043A\u0443\u043D\u0434. \u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0430\u044F \u0438 \u043D\u0430 \u043C\u0435\u0441\u0442\u0435. \u041C\u043E\u043D\u0435\u0442\u044B \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u0441\u043B\u0435\u0433\u043A\u0430 \u0434\u044B\u0448\u0430\u0442. \u0422\u0435\u043A\u0441\u0442 \u043D\u0435 \u0441\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F: \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB.",
+      "prompt": "Hold the settled key visual through the rest of the five-second film. The whole credit card stays inside the frame. The coins and the blue spiral drift a little. The headline and the 140-day offer stay. No end card."
     }
   ],
   "cues": [
-    { "startSec": 0.2, "endSec": 2.45, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
-    { "startSec": 2.6, "endSec": 5.5, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
-    { "startSec": 5.55, "endSec": 8.35, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
-    { "startSec": 8.4, "endSec": 9.95, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
+    { "startSec": 0.08, "endSec": 0.62, "text": "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430" },
+    { "startSec": 0.62, "endSec": 5, "text": "\u0434\u043E 140 \u0434\u043D\u0435\u0439" }
   ]
 }
 `;
 var AI_FILM = JSON.parse(AI_FILM_JSON);
+var KV_MOTION = {
+  1: {
+    backdrop: { cx: 0.56, cy: 0.5, scale: 1.06 },
+    card: { cx: 0.62, cy: 0.56, scale: 0.72 },
+    coins: { cx: 0.74, cy: 0.32, scale: 0.55 },
+    spiral: { cx: 0.5, cy: 0.68, scale: 0.55 }
+  },
+  2: {
+    backdrop: { cx: 0.52, cy: 0.5, scale: 1.02 },
+    card: { cx: 0.52, cy: 0.52, scale: 0.9 },
+    coins: { cx: 0.68, cy: 0.34, scale: 0.82 },
+    spiral: { cx: 0.48, cy: 0.58, scale: 0.82 }
+  },
+  3: {
+    backdrop: { cx: 0.5, cy: 0.5, scale: 1 },
+    card: { cx: 0.5, cy: 0.5, scale: 1 },
+    coins: { cx: 0.64, cy: 0.36, scale: 1 },
+    spiral: { cx: 0.5, cy: 0.5, scale: 1 }
+  }
+};
+function kvLayerRole(name) {
+  const normalized = name.trim().toLowerCase().replace(/ё/g, "\u0435");
+  if (/спирал|spiral/.test(normalized)) return "spiral";
+  if (/монет|coin/.test(normalized)) return "coins";
+  if (/подлож|backdrop|задник/.test(normalized)) return "backdrop";
+  if (/(^|[\s._-])140|карточ|\bcard\b|(^|[\s._-])kv([\s._-]|$)/.test(normalized)) return "card";
+  return null;
+}
+function kvMotionPlace(shotIndex, role) {
+  const shot = KV_MOTION[shotIndex] ?? KV_MOTION[1];
+  return shot[role];
+}
+function kvPoseKeepsLayer(pose) {
+  if (!(pose.scale > 0) || pose.scale > 1) return false;
+  const half = pose.scale / 2;
+  const inside = (center) => center >= half - 1e-3 && center <= 1 - half + 1e-3;
+  return inside(pose.cx) && inside(pose.cy);
+}
+function turnedSize(width, height, rotation = 0) {
+  if (!(width > 0) || !(height > 0)) return { width: 0, height: 0 };
+  const quarter = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+  return quarter ? { width: height, height: width } : { width, height };
+}
+function filmMasterPick(masters) {
+  let portrait = -1;
+  let namedPortrait = -1;
+  let namedVertical = -1;
+  masters.forEach((master, index) => {
+    const size = turnedSize(master.width, master.height, master.rotation ?? 0);
+    if (!(size.width > 0) || !(size.height > 0)) return;
+    if (contractorMasterKind(master.name) === "vertical" && namedVertical < 0) namedVertical = index;
+    if (size.height > size.width) {
+      if (portrait < 0) portrait = index;
+      if (contractorMasterKind(master.name) === "vertical" && namedPortrait < 0) namedPortrait = index;
+    }
+  });
+  if (namedPortrait >= 0) return namedPortrait;
+  if (portrait >= 0) return portrait;
+  return namedVertical;
+}
+function placeFilmPlate(masterW, masterH, frameW, frameH, rotation = 0) {
+  const visual = turnedSize(masterW, masterH, rotation);
+  const vw = Math.max(1, visual.width);
+  const vh = Math.max(1, visual.height);
+  const frameWidth = Math.max(1, frameW);
+  const frameHeight = Math.max(1, frameH);
+  const k = Math.max(frameWidth / vw, frameHeight / vh);
+  const w = vw * k;
+  const h = vh * k;
+  return {
+    k,
+    w,
+    h,
+    x: (frameWidth - w) / 2,
+    y: (frameHeight - h) / 2
+  };
+}
+function filmPlateCovers(plate, frameW, frameH) {
+  const tol = 0.51;
+  return plate.x <= tol && plate.y <= tol && plate.x + plate.w >= frameW - tol && plate.y + plate.h >= frameH - tol;
+}
+function filmPosterBoxes(masterW, masterH, frameW, frameH, rotation = 0) {
+  const visual = turnedSize(masterW, masterH, rotation);
+  const plate = placeFilmPlate(masterW, masterH, frameW, frameH, rotation);
+  const frac = masterKvFractions(Math.max(1, visual.width), Math.max(1, visual.height));
+  const map = (box) => ({
+    x: plate.x + box.x * visual.width * plate.k,
+    y: plate.y + box.y * visual.height * plate.k,
+    w: box.w * visual.width * plate.k,
+    h: box.h * visual.height * plate.k
+  });
+  return { plate, content: map(frac.content), art: map(frac.art) };
+}
 function totalDurationSec(shots = AI_FILM.shots) {
   return Math.round(shots.reduce((sum, shot) => sum + shot.durationSec, 0) * 1e3) / 1e3;
 }
@@ -1971,22 +2225,23 @@ var DEPTH = {
       name: "\u0444\u043E\u043D",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes."
+      prompt: "Blue and purple gradient field of the Ozon Bank key visual. Remove the credit card, the coins and the spiral completely and fill those places with the same gradient. Leave the top and the bottom of the frame clear. No card and no coins."
     },
     {
       id: "L2",
-      name: "\u043A\u0443\u043F\u044E\u0440\u044B",
+      name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
       kind: "rgba",
-      z: PARALLAX.midZ,
-      prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room."
+      z: PARALLAX.heroZ,
+      prompt: "Only the whole purple Ozon Bank credit card, smaller and toward the right, uncropped, with the 3D 140-day offer still arriving. No coins, no spiral and no gradient."
     },
     {
       id: "L3",
-      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+      name: "\u043C\u043E\u043D\u0435\u0442\u044B",
       kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room."
+      z: PARALLAX.nearZ,
+      bobY: 6,
+      bobYFreq: 2,
+      prompt: "Only two silver ruble coins at the upper right, still arriving. No card and no gradient."
     }
   ],
   2: [
@@ -1995,24 +2250,30 @@ var DEPTH = {
       name: "\u0444\u043E\u043D",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark."
+      prompt: "The same blue and purple gradient with the green rounded backdrop shapes behind the card. Remove the credit card, the coins and the spiral and fill those places with the gradient and the green shapes. No card and no coins."
     },
     {
       id: "L2",
-      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+      name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
       kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room."
+      z: PARALLAX.midZ,
+      prompt: "Only the whole purple credit card, nearly full size and fully inside the frame, with the 3D 140-day offer readable. No coins, no spiral and no backdrop."
     },
     {
       id: "L3",
-      name: "\u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+      name: "\u043C\u043E\u043D\u0435\u0442\u044B",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      bobY: 4,
+      bobYFreq: 2,
+      prompt: "Only two silver ruble coins resting on the upper right of where the card sits. No card and no backdrop."
+    },
+    {
+      id: "L4",
+      name: "\u0441\u043F\u0438\u0440\u0430\u043B\u044C",
       kind: "rgba",
       z: PARALLAX.nearZ,
-      bobY: 5,
-      bobYFreq: 2,
-      prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room."
+      prompt: "Only the blue spiral rising into the lower part of the frame. No card, no coins and no backdrop."
     }
   ],
   3: [
@@ -2021,72 +2282,32 @@ var DEPTH = {
       name: "\u0444\u043E\u043D",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass."
+      prompt: "The settled blue and purple gradient with the green backdrop shapes. Remove the credit card, the coins and the spiral and fill those places with the same gradient. No card and no coins."
     },
     {
       id: "L2",
-      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
-      kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room."
-    },
-    {
-      id: "L3",
-      name: "\u043A\u0443\u043F\u043E\u043B",
-      kind: "rgba",
-      z: PARALLAX.nearZ,
-      prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room."
-    }
-  ],
-  4: [
-    {
-      id: "L1",
-      name: "\u0444\u043E\u043D",
-      kind: "plate",
-      z: PARALLAX.farZ,
-      prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols."
-    },
-    {
-      id: "L2",
-      name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+      name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
       kind: "rgba",
       z: PARALLAX.midZ,
-      hero: true,
-      prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room."
+      prompt: "Only the whole settled purple credit card, fully inside the frame, with the 3D 140-day offer. No coins, no spiral and no backdrop."
     },
     {
       id: "L3",
-      name: "\u043A\u0443\u043F\u043E\u043B",
+      name: "\u043C\u043E\u043D\u0435\u0442\u044B",
       kind: "rgba",
       z: PARALLAX.heroZ,
-      prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room."
+      bobY: 8,
+      bobYFreq: 2,
+      prompt: "Only two silver ruble coins drifting a little above the upper right of the card. No card and no backdrop."
     },
     {
       id: "L4",
-      name: "\u0437\u043D\u0430\u043A\u0438",
+      name: "\u0441\u043F\u0438\u0440\u0430\u043B\u044C",
       kind: "rgba",
       z: PARALLAX.nearZ,
-      bobY: 8,
-      bobYFreq: 2,
-      prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room."
-    }
-  ],
-  5: [
-    {
-      id: "L1",
-      name: "\u043F\u043E\u043B\u0435",
-      kind: "plate",
-      z: PARALLAX.farZ,
-      prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue."
-    },
-    {
-      id: "L2",
-      name: "\u0443\u043B\u044B\u0431\u043A\u0430",
-      kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background."
+      bobY: 5,
+      bobYFreq: 1,
+      prompt: "Only the blue spiral along the lower part of the frame, drifting a little. No card, no coins and no backdrop."
     }
   ]
 };
@@ -2185,22 +2406,42 @@ function filmAnimClips(film = AI_FILM) {
           ease: step === 0 ? "HOLD" : "LINEAR"
         })))
       ];
-      applyStoryMotion(tracks, shot.index, layer.id, begin, shot.durationSec);
+      applyStoryMotion(tracks, shot.index, layer.id);
       clips.push({ role: stillRole(shot.index, layer.id), tracks });
     }
   });
-  const card = t[Math.min(4, t.length - 1)] ?? 0;
-  const from = film.logoFromSec;
-  const arrived = roundSec(from + 0.55);
   clips.push({
     role: "logo",
-    tracks: [
-      track("OPACITY", [
-        { t: card, value: 0, ease: "HOLD" },
-        { t: from, value: 0, ease: "HOLD" },
-        { t: arrived, value: 1, ease: "EASE_IN_AND_OUT" }
-      ])
-    ]
+    tracks: [track("OPACITY", [{ t: 0, value: 1, ease: "HOLD" }])]
+  });
+  const hold = film.shots.find((shot) => shot.index === 3);
+  if (hold) {
+    const begin = shotStartSec(hold, film.shots);
+    const end = roundSec(begin + hold.durationSec);
+    const mid = roundSec(begin + hold.durationSec * 0.5);
+    clips.push({
+      role: "kv-3-coins",
+      tracks: [track("TRANSLATION_Y", [
+        { t: begin, value: 0, ease: "HOLD" },
+        { t: mid, value: -12, ease: "EASE_IN_AND_OUT" },
+        { t: end, value: 4, ease: "EASE_IN_AND_OUT" }
+      ])]
+    });
+    clips.push({
+      role: "kv-3-spiral",
+      tracks: [track("TRANSLATION_Y", [
+        { t: begin, value: 6, ease: "HOLD" },
+        { t: end, value: -8, ease: "EASE_IN_AND_OUT" }
+      ])]
+    });
+  }
+  clips.push({
+    role: "kv-1-headline",
+    tracks: [track("OPACITY", [
+      { t: 0, value: 0, ease: "HOLD" },
+      { t: 0.08, value: 0, ease: "HOLD" },
+      { t: 0.5, value: 1, ease: "EASE_IN_AND_OUT" }
+    ])]
   });
   film.cues.forEach((cue, index) => {
     clips.push({
@@ -2287,43 +2528,15 @@ function scaleTracks(points) {
     { property: "SCALE_Y", keys }
   ];
 }
-function applyStoryMotion(tracks, shotIndex, layerId, begin, duration) {
-  const end = roundSec(begin + duration);
-  const at = (share) => roundSec(begin + Math.min(duration, Math.max(0, duration * share)));
-  if (shotIndex === 1 && layerId === "L2") {
-    const drop = tracks.find((item) => item.property === "TRANSLATION_Y");
-    if (drop) {
-      drop.keys = drop.keys.map((key, index, all) => {
-        const u = all.length <= 1 ? 1 : index / (all.length - 1);
-        const settle = -110 * (1 - Math.min(1, u / 0.5));
-        return { ...key, value: roundPx(key.value + settle) };
-      });
-    }
-  }
-  if (shotIndex === 2 && layerId === "L3") {
-    tracks.push(track("ROTATION", [
-      { t: begin, value: -40, ease: "HOLD" },
-      { t: at(0.12), value: -40, ease: "HOLD" },
-      { t: at(0.55), value: 25, ease: "EASE_IN_AND_OUT" },
-      { t: end, value: 18, ease: "EASE_IN_AND_OUT" }
-    ]));
-  }
-  if (shotIndex === 3 && layerId === "L3" || shotIndex === 5 && layerId === "L2") {
-    const growTo = shotIndex === 3 ? 1.32 : 1.12;
-    for (const item of tracks) {
-      if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
-      item.keys = item.keys.map((key, index, all) => {
-        const u = all.length <= 1 ? 1 : index / (all.length - 1);
-        return { ...key, value: roundScale(key.value * (1 + (growTo - 1) * u)) };
-      });
-    }
-  }
-  if (shotIndex === 4 && layerId === "L4") {
-    tracks.push(track("ROTATION", [
-      { t: begin, value: 28, ease: "HOLD" },
-      { t: at(0.45), value: -12, ease: "EASE_IN_AND_OUT" },
-      { t: end, value: 6, ease: "EASE_IN_AND_OUT" }
-    ]));
+function applyStoryMotion(tracks, shotIndex, layerId) {
+  if (shotIndex !== 1 || layerId !== "L2") return;
+  const growTo = 1.22;
+  for (const item of tracks) {
+    if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
+    item.keys = item.keys.map((key, index, all) => {
+      const u = all.length <= 1 ? 1 : index / (all.length - 1);
+      return { ...key, value: roundScale(key.value * (1 + (growTo - 1) * Math.min(1, u))) };
+    });
   }
 }
 function tidy(points, limit = 10) {
@@ -2404,10 +2617,10 @@ function clock(sec) {
   const tenth = Math.floor(total % 1e3 / 100);
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
 }
-function shotListText(deliveryFile, film = AI_FILM, missingKey = false) {
+function shotListText(deliveryFile, film = AI_FILM, missingKey = false, layout = false) {
   const lines = [
     `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
-    `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.`,
+    `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0422\u0435\u043A\u0441\u0442 \u043A\u0430\u043A \u0432 Master_KK-140day. \u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442.`,
     "",
     "\u0428\u041E\u0422\u042B"
   ];
@@ -2418,15 +2631,19 @@ function shotListText(deliveryFile, film = AI_FILM, missingKey = false) {
     lines.push(shot.prompt);
     lines.push("");
   }
-  lines.push("\u0413\u041E\u041B\u041E\u0421 \u0417\u0410 \u041A\u0410\u0414\u0420\u041E\u041C (\u0441\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439 \u0442\u0435\u043C\u043F, \u0431\u0435\u0437 \u0443\u0441\u043A\u043E\u0440\u0435\u043D\u0438\u044F)");
+  lines.push("\u0422\u0415\u041A\u0421\u0422 \u041D\u0410 \u042D\u041A\u0420\u0410\u041D\u0415");
   for (const cue of film.cues) lines.push(`${clock(cue.startSec)}\u2013${clock(cue.endSec)} ${cue.text}`);
   lines.push("");
-  lines.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441 ${film.logoFromSec} \u0441: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0437\u043D\u0430\u043A\u0430 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430, \u0441\u043B\u0435\u0432\u0430 \u0441\u043D\u0438\u0437\u0443. \u0415\u0441\u043B\u0438 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430. \u041D\u0430 \u0441\u0438\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \u0431\u0435\u043B\u043E\u0435, \u043D\u0430 \u0442\u0451\u043F\u043B\u043E\u043C \u2014 \u0441\u0438\u043D\u0435\u0435.`);
+  lines.push("\u041B\u043E\u0433\u043E\u0442\u0438\u043F \xABozon \u0431\u0430\u043D\u043A\xBB \u0441\u0442\u043E\u0438\u0442 \u0441 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u043A\u0430\u0434\u0440\u0430: \u043E\u043D \u0443\u0436\u0435 \u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0435. \u0415\u0441\u043B\u0438 \u043A\u0430\u0434\u0440\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435\u0442 \u0438 \u0437\u043D\u0430\u043A\u0430 \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430.");
   lines.push("");
   lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE}`);
-  lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
-  if (missingKey) lines.push(AI_STILL_NEED_KEY);
-  lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
+  if (layout) {
+    lines.push("\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail \u0438\u043B\u0438 KV_Trail1: \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430, \u043C\u043E\u043D\u0435\u0442\u044B, \u0444\u043E\u043D \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043E\u0442 \u0448\u043E\u0442\u0430 \u043A \u0448\u043E\u0442\u0443, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043D\u0435 \u043E\u0431\u0440\u0435\u0437\u0430\u0435\u0442\u0441\u044F. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+  } else {
+    lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+    if (missingKey) lines.push(AI_STILL_NEED_KEY);
+  }
+  lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 \u0448\u043E\u0442\u043E\u0432> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
   return lines.join("\n").trim();
 }
 
@@ -2434,6 +2651,9 @@ function shotListText(deliveryFile, film = AI_FILM, missingKey = false) {
 var AI_SETTINGS_REV = 2;
 var DEFAULT_AI = {
   enabled: true,
+  filmStills: false,
+  seedance: false,
+  generator: "off",
   apiKey: "",
   model: "gemini-nano-banana-2.1",
   size: "2K",
@@ -2451,9 +2671,13 @@ function readAiSettings(raw) {
   const chosen = record.rev === AI_SETTINGS_REV;
   const apiMode = chosen && record.apiMode === "interactions" ? "interactions" : DEFAULT_AI.apiMode;
   const model = typeof record.model === "string" && record.model.trim() ? record.model.trim() : DEFAULT_AI.model;
-  const baseUrl = typeof record.baseUrl === "string" && record.baseUrl.trim() ? record.baseUrl.trim() : DEFAULT_AI.baseUrl;
+  const baseUrl = typeof record.baseUrl === "string" ? record.baseUrl.trim() : "";
+  const generator = readFilmGenerator(record.generator, record.seedance === true);
   return {
     enabled: typeof record.enabled === "boolean" ? record.enabled : true,
+    filmStills: record.filmStills === true,
+    seedance: generator === "seedance",
+    generator,
     apiKey: typeof record.apiKey === "string" ? record.apiKey : "",
     model,
     size,
@@ -2464,6 +2688,11 @@ function readAiSettings(raw) {
     baseUrl,
     rev: AI_SETTINGS_REV
   };
+}
+function readFilmGenerator(value, legacySeedance = false) {
+  if (value === "off" || value === "seedance" || value === "seedream" || value === "recraft" || value === "flux") return value;
+  if (value == null || value === "") return legacySeedance ? "seedance" : "off";
+  return "off";
 }
 function describeThrown(error) {
   if (typeof error === "string") return error;
@@ -2495,6 +2724,13 @@ function formatApiError(status, body) {
     } else if (error && typeof error === "object") {
       const record = error;
       if (typeof record.message === "string" && record.message.trim()) detail = record.message.replace(/\s+/g, " ").trim();
+      const meta = record.metadata;
+      if (meta && typeof meta === "object" && !Array.isArray(meta)) {
+        const source = meta.limit_source;
+        if (typeof source === "string" && source.trim() && !detail.includes(source.trim())) {
+          detail = `${detail} (${source.trim()})`;
+        }
+      }
       if (typeof record.status === "string" && record.status.trim()) code = record.status.trim();
       else if (typeof record.code === "string" && record.code.trim()) code = record.code.trim();
     }
@@ -2512,11 +2748,77 @@ function asList(value) {
 function mimeOf(record) {
   if (typeof record.mime_type === "string") return record.mime_type;
   if (typeof record.mimeType === "string") return record.mimeType;
+  if (typeof record.media_type === "string") return record.media_type;
   return "";
+}
+function redactSecret(text, secret) {
+  const key = secret.trim();
+  return key ? text.split(key).join("\u2026") : text;
+}
+function inlineBytes(raw) {
+  const match = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(raw.trim());
+  if (!match) return { data: raw, mime: "" };
+  return { data: match[2].replace(/\s+/g, ""), mime: match[1].toLowerCase() };
+}
+function imageHostOf(baseUrl) {
+  const trimmed = baseUrl.trim();
+  if (!trimmed) return "";
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const afterScheme = withScheme.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+  const hostPort = (afterScheme.split("/")[0] ?? "").split("@").pop() ?? "";
+  const host = hostPort.includes(":") ? hostPort.slice(0, hostPort.lastIndexOf(":")) : hostPort;
+  return host.toLowerCase();
+}
+function isOpenRouterHost(host) {
+  return host === "openrouter.ai" || host.endsWith(".openrouter.ai");
+}
+function isOpenRouterKey(apiKey) {
+  return apiKey.trim().startsWith("sk-or-");
+}
+var OPENROUTER_API_ROOT = "https://openrouter.ai/api/v1";
+var OPENROUTER_ROUTE_NOTE = "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 OpenRouter.";
+function sameBase(left, right) {
+  return left.trim().replace(/\/+$/, "").toLowerCase() === right.trim().replace(/\/+$/, "").toLowerCase();
+}
+function resolveImageBaseUrl(settings) {
+  if (!settings.baseUrl.trim() && isOpenRouterKey(settings.apiKey)) return OPENROUTER_API_ROOT;
+  return absoluteBase(settings.baseUrl);
+}
+function baseUrlFieldValue(baseUrl) {
+  const typed = baseUrl.trim();
+  if (!typed || sameBase(typed, DEFAULT_AI.baseUrl)) return "";
+  return typed;
+}
+function withRouteNote(detail, baseUrl) {
+  const text = detail.replace(/\s+/g, " ").trim();
+  if (!isOpenRouterHost(imageHostOf(baseUrl))) return text;
+  if (text.startsWith(OPENROUTER_ROUTE_NOTE)) return text;
+  return `${OPENROUTER_ROUTE_NOTE} ${text}`;
+}
+function openRouterModelId(model) {
+  const id = model.trim();
+  return id.includes("/") ? id : `google/${id}`;
+}
+function absoluteBase(raw) {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  if (!trimmed) return DEFAULT_AI.baseUrl;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+function openRouterApiRoot(baseUrl) {
+  const trimmed = absoluteBase(baseUrl).replace(/\/+$/, "").replace(/\/images$/i, "");
+  if (/\/api\/v1$/i.test(trimmed)) return trimmed;
+  return `${trimmed}/api/v1`;
 }
 function findGeminiImage(node) {
   const root = asRecord(node);
   if (root) {
+    for (const raw of asList(root.data)) {
+      const item = asRecord(raw);
+      if (item && typeof item.b64_json === "string" && item.b64_json.length > 0) {
+        const packed = inlineBytes(item.b64_json);
+        if (packed.data.length > 0) return { data: packed.data, mime: mimeOf(item) || packed.mime || "image/png" };
+      }
+    }
     for (const candidate of asList(root.candidates)) {
       const content = asRecord(asRecord(candidate)?.content);
       for (const raw of asList(content?.parts)) {
@@ -2562,6 +2864,12 @@ function describeNoImage(parsed, bodyText = "") {
   const texts = [];
   const root = asRecord(parsed);
   if (root) {
+    for (const raw of asList(root.data)) {
+      const item = asRecord(raw);
+      if (item && typeof item.url === "string" && item.url.trim() && typeof item.b64_json !== "string") {
+        bits.push("\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u0440\u0438\u0448\u043B\u0430 \u0441\u0441\u044B\u043B\u043A\u043E\u0439, \u0430 \u043D\u0435 \u0434\u0430\u043D\u043D\u044B\u043C\u0438");
+      }
+    }
     const feedback = asRecord(root.promptFeedback);
     if (feedback && typeof feedback.blockReason === "string") {
       const why = typeof feedback.blockReasonMessage === "string" ? ` \u2014 ${feedback.blockReasonMessage}` : "";
@@ -2616,11 +2924,27 @@ function shouldTryOtherApi(failure) {
   return code === 404 || code === 405 || code === 415 || code === 500 || code === 501;
 }
 function isFatalGeminiFailure(failure) {
-  const text = failure.trim();
+  const text = failure.trim().startsWith(OPENROUTER_ROUTE_NOTE) ? failure.trim().slice(OPENROUTER_ROUTE_NOTE.length).trim() : failure.trim();
   if (!/^(в ответе нет изображения|Gemini прислал|Figma не приняла|пустой ответ модели)/.test(text)) return true;
   return /HTTP (401|402|403|429)\b|сеть:|таймаут/.test(text);
 }
+function explainOpenRouterFailure(failure) {
+  if (/insufficient credits/i.test(failure)) {
+    return "\u041D\u0430 \u0441\u0447\u0451\u0442\u0435 OpenRouter \u043D\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u043A\u0440\u0435\u0434\u0438\u0442\u043E\u0432. \u041F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits \u043D\u0430 openrouter.ai: \u043A\u0430\u0440\u0442\u0430 \u0438\u043B\u0438 USDC, \u044D\u0442\u043E \u043D\u0435 \u043E\u043F\u043B\u0430\u0442\u0430 Google.";
+  }
+  if (/User not found|No cookie auth|Missing Authentication header|No API key in the Authorization header|Malformed authentication credential|not an OpenRouter API key|API key expired|Invalid API key/i.test(failure)) {
+    return "OpenRouter \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai \u0432 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB.";
+  }
+  if (/openrouter_key_limit|spend limit reached/i.test(failure)) {
+    return "OpenRouter \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u0437\u0430\u043F\u0440\u043E\u0441: \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u0434\u043E\u0441\u0442\u0443\u043F \u0437\u0430\u043A\u0440\u044B\u0442. \u041F\u043E\u0434\u043D\u0438\u043C\u0438\u0442\u0435 \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u043F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits.";
+  }
+  if (/HTTP 404\b|model_not_found|is not found|not supported for/i.test(failure)) {
+    return "\u0421\u0435\u0440\u0432\u0438\u0441 \u043D\u0435 \u0437\u043D\u0430\u0435\u0442 \u0442\u0430\u043A\u0443\u044E \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u043B\u0438 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0435\u0451 \u044D\u0442\u043E\u043C\u0443 \u043A\u043B\u044E\u0447\u0443. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041C\u0430\u043A\u0435\u0442\xBB, \xAB\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043C\u043E\u0434\u0435\u043B\u0438\xBB.";
+  }
+  return "";
+}
 function explainGeminiFailure(failure) {
+  if (failure.includes(OPENROUTER_ROUTE_NOTE)) return explainOpenRouterFailure(failure);
   if (/location is not supported|unsupported (user )?(location|country|region)/i.test(failure)) {
     return "Google \u043D\u0435 \u043E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u0435\u0442 \u0441\u0442\u0440\u0430\u043D\u0443, \u0438\u0437 \u043A\u043E\u0442\u043E\u0440\u043E\u0439 \u043F\u0440\u0438\u0448\u0451\u043B \u0437\u0430\u043F\u0440\u043E\u0441. \u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 VPN \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u043E\u0439 \u0438\u0437 \u0441\u043F\u0438\u0441\u043A\u0430 Gemini API \u0442\u0430\u043A, \u0447\u0442\u043E\u0431\u044B \u0447\u0435\u0440\u0435\u0437 \u043D\u0435\u0433\u043E \u0448\u043B\u0430 \u0438 Figma; \u043A\u043B\u044E\u0447 \u043C\u0435\u043D\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
   }
@@ -2630,20 +2954,29 @@ function explainGeminiFailure(failure) {
     }
     return "\u041A\u0432\u043E\u0442\u0430 Gemini \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D\u0430. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 \u043C\u0438\u043D\u0443\u0442\u0443 \u0438 \u0441\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437; \u0435\u0441\u043B\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043B\u0438\u043C\u0438\u0442\u044B \u0438 \u043E\u043F\u043B\u0430\u0442\u0443 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u043A\u043B\u044E\u0447\u0430 \u0432 Google AI Studio.";
   }
+  if (/insufficient credits/i.test(failure)) {
+    return "\u041D\u0430 \u0441\u0447\u0451\u0442\u0435 OpenRouter \u043D\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u043A\u0440\u0435\u0434\u0438\u0442\u043E\u0432. \u041F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits \u043D\u0430 openrouter.ai: \u043A\u0430\u0440\u0442\u0430 \u0438\u043B\u0438 USDC, \u044D\u0442\u043E \u043D\u0435 \u043E\u043F\u043B\u0430\u0442\u0430 Google.";
+  }
   if (/HTTP 402\b|payment_required/i.test(failure)) {
     return "\u041D\u0430 \u0441\u0447\u0451\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u043A\u043B\u044E\u0447\u0430 \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u043B\u0438\u0441\u044C \u0441\u0440\u0435\u0434\u0441\u0442\u0432\u0430. \u041F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u0435\u0433\u043E \u0432 Google AI Studio.";
   }
+  if (/User not found|No cookie auth|Missing Authentication header|No API key in the Authorization header|Malformed authentication credential|not an OpenRouter API key|API key expired|Invalid API key/i.test(failure)) {
+    return "OpenRouter \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai \u0432 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB.";
+  }
   if (/API key not valid|API_KEY_INVALID|HTTP 401\b|UNAUTHENTICATED|ACCESS_TOKEN_TYPE_UNSUPPORTED|\bauthentication\b/i.test(failure)) {
     return "Google \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447. \u0421\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u043A\u043B\u044E\u0447 \u0437\u0430\u043D\u043E\u0432\u043E \u0438\u0437 Google AI Studio (\u0440\u0430\u0437\u0434\u0435\u043B API keys) \u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435, \u0447\u0442\u043E \u043E\u043D \u043D\u0435 \u043E\u0442\u043E\u0437\u0432\u0430\u043D.";
+  }
+  if (/openrouter_key_limit|spend limit reached/i.test(failure)) {
+    return "OpenRouter \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u0437\u0430\u043F\u0440\u043E\u0441: \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u0434\u043E\u0441\u0442\u0443\u043F \u0437\u0430\u043A\u0440\u044B\u0442. \u041F\u043E\u0434\u043D\u0438\u043C\u0438\u0442\u0435 \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u043F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits.";
   }
   if (/HTTP 403\b|PERMISSION_DENIED|permission_denied/i.test(failure)) {
     return "Google \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u044D\u0442\u043E\u0442 \u0437\u0430\u043F\u0440\u043E\u0441 \u0434\u043B\u044F \u043A\u043B\u044E\u0447\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0432 Google AI Studio \u043F\u0440\u043E\u0435\u043A\u0442 \u043A\u043B\u044E\u0447\u0430: \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u044F \u043A\u043B\u044E\u0447\u0430, \u0432\u0435\u0440\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u044E \u0438 \u043E\u043F\u043B\u0430\u0442\u0443.";
   }
   if (/HTTP 404\b|model_not_found|is not found|not supported for/i.test(failure)) {
-    return "Google \u043D\u0435 \u0437\u043D\u0430\u0435\u0442 \u0442\u0430\u043A\u0443\u044E \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u043B\u0438 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0435\u0451 \u044D\u0442\u043E\u043C\u0443 \u043A\u043B\u044E\u0447\u0443. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041C\u0430\u043A\u0435\u0442\xBB, \xAB\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043C\u043E\u0434\u0435\u043B\u0438\xBB.";
+    return "\u0421\u0435\u0440\u0432\u0438\u0441 \u043D\u0435 \u0437\u043D\u0430\u0435\u0442 \u0442\u0430\u043A\u0443\u044E \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u043B\u0438 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0435\u0451 \u044D\u0442\u043E\u043C\u0443 \u043A\u043B\u044E\u0447\u0443. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041C\u0430\u043A\u0435\u0442\xBB, \xAB\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043C\u043E\u0434\u0435\u043B\u0438\xBB.";
   }
   if (/^сеть:|Failed to fetch|NetworkError|Load failed/i.test(failure)) {
-    return "\u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u0434\u043E\u0448\u0451\u043B \u0434\u043E Google \u0438\u043B\u0438 \u043E\u0442\u0432\u0435\u0442 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B\u0441\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 VPN \u0438 \u0434\u043E\u0441\u0442\u0443\u043F \u043A generativelanguage.googleapis.com.";
+    return "\u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u0434\u043E\u0448\u0451\u043B \u0434\u043E \u0441\u0435\u0440\u0432\u0438\u0441\u0430 \u043A\u0430\u0440\u0442\u0438\u043D\u043E\u043A \u0438\u043B\u0438 \u043E\u0442\u0432\u0435\u0442 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B\u0441\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 VPN \u0438 \u043F\u043E\u043B\u0435 \xAB\u0411\u0430\u0437\u043E\u0432\u044B\u0439 URL\xBB.";
   }
   if (/таймаут/i.test(failure)) {
     return "Google \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 \u043E\u0442\u0432\u0435\u0434\u0451\u043D\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F. \u0421\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437: \u0433\u043E\u0442\u043E\u0432\u044B\u0435 \u0441\u043B\u043E\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F.";
@@ -2662,8 +2995,35 @@ function explainGeminiFailure(failure) {
   }
   return "";
 }
+function otherApiMode(mode) {
+  return mode === "interactions" ? "generateContent" : "interactions";
+}
+function apiModeLabel(mode) {
+  return mode === "interactions" ? "Interactions API" : "generateContent";
+}
 function buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64) {
-  const base = settings.baseUrl.replace(/\/+$/, "");
+  const baseUrl = resolveImageBaseUrl(settings);
+  if (isOpenRouterHost(imageHostOf(baseUrl))) {
+    const headers2 = {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${settings.apiKey}`
+    };
+    const body2 = {
+      model: openRouterModelId(settings.model),
+      prompt,
+      aspect_ratio: ratio,
+      resolution: settings.size,
+      response_format: "b64_json"
+    };
+    if (imageBase64) {
+      body2.input_references = [{
+        type: "image_url",
+        image_url: { url: `data:${mimeOfBase64(imageBase64)};base64,${imageBase64}` }
+      }];
+    }
+    return { url: `${openRouterApiRoot(baseUrl)}/images`, headers: headers2, body: JSON.stringify(body2) };
+  }
+  const base = baseUrl.replace(/\/+$/, "");
   const headers = {
     "Content-Type": "application/json",
     "x-goog-api-key": settings.apiKey
@@ -2695,12 +3055,587 @@ function mimeOfBase64(data) {
   if (data.startsWith("iVBORw0KGgo")) return "image/png";
   return "image/png";
 }
+function requestsPaidStills(settings) {
+  return settings.filmStills === true && settings.apiKey.trim().length > 0;
+}
+var SEEDANCE_MODEL = "bytedance/seedance-2.5";
+var SEEDANCE_DURATION_SEC = 5;
+var SEEDANCE_ASPECT = "9:16";
+var SEEDANCE_RESOLUTION = "720p";
+var SEEDANCE_PROMPT = "A short vertical commercial. Start from this key visual and keep its layout, logo, colors, and lettering. Slow gentle camera drift, soft light, no new objects, no extra text, no watermark.";
+var SEEDANCE_SENT = "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 Seedance.";
+function requestsSeedance(settings) {
+  if (settings.generator === "seedream" || settings.generator === "recraft" || settings.generator === "flux") return false;
+  if (settings.generator === "seedance") return settings.apiKey.trim().length > 0;
+  return settings.seedance === true && settings.apiKey.trim().length > 0;
+}
+function seedanceApiRoot(settings) {
+  const resolved = resolveImageBaseUrl(settings);
+  if (isOpenRouterHost(imageHostOf(resolved))) return openRouterApiRoot(resolved);
+  if (isOpenRouterKey(settings.apiKey)) return openRouterApiRoot(OPENROUTER_API_ROOT);
+  return null;
+}
+function buildSeedanceRequest(settings, imageBase64) {
+  if (!requestsSeedance(settings)) return null;
+  const root = seedanceApiRoot(settings);
+  const image = imageBase64.trim();
+  if (!root || !image) return null;
+  const body = {
+    model: SEEDANCE_MODEL,
+    prompt: SEEDANCE_PROMPT,
+    duration: SEEDANCE_DURATION_SEC,
+    aspect_ratio: SEEDANCE_ASPECT,
+    resolution: SEEDANCE_RESOLUTION,
+    frame_images: [{
+      type: "image_url",
+      image_url: { url: `data:${mimeOfBase64(image)};base64,${image}` },
+      frame_type: "first_frame"
+    }]
+  };
+  return {
+    url: `${root}/videos`,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${settings.apiKey.trim()}`
+    },
+    body: JSON.stringify(body)
+  };
+}
+function parseSeedanceJob(node) {
+  const root = node && typeof node === "object" && !Array.isArray(node) ? node : null;
+  if (!root) return null;
+  const id = typeof root.id === "string" ? root.id.trim() : "";
+  const status = typeof root.status === "string" && root.status.trim() ? root.status.trim() : "pending";
+  const pollingUrl = typeof root.polling_url === "string" ? root.polling_url.trim() : "";
+  const unsignedUrls = Array.isArray(root.unsigned_urls) ? root.unsigned_urls.filter((item) => typeof item === "string" && item.trim().length > 0) : [];
+  let error = "";
+  if (typeof root.error === "string") error = root.error.trim();
+  else if (root.error && typeof root.error === "object") {
+    const message = root.error.message;
+    if (typeof message === "string") error = message.trim();
+  }
+  if (!id && !pollingUrl && unsignedUrls.length === 0) return null;
+  return { id, status, pollingUrl, unsignedUrls, error };
+}
+function allowedOpenRouterVideoUrl(raw) {
+  const trimmed = raw.trim();
+  if (!trimmed || /[\s\\]/.test(trimmed)) return null;
+  if (trimmed.startsWith("/")) {
+    if (!trimmed.startsWith("/api/v1/videos/")) return null;
+    return `https://openrouter.ai${trimmed}`;
+  }
+  const match = /^https:\/\/([^/?#@]+)(\/[^?#]*)?(\?[^#]*)?$/i.exec(trimmed);
+  if (!match) return null;
+  const host = match[1].toLowerCase().replace(/:\d+$/, "");
+  if (!isOpenRouterHost(host)) return null;
+  const path = match[2] ?? "/";
+  if (!path.startsWith("/api/v1/videos/")) return null;
+  return trimmed;
+}
+function seedancePollUrl(root, job) {
+  const given = allowedOpenRouterVideoUrl(job.pollingUrl);
+  if (given) return given;
+  if (!job.id) return null;
+  return `${root.replace(/\/+$/, "")}/videos/${encodeURIComponent(job.id)}`;
+}
+function seedanceDownloadUrl(root, job) {
+  for (const raw of job.unsignedUrls) {
+    const safe = allowedOpenRouterVideoUrl(raw);
+    if (safe) return safe;
+  }
+  const poll = seedancePollUrl(root, job);
+  if (!poll) return null;
+  const path = poll.split("?")[0].replace(/\/+$/, "");
+  return path.endsWith("/content") ? path : `${path}/content`;
+}
+function seedancePlacedStatus() {
+  return `${SEEDANCE_SENT} \u0412\u0438\u0434\u0435\u043E \u0441\u0442\u043E\u0438\u0442 \u0441\u043B\u043E\u0435\u043C \xABSeedance\xBB \u0432 \u043A\u0430\u0434\u0440\u0435 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB: \u044D\u0442\u043E \u0437\u0430\u043B\u0438\u0432\u043A\u0430 Video \u0432 \u0444\u0430\u0439\u043B\u0435 Figma, \u043D\u0435 \u0444\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435. \u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u043A\u043B\u0438\u043F: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0441\u043B\u043E\u0439 \xABSeedance\xBB. \u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043F\u043E-\u043F\u0440\u0435\u0436\u043D\u0435\u043C\u0443 \u043A\u0440\u0443\u0442\u0438\u0442 \u043C\u0430\u043A\u0435\u0442 KV \u043F\u043E\u0434 \u044D\u0442\u0438\u043C \u0441\u043B\u043E\u0435\u043C. Nano Banana \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0430\u0441\u044C.`;
+}
+function seedanceNotInsertedStatus(reason) {
+  const why = reason.replace(/\s+/g, " ").trim();
+  return `${SEEDANCE_SENT} Figma \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u0438\u043B\u0430 MP4 \u0432 \u043A\u0430\u0434\u0440${why ? `: ${why}` : ""}. \u0424\u0430\u0439\u043B MP4 \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u0440\u043E\u043B\u0438\u043A \u0432 Activity \u043D\u0430 openrouter.ai. \u041F\u043B\u0430\u0433\u0438\u043D MP4 \u043D\u0430 \u0434\u0438\u0441\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442.`.slice(0, 760);
+}
+var FILM_IMAGE_MODELS = {
+  seedream: { model: "bytedance-seed/seedream-5-5", label: "Seedream", reference: true },
+  recraft: { model: "recraft/recraft-v4.1", label: "Recraft", reference: true },
+  flux: { model: "black-forest-labs/flux-3-1-image", label: "Flux", reference: true }
+};
+function filmImageChoice(settings) {
+  if (settings.generator === "seedream" || settings.generator === "recraft" || settings.generator === "flux") return settings.generator;
+  return null;
+}
+function requestsFilmImages(settings) {
+  return filmImageChoice(settings) !== null && settings.apiKey.trim().length > 0;
+}
+function buildFilmImageRequest(settings, prompt, imageBase64 = "") {
+  const choice = filmImageChoice(settings);
+  if (!choice || !requestsFilmImages(settings)) return null;
+  const root = seedanceApiRoot(settings);
+  const text = prompt.trim();
+  if (!root || !text) return null;
+  const spec = FILM_IMAGE_MODELS[choice];
+  const body = {
+    model: spec.model,
+    prompt: text,
+    aspect_ratio: "9:16",
+    n: 1,
+    response_format: "b64_json"
+  };
+  const image = imageBase64.trim();
+  if (image && spec.reference) {
+    body.input_references = [{
+      type: "image_url",
+      image_url: { url: `data:${mimeOfBase64(image)};base64,${image}` }
+    }];
+  }
+  return {
+    url: `${root}/images`,
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${settings.apiKey.trim()}`
+    },
+    body: JSON.stringify(body)
+  };
+}
+function filmImageSentStatus(choice, referenced) {
+  const spec = FILM_IMAGE_MODELS[choice];
+  const ref = spec.reference ? referenced ? "\u0420\u0435\u0444\u0435\u0440\u0435\u043D\u0441 \u2014 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV." : "\u0420\u0435\u0444\u0435\u0440\u0435\u043D\u0441 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D: \u0443\u0448\u0451\u043B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u043E\u043C\u043F\u0442 \u0448\u043E\u0442\u0430." : "\u0423 \u044D\u0442\u043E\u0439 \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 OpenRouter \u043D\u0435\u0442 \u0432\u0445\u043E\u0434\u0430 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438: \u0443\u0448\u0451\u043B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u043E\u043C\u043F\u0442 \u0448\u043E\u0442\u0430.";
+  return `\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 ${spec.label} (${spec.model}). ${ref} \u041A\u0430\u0436\u0434\u044B\u0439 \u043A\u0430\u0434\u0440 \u0441\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u043A\u0440\u0435\u0434\u0438\u0442\u044B OpenRouter.`;
+}
+function readFilmImage(payload) {
+  const root = asRecord(payload);
+  const item = asRecord(root ? asList(root.data)[0] : void 0);
+  if (!item) return null;
+  if (typeof item.b64_json === "string" && item.b64_json.trim()) {
+    return { kind: "bytes", data: inlineBytes(item.b64_json).data };
+  }
+  if (typeof item.url === "string" && item.url.trim()) {
+    const url = item.url.trim();
+    return isOpenRouterHost(imageHostOf(url)) ? { kind: "remote", url } : { kind: "foreign" };
+  }
+  return null;
+}
 function withSavedApiKey(current, saved) {
   const live = current.apiKey.trim();
   if (live) return { ...current, apiKey: live };
   const stored = saved.apiKey.trim();
   if (!stored) return { ...current, apiKey: "" };
   return { ...current, apiKey: stored };
+}
+
+// src/plugin/geminiHttp.ts
+var geminiLimits = {
+  /** Сколько ждать ответа Google на один запрос. */
+  requestMs: 24e4,
+  /** Пауза перед единственным повтором после 429 и 5xx. */
+  retryWaitMs: 4e3
+};
+var provenMode = /* @__PURE__ */ new Map();
+async function fetchGemini(settings, prompt, ratio, imageBase64, note) {
+  const route = resolveImageBaseUrl(settings);
+  const memo = `${route}
+${settings.model}`;
+  const first = provenMode.get(memo) ?? settings.apiMode;
+  if (isOpenRouterHost(imageHostOf(route))) {
+    return postModel(settings, prompt, ratio, first, imageBase64);
+  }
+  let firstFailure;
+  try {
+    const image = await postModel(settings, prompt, ratio, first, imageBase64);
+    provenMode.set(memo, first);
+    return image;
+  } catch (error) {
+    firstFailure = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+    if (!shouldTryOtherApi(firstFailure)) throw new Error(firstFailure);
+  }
+  const second = otherApiMode(first);
+  try {
+    const image = await postModel(settings, prompt, ratio, second, imageBase64);
+    provenMode.set(memo, second);
+    if (note) note(`${apiModeLabel(first)} \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0434\u0430\u043B (${firstFailure.slice(0, 160)}). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u043E\u043B\u0443\u0447\u0435\u043D\u0430 \u0447\u0435\u0440\u0435\u0437 ${apiModeLabel(second)}.`);
+    return image;
+  } catch (error) {
+    const secondFailure = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+    throw new Error(`${firstFailure.replace(/[.\s]+$/, "")}; \u0437\u0430\u043F\u0430\u0441\u043D\u043E\u0439 \u0440\u0435\u0436\u0438\u043C ${apiModeLabel(second)}: ${secondFailure}`);
+  }
+}
+async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
+  const request = buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64);
+  const route = resolveImageBaseUrl(settings);
+  const shown3 = (detail) => withRouteNote(redactSecret(detail, settings.apiKey), route);
+  for (let attempt = 0; ; attempt += 1) {
+    let response;
+    let text;
+    try {
+      const waitSec = Math.round(geminiLimits.requestMs / 1e3);
+      response = await withTimeout(
+        fetch(request.url, { method: "POST", headers: request.headers, body: request.body }),
+        geminiLimits.requestMs,
+        `\u0442\u0430\u0439\u043C\u0430\u0443\u0442: ${apiModeLabel(apiMode)} \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 ${waitSec} \u0441`
+      );
+      text = await withTimeout(
+        response.text(),
+        geminiLimits.requestMs,
+        `\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 ${apiModeLabel(apiMode)} \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F \u0437\u0430 ${waitSec} \u0441`
+      );
+    } catch (error) {
+      const raw = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+      throw new Error(shown3(raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`));
+    }
+    const retryable = response.status === 429 && !/limit:\s*0\b/.test(text) || response.status >= 500;
+    if (retryable && attempt < 1) {
+      await new Promise((resolve) => setTimeout(resolve, geminiLimits.retryWaitMs));
+      continue;
+    }
+    if (!response.ok) throw new Error(shown3(formatApiError(response.status, text)));
+    let parsed;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new Error(shown3(`\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status}): ${text.replace(/\s+/g, " ").slice(0, 200) || "\u043F\u0443\u0441\u0442\u043E\u0435 \u0442\u0435\u043B\u043E"}`));
+    }
+    const image = findGeminiImage(parsed);
+    if (!image) throw new Error(shown3(describeNoImage(parsed, text)));
+    return image;
+  }
+}
+function withTimeout(work, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(new Error(describeThrown(error)));
+      }
+    );
+  });
+}
+
+// src/plugin/filmImages.ts
+var filmImageLimits = {
+  requestMs: 18e4
+};
+async function fetchFilmImage(settings, prompt, imageBase64, note, cancelled) {
+  if (cancelled()) throw new Error(shown(settings, "\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D."));
+  const choice = filmImageChoice(settings);
+  const request = buildFilmImageRequest(settings, prompt, imageBase64);
+  if (!request || !choice) {
+    throw new Error(requestsFilmImages(settings) ? shown(settings, "Seedream, Recraft \u0438 Flux \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u043D\u0430 OpenRouter. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai (\u043E\u043D \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 sk-or-) \u0432 \u043F\u043E\u043B\u0435 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.") : shown(settings, "\u041C\u043E\u0434\u0435\u043B\u044C \u043A\u0430\u0440\u0442\u0438\u043D\u043E\u043A \u043D\u0435 \u0432\u044B\u0431\u0440\u0430\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D."));
+  }
+  const spec = FILM_IMAGE_MODELS[choice];
+  note(`\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 ${spec.label} (${spec.model}).`);
+  const payload = await postJson(settings, request);
+  const image = readFilmImage(payload);
+  if (!image) throw new Error(shown(settings, "\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438"));
+  if (image.kind === "foreign") {
+    throw new Error(shown(settings, "\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u0440\u0438\u0448\u043B\u0430 \u0441\u0441\u044B\u043B\u043A\u043E\u0439 \u043D\u0435 \u043D\u0430 openrouter.ai, \u043F\u043B\u0430\u0433\u0438\u043D \u0435\u0451 \u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442"));
+  }
+  if (image.kind === "bytes") return decodeImage(image.data, settings);
+  return getImage(settings, image.url);
+}
+function shown(settings, detail) {
+  const choice = filmImageChoice(settings);
+  const spec = choice ? FILM_IMAGE_MODELS[choice] : null;
+  const head = spec ? `\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 ${spec.label} (${spec.model}).` : "\u0417\u0430\u043F\u0440\u043E\u0441 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.";
+  const root = seedanceApiRoot(settings) ?? OPENROUTER_API_ROOT;
+  const clean = withRouteNote(redactSecret(detail, settings.apiKey), root);
+  const advice = explainGeminiFailure(clean);
+  const text = advice && !`${head} ${clean}`.includes(advice) ? `${head} ${clean} ${advice}` : `${head} ${clean}`;
+  return text.replace(/\s+/g, " ").trim().slice(0, 760);
+}
+async function postJson(settings, request) {
+  let response;
+  let text;
+  try {
+    response = await withTimeout2(
+      fetch(request.url, { method: "POST", headers: request.headers, body: request.body }),
+      filmImageLimits.requestMs,
+      "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043D\u0435 \u043F\u0440\u0438\u0448\u043B\u0430"
+    );
+    text = await withTimeout2(response.text(), filmImageLimits.requestMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 \u0441 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u043E\u0439 \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F");
+  } catch (error) {
+    throw new Error(shown(settings, networkText(error)));
+  }
+  if (!response.ok) throw new Error(shown(settings, formatApiError(response.status, text)));
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(shown(settings, `\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status})`));
+  }
+}
+async function getImage(settings, url) {
+  let response;
+  let bytes;
+  try {
+    response = await withTimeout2(
+      fetch(url, {
+        method: "GET",
+        redirect: "manual",
+        headers: { Authorization: `Bearer ${settings.apiKey.trim()}` }
+      }),
+      filmImageLimits.requestMs,
+      "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0441 openrouter.ai \u043D\u0435 \u0441\u043A\u0430\u0447\u0430\u043B\u0430\u0441\u044C"
+    );
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error("\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043E\u0442\u0434\u0430\u0451\u0442\u0441\u044F \u0440\u0435\u0434\u0438\u0440\u0435\u043A\u0442\u043E\u043C \u0441 openrouter.ai, \u043F\u043B\u0430\u0433\u0438\u043D \u0435\u0451 \u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442");
+    }
+    const buffer = await withTimeout2(response.arrayBuffer(), filmImageLimits.requestMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0430\u0441\u044C");
+    bytes = new Uint8Array(buffer);
+  } catch (error) {
+    throw new Error(shown(settings, networkText(error)));
+  }
+  if (!response.ok) throw new Error(shown(settings, formatApiError(response.status, bytesToText(bytes))));
+  if (bytes.length < 32) throw new Error(shown(settings, "\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u043C\u043E\u0434\u0435\u043B\u0438: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043A\u043E\u0440\u043E\u0447\u0435 32 \u0431\u0430\u0439\u0442"));
+  return bytes;
+}
+function decodeImage(data, settings) {
+  const clean = /\s/.test(data) ? data.replace(/\s+/g, "") : data;
+  let bytes;
+  try {
+    bytes = decodeBase64(clean);
+  } catch (error) {
+    throw new Error(shown(settings, `\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C: ${describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430"}`));
+  }
+  if (bytes.length < 32) throw new Error(shown(settings, "\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u043C\u043E\u0434\u0435\u043B\u0438: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043A\u043E\u0440\u043E\u0447\u0435 32 \u0431\u0430\u0439\u0442"));
+  return bytes;
+}
+var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+function decodeBase64(data) {
+  const host = globalThis;
+  if (host.figma?.base64Decode) return host.figma.base64Decode(data);
+  const clean = data.replace(/=+$/, "");
+  const out = [];
+  for (let index = 0; index < clean.length; index += 4) {
+    const a = BASE64_ALPHABET.indexOf(clean[index] ?? "");
+    const b = BASE64_ALPHABET.indexOf(clean[index + 1] ?? "");
+    const c = BASE64_ALPHABET.indexOf(clean[index + 2] ?? "");
+    const d = BASE64_ALPHABET.indexOf(clean[index + 3] ?? "");
+    if (a < 0 || b < 0) break;
+    const value = a << 18 | b << 12 | (c < 0 ? 0 : c) << 6 | (d < 0 ? 0 : d);
+    out.push(value >> 16 & 255);
+    if (c >= 0) out.push(value >> 8 & 255);
+    if (d >= 0) out.push(value & 255);
+  }
+  return Uint8Array.from(out);
+}
+function bytesToText(bytes) {
+  let text = "";
+  const step = 32768;
+  for (let index = 0; index < bytes.length; index += step) {
+    text += String.fromCharCode(...bytes.subarray(index, index + step));
+  }
+  return text;
+}
+function networkText(error) {
+  const raw = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+  return raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") || raw.includes("\u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442") || raw.includes("\u0440\u0435\u0434\u0438\u0440\u0435\u043A\u0442\u043E\u043C") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`;
+}
+function withTimeout2(work, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(new Error(describeThrown(error) || message));
+      }
+    );
+  });
+}
+
+// src/plugin/seedance.ts
+var seedanceLimits = {
+  /** Пауза между опросами. В документации OpenRouter — 10–30 с. */
+  pollMs: 12e3,
+  /** Сколько раз опросить после приёма задания. 40 × 12 с — около восьми минут. */
+  pollTries: 40,
+  submitMs: 9e4,
+  downloadMs: 12e4
+};
+async function fetchSeedanceVideo(settings, imageBase64, note, cancelled) {
+  if (cancelled()) throw new Error("\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u0432 Seedance \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.");
+  const request = buildSeedanceRequest(settings, imageBase64);
+  if (!request) {
+    throw new Error(requestsSeedance(settings) ? "Seedance \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 OpenRouter. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai (\u043E\u043D \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 sk-or-) \u0432 \u043F\u043E\u043B\u0435 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D." : "\u0413\u0430\u043B\u043A\u0430 \xAB\u0421\u043E\u0431\u0440\u0430\u0442\u044C \u0440\u043E\u043B\u0438\u043A \u0432 Seedance\xBB \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.");
+  }
+  note(`${SEEDANCE_SENT} \u041C\u043E\u0434\u0435\u043B\u044C ${SEEDANCE_MODEL}, \u043E\u0434\u0438\u043D \u043A\u043B\u0438\u043F ${SEEDANCE_DURATION_SEC} \u0441, 720p. \u042D\u0442\u043E \u043F\u043B\u0430\u0442\u043D\u043E\u0435 \u0432\u0438\u0434\u0435\u043E OpenRouter.`);
+  const root = seedanceApiRoot(settings) ?? OPENROUTER_API_ROOT;
+  const submitted = await postJson2(settings, request);
+  let job = parseSeedanceJob(submitted);
+  if (!job?.id) throw new Error(shown2(settings, "\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0437\u0430\u0434\u0430\u043D\u0438\u044F Seedance"));
+  let tries = 0;
+  while (!isTerminal(job.status)) {
+    if (tries >= seedanceLimits.pollTries) {
+      throw new Error(shown2(settings, "\u041E\u0442\u0432\u0435\u0442 \u043D\u0435 \u043F\u0440\u0438\u0448\u0451\u043B \u0437\u0430 \u043E\u0442\u0432\u0435\u0434\u0451\u043D\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F. \u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0436\u0435 \u043C\u043E\u0433 \u0431\u044B\u0442\u044C \u043F\u0440\u0438\u043D\u044F\u0442 \u0438 \u0441\u043F\u0438\u0441\u0430\u043D: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 Activity \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+    }
+    tries += 1;
+    if (await sleep(seedanceLimits.pollMs, cancelled)) {
+      throw new Error(shown2(settings, "\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0436\u0435 \u043C\u043E\u0433 \u0431\u044B\u0442\u044C \u043F\u0440\u0438\u043D\u044F\u0442 \u0438 \u0441\u043F\u0438\u0441\u0430\u043D: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 Activity \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+    }
+    const poll = seedancePollUrl(root, job);
+    if (!poll) throw new Error(shown2(settings, "\u0430\u0434\u0440\u0435\u0441 \u043E\u043F\u0440\u043E\u0441\u0430 \u0437\u0430\u0434\u0430\u043D\u0438\u044F \u0432\u0435\u0434\u0451\u0442 \u043D\u0435 \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+    note(`${SEEDANCE_SENT} \u0421\u0442\u0430\u0442\u0443\u0441: ${job.status}.`);
+    const next = parseSeedanceJob(await getJson(settings, poll));
+    if (!next) throw new Error(shown2(settings, "\u043E\u043F\u0440\u043E\u0441 \u0437\u0430\u0434\u0430\u043D\u0438\u044F \u0432\u0435\u0440\u043D\u0443\u043B \u043D\u0435 JSON"));
+    job = mergeJob(job, next);
+  }
+  if (job.status !== "completed") {
+    throw new Error(shown2(settings, job.error || `\u0441\u0442\u0430\u0442\u0443\u0441 ${job.status}`));
+  }
+  const download = seedanceDownloadUrl(root, job);
+  if (!download) {
+    throw new Error(shown2(settings, "\u0433\u043E\u0442\u043E\u0432\u043E\u0435 \u0432\u0438\u0434\u0435\u043E \u043B\u0435\u0436\u0438\u0442 \u043D\u0435 \u043D\u0430 openrouter.ai, \u043F\u043B\u0430\u0433\u0438\u043D \u0435\u0433\u043E \u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 MP4 \u0432 Activity \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+  }
+  return getVideo(settings, download);
+}
+function mergeJob(prev, next) {
+  return {
+    id: next.id || prev.id,
+    status: next.status || prev.status,
+    pollingUrl: next.pollingUrl || prev.pollingUrl,
+    unsignedUrls: next.unsignedUrls.length > 0 ? next.unsignedUrls : prev.unsignedUrls,
+    error: next.error || prev.error
+  };
+}
+function isTerminal(status) {
+  return status === "completed" || status === "failed" || status === "cancelled" || status === "expired";
+}
+function shown2(settings, detail) {
+  const root = seedanceApiRoot(settings) ?? OPENROUTER_API_ROOT;
+  const clean = withRouteNote(redactSecret(detail, settings.apiKey), root);
+  const advice = explainGeminiFailure(clean);
+  const head = clean.startsWith(SEEDANCE_SENT) ? clean : `${SEEDANCE_SENT} ${clean}`;
+  const text = advice && !head.includes(advice) ? `${head} ${advice}` : head;
+  return text.replace(/\s+/g, " ").trim().slice(0, 760);
+}
+async function postJson2(settings, request) {
+  let response;
+  let text;
+  try {
+    response = await withTimeout3(
+      fetch(request.url, { method: "POST", headers: request.headers, body: request.body }),
+      seedanceLimits.submitMs,
+      "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: Seedance \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u0437\u0430\u0434\u0430\u043D\u0438\u0435"
+    );
+    text = await withTimeout3(response.text(), seedanceLimits.submitMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 Seedance \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F");
+  } catch (error) {
+    throw new Error(shown2(settings, networkText2(error)));
+  }
+  if (!response.ok) throw new Error(shown2(settings, formatApiError(response.status, text)));
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(shown2(settings, `\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status})`));
+  }
+}
+async function getJson(settings, url) {
+  let response;
+  let text;
+  try {
+    response = await withTimeout3(
+      fetch(url, { method: "GET", headers: { Authorization: `Bearer ${settings.apiKey.trim()}` } }),
+      seedanceLimits.submitMs,
+      "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u043F\u0440\u043E\u0441 Seedance \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B"
+    );
+    text = await withTimeout3(response.text(), seedanceLimits.submitMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u043F\u0440\u043E\u0441 Seedance \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F");
+  } catch (error) {
+    throw new Error(shown2(settings, networkText2(error)));
+  }
+  if (!response.ok) throw new Error(shown2(settings, formatApiError(response.status, text)));
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(shown2(settings, `\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status})`));
+  }
+}
+async function getVideo(settings, url) {
+  let response;
+  let bytes;
+  try {
+    response = await withTimeout3(
+      fetch(url, { method: "GET", headers: { Authorization: `Bearer ${settings.apiKey.trim()}` } }),
+      seedanceLimits.downloadMs,
+      "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u0432\u0438\u0434\u0435\u043E Seedance \u043D\u0435 \u0441\u043A\u0430\u0447\u0430\u043B\u043E\u0441\u044C"
+    );
+    const buffer = await withTimeout3(response.arrayBuffer(), seedanceLimits.downloadMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u0432\u0438\u0434\u0435\u043E Seedance \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u043E\u0441\u044C");
+    bytes = new Uint8Array(buffer);
+  } catch (error) {
+    throw new Error(shown2(settings, networkText2(error)));
+  }
+  const type = contentType(response);
+  if (!response.ok || type.includes("json") || type.startsWith("text/")) {
+    const text = bytesToText2(bytes);
+    throw new Error(shown2(settings, response.ok ? `\u043E\u0442\u0432\u0435\u0442 \u0431\u0435\u0437 \u0432\u0438\u0434\u0435\u043E: ${text.slice(0, 240)}` : formatApiError(response.status, text)));
+  }
+  if (!type.startsWith("video/") && !isMp4(bytes)) {
+    throw new Error(shown2(settings, "\u043E\u0442\u0432\u0435\u0442 \u0431\u0435\u0437 \u0432\u0438\u0434\u0435\u043E"));
+  }
+  return bytes;
+}
+function contentType(response) {
+  const bag = response;
+  const listed = bag.headersObject ?? {};
+  const key = Object.keys(listed).find((name) => name.toLowerCase() === "content-type");
+  if (key && listed[key]) return listed[key].toLowerCase();
+  if (bag.headers && typeof bag.headers.get === "function") return (bag.headers.get("content-type") ?? "").toLowerCase();
+  return "";
+}
+function bytesToText2(bytes) {
+  let text = "";
+  const count = Math.min(bytes.length, 600);
+  for (let i = 0; i < count; i += 1) text += String.fromCharCode(bytes[i]);
+  return text;
+}
+function isMp4(bytes) {
+  return bytes.length >= 12 && bytes[4] === 102 && bytes[5] === 116 && bytes[6] === 121 && bytes[7] === 112;
+}
+function networkText2(error) {
+  const raw = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+  return raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`;
+}
+function sleep(ms, cancelled) {
+  if (cancelled()) return Promise.resolve(true);
+  if (ms <= 0) return Promise.resolve(cancelled());
+  return new Promise((resolve) => {
+    const step = 250;
+    let left = ms;
+    const tick = () => {
+      if (cancelled()) {
+        resolve(true);
+        return;
+      }
+      if (left <= 0) {
+        resolve(false);
+        return;
+      }
+      const slice = Math.min(step, left);
+      left -= slice;
+      setTimeout(tick, slice);
+    };
+    tick();
+  });
+}
+function withTimeout3(work, ms, message) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(new Error(describeThrown(error)));
+      }
+    );
+  });
 }
 
 // src/shared/naming.ts
@@ -2764,7 +3699,7 @@ function filesFor(format, campaign, contractor) {
         kind: "ai-mp4",
         note: deliveryNote(
           format,
-          "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
+          "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043A\u0430\u043A \u0432 Master_KK-140day, 5 \u0441. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043D\u0435 \u043E\u0431\u0440\u0435\u0437\u0430\u0435\u0442\u0441\u044F. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
         )
       }
     ];
@@ -2785,7 +3720,7 @@ var RULES = {
   ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
   dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
   digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A. \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
-  ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411, \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430, \u043D\u0435 \u043F\u0440\u043E 140 \u0434\u043D\u0435\u0439. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
+  ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
 };
 function buildManifest(formats, campaign, contractor) {
   const files = formats.flatMap((format) => filesFor(format, campaign, contractor));
@@ -2798,17 +3733,55 @@ function buildManifest(formats, campaign, contractor) {
   };
 }
 
+// src/shared/liveNode.ts
+function skipMissingNode(id, found) {
+  if (id == null || id.trim() === "") return true;
+  if (found == null) return true;
+  if (found.removed === true) return true;
+  if (found.packed === true) return true;
+  return false;
+}
+function keepLiveIds(ids, resolved) {
+  const kept = [];
+  for (const id of ids) {
+    if (skipMissingNode(id, resolved.get(id) ?? null)) continue;
+    kept.push(id);
+  }
+  return kept;
+}
+
 // test/rules.test.ts
 var failed = 0;
+var pending = [];
 function test(name, fn) {
-  try {
-    fn();
+  const run = () => {
+    let result;
+    try {
+      result = fn();
+    } catch (error) {
+      failed += 1;
+      console.error(`FAIL ${name}`);
+      console.error(error);
+      return Promise.resolve();
+    }
+    if (result && typeof result.then === "function") {
+      return result.then(
+        () => console.log(`ok ${name}`),
+        (error) => {
+          failed += 1;
+          console.error(`FAIL ${name}`);
+          console.error(error);
+        }
+      );
+    }
     console.log(`ok ${name}`);
-  } catch (error) {
-    failed += 1;
-    console.error(`FAIL ${name}`);
-    console.error(error);
+    return Promise.resolve();
+  };
+  if (fn.constructor.name === "AsyncFunction") {
+    pending.push(run);
+    return;
   }
+  void run();
 }
 function eq(actual, expected) {
   const left = JSON.stringify(actual);
@@ -2856,10 +3829,11 @@ test("ai file carries no disclaimer", () => {
   eq(ai.disclaimer, "omit");
   eq(ai.widthPx, 1080);
   eq(ai.heightPx, 1920);
-  eq(ai.durationSec, 10);
+  eq(ai.durationSec, 5);
   const [file] = filesFor(ai, "\u0440\u043E\u043B\u0438\u043A", "");
   if (!file.note || !file.note.includes("\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430")) throw new Error(file.note ?? "");
-  if (!file.note.includes("\u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432")) throw new Error(file.note);
+  if (!file.note.includes("140 \u0434\u043D\u0435\u0439")) throw new Error(file.note);
+  if (/мошенничеств/.test(file.note)) throw new Error(file.note);
   if (!file.note.includes("Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion")) throw new Error(file.note);
   if (/MP4 собирает/.test(file.note)) throw new Error(file.note);
 });
@@ -2879,7 +3853,7 @@ test("starter list follows the TT sheets", () => {
   const rent = STARTER_FORMATS.find((format) => format.id === "dig-rent-400x300");
   if (!rent || rent.disclaimer !== "omit") throw new Error("native rent disclaimer cell is a dash");
   const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
-  if (!ai?.hint || !ai.hint.includes("\u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432")) throw new Error(ai?.hint ?? "no ai hint");
+  if (!ai?.hint || !ai.hint.includes("\u0442\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432")) throw new Error(ai?.hint ?? "no ai hint");
   if (ai.hint.includes("\u0447\u0435\u0442\u044B\u0440\u0451\u0445") || ai.hint.includes("\u0447\u0435\u0442\u044B\u0440\u0435\u0445")) throw new Error(ai.hint);
 });
 test("sanitize strips path characters", () => {
@@ -3186,38 +4160,39 @@ test("broken channel is rejected", () => {
   }
   if (!threw) throw new Error("expected a parse error");
 });
-test("ai storyboard follows the fraud-insurance script and stays within 10s", () => {
-  eq(AI_FILM.shots.length, 5);
+test("ai storyboard matches Master_KK-140day and stays within 10s", () => {
+  eq(AI_FILM.shots.length, 3);
   eq(AI_FILM.width, 1080);
   eq(AI_FILM.height, 1920);
+  eq(AI_FILM.logoFromSec, 0);
   const total = totalDurationSec();
   if (total > AI_FILM.maxSec) throw new Error(String(total));
-  eq(total, 10);
+  eq(total, 5);
   eq(AI_FILM.cues.map((cue) => cue.text), [
-    "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.",
-    "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432.",
-    "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430.",
-    "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B."
+    "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430",
+    "\u0434\u043E 140 \u0434\u043D\u0435\u0439"
   ]);
-  eq(AI_FILM.shots[0].action, "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.");
-  eq(AI_FILM.shots[3].action, "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.");
+  if (!AI_FILM.shots[0].action.includes("\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430")) throw new Error(AI_FILM.shots[0].action);
+  if (!AI_FILM.shots[1].action.includes("\u0434\u043E 140 \u0434\u043D\u0435\u0439")) throw new Error(AI_FILM.shots[1].action);
+  if (!AI_FILM.shots[2].action.includes("\u0434\u043E 140 \u0434\u043D\u0435\u0439")) throw new Error(AI_FILM.shots[2].action);
   const spoken = voiceoverText();
-  if (spoken.includes("140") || spoken.includes("\u041E\u0426\u0415\u041D\u0418\u0412\u0410\u0419\u0422\u0415")) throw new Error(spoken);
+  if (!spoken.includes("140") || /мошен/.test(spoken) || spoken.includes("\u041E\u0426\u0415\u041D\u0418\u0412\u0410\u0419\u0422\u0415")) throw new Error(spoken);
+  if (spoken.includes("\u041E\u0444\u043E\u0440\u043C\u0438\u0442\u0435 \u043A\u0430\u0440\u0442\u0443")) throw new Error(spoken);
   const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
   if (!ai) throw new Error("no ai");
   const [file] = filesFor(ai, "\u0440\u043E\u043B\u0438\u043A", "");
   eq(file.filename, "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4.mp4");
   const stem = file.filename.replace(/\.[^.]+$/, "");
-  eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_01_2.6s");
-  eq(shotFrameName(stem, AI_FILM.shots[4]), "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_05_1.5s");
+  eq(shotFrameName(stem, AI_FILM.shots[0]), "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_01_0.6s");
+  eq(shotFrameName(stem, AI_FILM.shots[2]), "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_03_3.8s");
   eq(
     playableShotName(stem, AI_FILM.shots[0], shotSubtitle(AI_FILM.shots[0])),
-    "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_01_2.6s \xB7 \u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B."
+    "1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4_01_0.6s \xB7 \u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430"
   );
-  const third = AI_FILM.shots[3];
-  const thirdName = playableShotName(stem, third, shotSubtitle(third));
-  if (!thirdName.includes("2.4s")) throw new Error(thirdName);
-  if (!thirdName.includes("\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430.")) throw new Error(thirdName);
+  const hold = AI_FILM.shots[2];
+  const holdName = playableShotName(stem, hold, shotSubtitle(hold));
+  if (!holdName.includes("3.8s")) throw new Error(holdName);
+  if (!holdName.includes("\u0434\u043E 140 \u0434\u043D\u0435\u0439")) throw new Error(holdName);
   eq(afterTimeoutMs(2), 2e3);
   eq(afterTimeoutMs(1.2), 1200);
   if (!AI_PLAYBACK.includes("\u0420\u0435\u0441\u0430\u0439\u0437\u044B") || !AI_PLAYBACK.includes("Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion")) throw new Error(AI_PLAYBACK);
@@ -3238,10 +4213,11 @@ test("ai storyboard follows the fraud-insurance script and stays within 10s", ()
   }
   if (Math.round(cursor * 1e3) / 1e3 !== filmLength) throw new Error(String(cursor));
   const srt = toSrt();
-  if (!srt.includes("00:00:00,200 --> 00:00:02,450")) throw new Error(srt);
-  if (!srt.includes("00:00:05,550 --> 00:00:08,350")) throw new Error(srt);
-  if (!srt.includes("00:00:08,400 --> 00:00:09,950")) throw new Error(srt);
-  if (!srt.includes("\u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C")) throw new Error(srt);
+  if (!srt.includes("00:00:00,080 --> 00:00:00,620")) throw new Error(srt);
+  if (!srt.includes("00:00:00,620 --> 00:00:05,000")) throw new Error(srt);
+  if (!srt.includes("\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430")) throw new Error(srt);
+  if (!srt.includes("140 \u0434\u043D\u0435\u0439")) throw new Error(srt);
+  if (/мошен/.test(srt) || srt.includes("\u041E\u0444\u043E\u0440\u043C\u0438\u0442\u0435 \u043A\u0430\u0440\u0442\u0443")) throw new Error(srt);
 });
 test("ai cues are readable at a natural pace and fit the film", () => {
   let last = 0;
@@ -3253,35 +4229,34 @@ test("ai cues are readable at a natural pace and fit the film", () => {
   }
   if (AI_FILM.logoFromSec > totalDurationSec() - 1) throw new Error("logo shows for less than a second");
 });
-test("ai shots alternate angles, keep one heroine and never ask the model for a logo", () => {
+test("ai shots follow the card entrance and never ask the model for a logo", () => {
   const angles = new Set(AI_FILM.shots.map((shot) => shot.angle));
   eq(angles.size, AI_FILM.shots.length);
   for (const shot of AI_FILM.shots) {
-    if (shot.durationSec > 3) throw new Error(`shot ${shot.index} holds too long`);
+    if (shot.index < 3 && shot.durationSec > 1) throw new Error(`shot ${shot.index} entrance is too long`);
     const prompt = fullPrompt(shot);
     if (!prompt.includes(AI_FILM.character)) throw new Error("character anchor missing");
     if (!prompt.includes("#005AFF")) throw new Error("brand blue missing");
-    if (/logo/i.test(shot.prompt) && !/for the logo/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a logo`);
+    if (/logo/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a logo`);
     if (/\bdark\b|\bneon\b/i.test(shot.prompt)) throw new Error(`shot ${shot.index} is dark`);
     if (/flat vector|stick figure/i.test(shot.prompt)) throw new Error(`shot ${shot.index} asks for a vector`);
   }
   if (!/stylized 3D/i.test(AI_FILM.style) || /flat vector/i.test(AI_FILM.style)) throw new Error(AI_FILM.style);
-  if (!/young woman/i.test(AI_FILM.character) || !/sweater/i.test(AI_FILM.character)) throw new Error(AI_FILM.character);
+  if (!/credit card/i.test(AI_FILM.character) || /young woman/i.test(AI_FILM.character)) throw new Error(AI_FILM.character);
   if (!/TV commercial/i.test(fullPrompt(AI_FILM.shots[0]))) throw new Error(fullPrompt(AI_FILM.shots[0]));
-  for (const word of ["text", "letters", "logos", "watermark", "credit card", "extra fingers", "deformed face"]) {
+  for (const word of ["text", "letters", "logos", "watermark", "cropped card", "extra fingers", "deformed face"]) {
     if (!AI_FILM.negative.toLowerCase().includes(word)) throw new Error(`negative misses ${word}`);
   }
-  if (!/wand/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
-  if (!/glass dome/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
-  if (!/lower left/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
+  if (!/credit card/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
+  if (!/spiral/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
   if (!/neon/.test(AI_FILM.negative) || !/logos/.test(AI_FILM.negative)) throw new Error(AI_FILM.negative);
-  eq(shotSubtitle(AI_FILM.shots[0]), "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B.");
-  eq(shotSubtitle(AI_FILM.shots[4]), "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B.");
+  eq(shotSubtitle(AI_FILM.shots[0]), "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430");
+  eq(shotSubtitle(AI_FILM.shots[2]), "\u0434\u043E 140 \u0434\u043D\u0435\u0439");
   eq(AI_WORDMARK, "Ozon \u0411\u0430\u043D\u043A");
   eq(AI_SUBTITLE_BAR, "#005AFF");
   if (AI_SUBTITLE_BAR_H > 180) throw new Error("subtitle bar covers the picture");
-  if (AI_FILM.shots[0].durationSec < 2.4) throw new Error("opening is too short to read");
-  if (AI_FILM.shots[2].durationSec + AI_FILM.shots[3].durationSec < 4.5) throw new Error("dome and threats are not the spectacle");
+  if (AI_FILM.shots[0].durationSec > 0.8) throw new Error("opening is longer than the reference entrance");
+  if (AI_FILM.shots[2].durationSec < 3.5) throw new Error("the hold is shorter than the reference");
   const wide = logoClearBox(1080, 1920, 4);
   eq(wide.x, edgeMarginPx(wide.h, false));
   if (wide.y + wide.h > 1920 - AI_SUBTITLE_BAR_H) throw new Error("logo overlaps the subtitle");
@@ -3313,9 +4288,7 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   const byRole = new Map(clips.map((clip) => [clip.role, clip]));
   for (const shot of AI_FILM.shots) {
     const layers = depthLayers(shot);
-    if (shot.index === 5) {
-      if (layers.length !== 2 || layers[0].kind !== "plate" || !layers[1].hero) throw new Error("end card lost the smile");
-    } else if (layers.length < 3 || layers.length > 6) {
+    if (layers.length < 3 || layers.length > 6) {
       throw new Error(`shot ${shot.index} has ${layers.length} layers`);
     }
     for (let index = 1; index < layers.length; index += 1) {
@@ -3328,13 +4301,13 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
       const line = layerPrompt(layer);
       if (layer.kind === "rgba" && !line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} is not a true RGBA plane`);
       if (layer.kind === "plate" && line.includes(PARALLAX_ALPHA)) throw new Error(`${layer.id} background asks to be transparent`);
-      if (layer.hero && !line.includes(AI_FILM.character)) throw new Error(`${layer.id} lost the heroine`);
+      if (layer.hero && !line.includes(AI_FILM.character)) throw new Error(`${layer.id} lost the card`);
       const role = stillRole(shot.index, layer.id);
       if (!byRole.has(role)) throw new Error(`missing ${role}`);
       if (byRole.has(`still-${shot.index}`)) throw new Error("flat still track is back");
     }
   }
-  for (const role of ["logo", "cue-1", "cue-4"]) {
+  for (const role of ["logo", "cue-1", "cue-2", "kv-1-headline", "kv-3-coins", "kv-3-spiral"]) {
     if (!byRole.has(role)) throw new Error(`missing ${role}`);
   }
   for (const role of ["cash-0", "wand", "spark", "dome", "bolt", "phone", "bubble", "wink", "face", "cam-1"]) {
@@ -3345,20 +4318,18 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   for (const name of needed) {
     if (!props.has(name)) throw new Error(`no ${name}`);
   }
-  const wand = byRole.get("still-2-L3")?.tracks.find((item) => item.property === "ROTATION");
-  if (!wand || Math.abs(wand.keys[wand.keys.length - 1].value - wand.keys[0].value) < 20) throw new Error("wand does not swing");
-  const dome = byRole.get("still-3-L3")?.tracks.find((item) => item.property === "SCALE_X");
-  if (!dome || !(dome.keys[dome.keys.length - 1].value > dome.keys[0].value + 0.15)) throw new Error("dome does not grow");
+  const cardGrow = byRole.get("still-1-L2")?.tracks.find((item) => item.property === "SCALE_X");
+  if (!cardGrow || !(cardGrow.keys[cardGrow.keys.length - 1].value > cardGrow.keys[0].value + 0.15)) throw new Error("card does not grow");
   const eases = clips.flatMap((clip) => clip.tracks.flatMap((item) => item.keys.map((key) => key.ease)));
   if (!eases.includes("LINEAR")) throw new Error("camera samples are not linear");
   if (eases.some((ease) => ease !== "HOLD" && ease !== "LINEAR" && ease !== "EASE_IN_AND_OUT")) throw new Error(`unexpected ease`);
-  const farDrift = byRole.get("still-4-L1")?.tracks.find((item) => item.property === "TRANSLATION_X");
-  const nearDrift = byRole.get("still-4-L4")?.tracks.find((item) => item.property === "TRANSLATION_X");
-  if (!farDrift || !nearDrift) throw new Error("shot 4 layers are missing");
+  const farDrift = byRole.get("still-3-L1")?.tracks.find((item) => item.property === "TRANSLATION_X");
+  const nearDrift = byRole.get("still-3-L4")?.tracks.find((item) => item.property === "TRANSLATION_X");
+  if (!farDrift || !nearDrift) throw new Error("hold layers are missing");
   const farTravel = Math.max(...farDrift.keys.map((key) => Math.abs(key.value)));
   const nearTravel = Math.max(...nearDrift.keys.map((key) => Math.abs(key.value)));
   if (nearTravel <= farTravel) throw new Error(`near ${nearTravel} is not ahead of far ${farTravel}`);
-  for (const role of ["still-1-L1", "still-2-L3", "still-3-L3", "still-4-L4", "still-5-L1"]) {
+  for (const role of ["still-1-L1", "still-1-L2", "still-2-L2", "still-3-L1", "still-3-L4"]) {
     const clip = byRole.get(role);
     const scale = clip?.tracks.find((item) => item.property === "SCALE_X");
     const drift = clip?.tracks.find((item) => item.property === "TRANSLATION_X");
@@ -3375,9 +4346,8 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   const opening = byRole.get("still-1-L1")?.tracks.find((item) => item.property === "SCALE_X");
   if (!opening || !(opening.keys[opening.keys.length - 1].value > opening.keys[0].value)) throw new Error("opening does not dolly in");
   const logo = byRole.get("logo")?.tracks.find((item) => item.property === "OPACITY");
-  if (!logo || logo.keys[0].value !== 0 || logo.keys[logo.keys.length - 1].value !== 1) throw new Error("logo does not arrive");
+  if (!logo || logo.keys[0].value !== 1 || logo.keys[0].t !== 0) throw new Error("logo is not on from the first frame");
   if (byRole.get("logo")?.tracks.some((item) => item.property !== "OPACITY")) throw new Error("logo rides the parallax");
-  if (logo.keys[logo.keys.length - 1].t < AI_FILM.logoFromSec - 0.3) throw new Error("logo is early");
   for (const clip of clips) {
     for (const item of clip.tracks) {
       let prev = -1;
@@ -3390,13 +4360,12 @@ test("ai film parallax splits depth layers and keeps subtitles above a flat ken 
   const fade = shotOpacityKeys(2.6, 1, 10, false);
   if (!fade.some((key) => key.value === 0 && key.ease === "EASE_IN_AND_OUT")) throw new Error("shot change is a hard cut");
   const cue = subtitleOpacityKeys(AI_FILM.cues[0].startSec, AI_FILM.cues[0].endSec);
-  const shown = cue.find((key) => key.value === 1);
-  if (!shown || shown.t !== AI_FILM.cues[0].startSec) throw new Error("subtitle misses the spoken line");
-  if (!/banknote/i.test(AI_FILM.shots[0].prompt)) throw new Error(AI_FILM.shots[0].prompt);
-  if (!/spark/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
-  if (!/grows/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
-  if (!/fall away/i.test(AI_FILM.shots[3].prompt)) throw new Error(AI_FILM.shots[3].prompt);
-  if (!/for the logo/i.test(AI_FILM.shots[4].prompt)) throw new Error(AI_FILM.shots[4].prompt);
+  const shown3 = cue.find((key) => key.value === 1);
+  if (!shown3 || shown3.t !== AI_FILM.cues[0].startSec) throw new Error("subtitle misses the spoken line");
+  if (!/credit card/i.test(AI_FILM.shots[0].prompt)) throw new Error(AI_FILM.shots[0].prompt);
+  if (!/140-day/i.test(AI_FILM.shots[1].prompt)) throw new Error(AI_FILM.shots[1].prompt);
+  if (!/spiral/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
+  if (!/Hold the settled/i.test(AI_FILM.shots[2].prompt)) throw new Error(AI_FILM.shots[2].prompt);
   if (/wink/i.test(AI_FILM.shots.map((shot) => shot.prompt).join(" "))) throw new Error("prompt still asks for a wink");
   if (!/#001EBE/.test(AI_FILM.style) || !/#9BF050/.test(AI_FILM.style) || !/#FF0078/.test(AI_FILM.style)) throw new Error(AI_FILM.style);
 });
@@ -3510,6 +4479,28 @@ test("limitations stay out of the remark list", () => {
   eq(countedRemarks([font, font, gemini, stills, video, narrow, motion2, dooh, real]), [real]);
   eq(countedRemarks([font, gemini, stills, video, narrow, motion2, dooh]), []);
 });
+test("a packed wide disclaimer below the TT letter is one notice, not a remark", () => {
+  const ceiling = "\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 24% \u043A\u0430\u0434\u0440\u0430: \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043F\u043E \u0422\u0422 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 21%";
+  const packed = wideLetterCeiling(ceiling, 13, 20, true);
+  if (packed.remark) throw new Error(packed.remark);
+  if (!packed.line || !packed.line.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443")) throw new Error(packed.line ?? "");
+  if (!packed.line.includes("13 px") || !packed.line.includes("20 px") || !packed.line.includes("\u043D\u0435 \u043F\u043E\u043C\u0435\u0449\u0430\u0435\u0442\u0441\u044F")) {
+    throw new Error(packed.line);
+  }
+  if (!isLimitationNotice(packed.line)) throw new Error(packed.line);
+  eq(countedRemarks([packed.line]), []);
+  if (!disclaimerBandPacked(150, 0, 158, 20)) throw new Error("a full band is packed");
+  if (!disclaimerBandPacked(136, 0, 158, 20)) throw new Error("one leftover line still fills the band");
+  if (disclaimerBandPacked(80, 0, 158, 20)) throw new Error("slack in the band can still grow the type");
+  const slack = wideLetterCeiling(ceiling, 13, 20, false);
+  if (!slack.remark || isLimitationNotice(slack.remark)) throw new Error(slack.remark ?? "missing remark");
+  eq(countedRemarks([slack.line ?? "", slack.remark]), [slack.remark]);
+  const below = wideLetterCeiling("\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 10% \u043A\u0430\u0434\u0440\u0430 \u043F\u0440\u0438 24%, \u043A\u043E\u0442\u043E\u0440\u044B\u0435 \u0444\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442: \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A, \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0438 \u043F\u043E\u043B\u044F \u043D\u0435 \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u0430", 13, 20, true);
+  if (!below.remark) throw new Error("a card under the ceiling stays a remark");
+  eq(countedRemarks([below.remark]), [below.remark]);
+  const ten = wideLetterCeiling(ceiling, 13, 20, disclaimerBandPacked(158, 0, 158));
+  eq(countedRemarks([ten.line ?? ""]), []);
+});
 test("a full-bleed KV stays whole above the disclaimer", () => {
   const blocks = [
     { slot: "logo", name: "ozon_bank_line", x: 80, y: 48, w: 280, h: 48 },
@@ -3573,21 +4564,31 @@ test("default formats settle without remarks", () => {
     if (remarks.length > 0) throw new Error(`${format.id}: ${remarks.join(" | ")}`);
   }
 });
-test("18+ stays on the right of the legal row, not the top-left corner", () => {
+test("18+ on a wide frame sits top-right, and a strip keeps it on the legal row", () => {
   const blocks = [
-    { slot: "logo", name: "ozon_bank_line", x: 420, y: 48, w: 360, h: 56 },
-    { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: 360, y: 130, w: 520, h: 110 },
-    { slot: "visual", name: "KV", x: 430, y: 280, w: 420, h: 260 },
-    { slot: "disclaimer", name: "disclaimer", x: 0, y: 640, w: 1280, h: 80 },
-    { slot: "age", name: "age-mark", x: 24, y: 16, w: 70, h: 36 }
+    { slot: "logo", name: "ozon_bank_line", x: 40, y: 36, w: 280, h: 48 },
+    { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: 40, y: 110, w: 520, h: 180 },
+    { slot: "visual", name: "KV", x: 700, y: 120, w: 520, h: 400 },
+    { slot: "disclaimer", name: "disclaimer", x: 40, y: 560, w: 1200, h: 140 },
+    { slot: "age", name: "age-mark", x: 24, y: 640, w: 70, h: 36 }
   ];
   const settled = settleBlocks(blocks, 1280, 720, { top: 0, right: 0, bottom: 0, left: 0 });
   const age = settled.find((block) => block.slot === "age");
   if (!age) throw new Error("age missing");
-  if (age.y < 400) throw new Error(`age jumped back to the top at y=${age.y}`);
+  if (age.y > 120) throw new Error(`age left the top line at y=${age.y}`);
   if (age.x < 1100) throw new Error(`age is not on the right at x=${age.x}`);
-  const legal = settled.find((block) => block.slot === "disclaimer");
-  if (!legal || age.y + age.h > legal.y + 0.5) throw new Error(`age overlaps the disclaimer y=${age.y}`);
+  const stripBlocks = [
+    { slot: "logo", name: "ozon_bank_line", x: 8, y: 4, w: 80, h: 16 },
+    { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: 100, y: 4, w: 180, h: 18 },
+    { slot: "visual", name: "KV", x: 520, y: 4, w: 190, h: 80 },
+    { slot: "disclaimer", name: "disclaimer", x: 8, y: 60, w: 420, h: 24 },
+    { slot: "age", name: "age-mark", x: 8, y: 4, w: 36, h: 16 }
+  ];
+  const strip = settleBlocks(stripBlocks, 728, 90, { top: 0, right: 0, bottom: 0, left: 0 });
+  const stripAge = strip.find((block) => block.slot === "age");
+  const stripLegal = strip.find((block) => block.slot === "disclaimer");
+  if (!stripAge || !stripLegal) throw new Error("strip age missing");
+  if (!ageSitsOnLegal(stripAge.y, stripAge.h, stripLegal.y)) throw new Error(`strip age left the legal row y=${stripAge.y}`);
 });
 test("disclaimer band grows until the text fits and the area is at least 5 percent", () => {
   const grown = growDisclaimerBox(300, 250, { x: 12, y: 220, w: 276, h: 16 }, 80, 2);
@@ -3643,7 +4644,7 @@ test("operator TT sizes: disclaimer letter and 18+ digit come through to the for
   eq(ageFontFloor(35, 0.7), 50);
   eq(legalFontFloor(void 0), 0);
 });
-test("a TT-sized disclaimer that does not fit the column goes full width under the text", () => {
+test("a wide frame keeps a full-width bottom disclaimer and a large card", () => {
   const chars = disclaimerText("dooh").length;
   const plan = planFrame({
     width: 1440,
@@ -3659,11 +4660,197 @@ test("a TT-sized disclaimer that does not fit the column goes full width under t
   }, 36);
   if (!plan.legal) throw new Error("no legal");
   eq(plan.composition, "split");
-  if (plan.legal.w < 1440 * 0.75) throw new Error(`legal stays in the column: ${plan.legal.w}`);
-  if (plan.legal.minH < legalTextHeight(chars, 40, plan.legal.w)) throw new Error("legal band too low for the TT size");
-  if (plan.text.y + plan.text.h > plan.legal.bottom - plan.legal.minH + 1) throw new Error("text zone runs into the legal");
-  const small = planFrame({ width: 1440, height: 720, safePx: 20, logoAspect: 6, stackedLogo: false, ageW: 60, ageH: 60, legal: true }, 36);
-  if (!small.legal || small.legal.w > 1440 * 0.6) throw new Error("without a TT size the legal keeps the column");
+  if (plan.legal.w < 1440 * 0.75) throw new Error(`legal is not full width: ${plan.legal.w}`);
+  if (plan.legal.minH > 720 * 0.24) throw new Error(`legal band eats the card: ${plan.legal.minH}`);
+  if (plan.legal.minH * plan.legal.w < 1440 * 720 * 0.05 - 1) throw new Error("legal area under 5%");
+  if (plan.age.y > 120) throw new Error(`18+ left the top line at y=${plan.age.y}`);
+  if (plan.age.x < 1200) throw new Error(`18+ is not on the right at x=${plan.age.x}`);
+  const ttNeed = legalTextHeight(chars, 40, plan.legal.w);
+  if (ttNeed <= plan.legal.minH) throw new Error("the 40px TT size unexpectedly fits; the preference was not tested");
+  const fitted = fittedLegalFont(chars, plan.legal.w, plan.legal.minH, 40);
+  if (fitted >= 40) throw new Error(`font stayed at the TT size ${fitted}`);
+  if (fitted < 6) throw new Error(`font collapsed to ${fitted}`);
+  const metrics = achievableCard({
+    width: 1440,
+    height: 720,
+    safePx: 20,
+    logoAspect: 6,
+    stackedLogo: false,
+    ageW: 60,
+    ageH: 60,
+    legal: true,
+    legalFontPx: 40,
+    legalChars: chars
+  }, 36);
+  if (metrics.share < 0.18) throw new Error(`DBB card still a stamp at ${(metrics.share * 100).toFixed(1)}%`);
+});
+test("disclaimer text is bottom-aligned and the last line sits on the inset", () => {
+  eq(DISCLAIMER_TEXT_ALIGN, "BOTTOM");
+  const slack = disclaimerTextAnchor(1e3, { y: 700, h: 280 }, 80);
+  eq(slack.align, "BOTTOM");
+  eq(slack.textY, 900);
+  eq(slack.gapUnderLastLine, 20);
+  if (slack.textY <= 700) throw new Error("text sits on the top of a tall box");
+  if (!disclaimerText("dooh").startsWith("\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB")) throw new Error("DOOH sheet keeps the bank line");
+  const dbs = STARTER_FORMATS.find((format) => format.id === "dooh-dbs-2160x3840");
+  if (!dbs) throw new Error("missing 2160\xD73840");
+  eq(dbs.channel, "dooh");
+  eq(dbs.legalLetterPx, 25);
+  eq(legalFontFloor(dbs.legalLetterPx, 0.5), 50);
+  const dbsChars = disclaimerText("dooh").length;
+  const dbsPlan = planFrame({
+    width: dbs.widthPx,
+    height: dbs.heightPx,
+    safePx: dbs.safePx,
+    logoAspect: 6.5,
+    stackedLogo: false,
+    ageW: 80,
+    ageH: 50,
+    legal: true,
+    legalFontPx: 50,
+    legalChars: dbsChars
+  }, dbs.disclaimerMinPx ?? 0);
+  if (!dbsPlan.legal) throw new Error("2160 lost the disclaimer");
+  eq(dbsPlan.composition, "stack");
+  eq(dbsPlan.legal.x, dbsPlan.logo.x);
+  const dbsBand = dbsPlan.legal.minH;
+  const dbsBottom = dbsPlan.legal.bottom;
+  const dbsGap = dbs.heightPx - dbsBottom;
+  eq(dbsGap, dbsPlan.marginBottom);
+  if (dbsGap <= (dbs.legalLetterPx ?? 0)) throw new Error(`bottom inset ${dbsGap} collapsed to the letter size`);
+  const packed = growDisclaimerBox(
+    dbs.widthPx,
+    dbs.heightPx,
+    { x: dbsPlan.legal.x, y: dbsBottom - dbsBand, w: dbsPlan.legal.w, h: dbsBand },
+    220,
+    0
+  );
+  eq(packed.y + packed.h, dbsBottom);
+  if (packed.h >= dbsBand) throw new Error(`tall band stayed ${packed.h}`);
+  const dbsSeat = disclaimerTextAnchor(dbs.heightPx, { y: dbsBottom - dbsBand, h: dbsBand }, 220);
+  eq(dbsSeat.align, "BOTTOM");
+  eq(dbsSeat.gapUnderLastLine, dbsGap);
+  if (dbsSeat.textY <= dbsBottom - dbsBand + 1) throw new Error("2160 text sits on the top of the band");
+  const dbb = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-5");
+  if (!dbb) throw new Error("missing 1440\xD7720");
+  eq(dbb.legalLetterPx, 20);
+  eq(dbb.ageDigitPx, 35);
+  eq(dbb.safePx, 20);
+  const dbbPlan = planFrame({
+    width: 1440,
+    height: 720,
+    safePx: 20,
+    logoAspect: 6.5,
+    stackedLogo: false,
+    ageW: 60,
+    ageH: 50,
+    legal: true,
+    legalFontPx: 40,
+    legalChars: dbsChars
+  }, dbb.disclaimerMinPx ?? 0);
+  if (!dbbPlan.legal || dbbPlan.legal.fixedY == null || dbbPlan.legal.fixedH == null) throw new Error("1440 lost the band");
+  eq(dbbPlan.composition, "split");
+  if (dbbPlan.legal.w < 1440 * 0.75) throw new Error(`legal is not full width: ${dbbPlan.legal.w}`);
+  eq(720 - (dbbPlan.legal.fixedY + dbbPlan.legal.fixedH), 20);
+  const fitted = fittedLegalFont(dbsChars, dbbPlan.legal.w, dbbPlan.legal.fixedH, 40);
+  if (fitted >= 40) throw new Error(`20px letter unexpectedly fits at ${fitted}`);
+  const dbbSeat = disclaimerTextAnchor(720, { y: dbbPlan.legal.fixedY, h: dbbPlan.legal.fixedH }, 40);
+  eq(dbbSeat.align, "BOTTOM");
+  eq(dbbSeat.gapUnderLastLine, 20);
+  if (dbbSeat.textY <= dbbPlan.legal.fixedY + 1) throw new Error("1440 text sits on the top of the band");
+  const judged = wideLetterCeiling("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 20% \u043A\u0430\u0434\u0440\u0430", 13, 20, true, false);
+  if (judged.remark) throw new Error("1440 must stay one grey note, without a counted warning");
+  if (!judged.line || !judged.line.includes("13")) throw new Error(judged.line ?? "missing grey note");
+});
+test("programmatic 1280\xD7720 disclaimer clears the cut on the DBB safe field and is white", () => {
+  const format = STARTER_FORMATS.find((item) => item.id === "dig-prg-1280x720");
+  if (!format) throw new Error("missing dig-prg-1280x720");
+  eq(LEGAL_INK, "#FFFFFF");
+  eq(format.safePx, 0);
+  if (format.safeBottomPx != null) throw new Error("1280\xD7720 grew its own bottom field");
+  const chars = disclaimerText("digital").length;
+  const plan = planFrame({
+    width: format.widthPx,
+    height: format.heightPx,
+    safePx: format.safePx,
+    logoAspect: 6.5,
+    stackedLogo: false,
+    ageW: 40,
+    ageH: 28,
+    legal: true,
+    legalFontPx: 0,
+    legalChars: chars
+  }, format.disclaimerMinPx ?? 0);
+  if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("1280\xD7720 lost the disclaimer band");
+  const bottom = plan.legal.fixedY + plan.legal.fixedH;
+  const gap = format.heightPx - bottom;
+  eq(gap, 20);
+  eq(bottom, 700);
+  if (plan.legal.bottom !== bottom) throw new Error(`disclaimer bottom ${plan.legal.bottom} is not the band edge`);
+  if (gap >= plan.marginBottom - 0.5) throw new Error(`disclaimer reused the logo margin ${plan.marginBottom}px`);
+  if (plan.legal.x > format.widthPx * 0.08) throw new Error(`disclaimer is not at the left margin, x=${plan.legal.x}`);
+  const mid = plan.legal.fixedY + plan.legal.fixedH / 2;
+  if (Math.abs(mid - format.heightPx / 2) < format.heightPx * 0.2) throw new Error("disclaimer is centered in the frame");
+  if (plan.legal.w < format.widthPx * 0.75) throw new Error(`disclaimer is not the wide band: ${plan.legal.w}`);
+  const need = legalTextHeight(chars, 8, plan.legal.w);
+  if (plan.legal.fixedH + 0.5 < need) throw new Error(`band ${plan.legal.fixedH}px clips the legal text`);
+  if (plan.age.y > 80) throw new Error(`18+ left the top line at y=${plan.age.y}`);
+  if (plan.age.x < format.widthPx * 0.75) throw new Error(`18+ is not on the right at x=${plan.age.x}`);
+  if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline runs into the disclaimer");
+});
+test("scanners 728\xD790 headline stays within the strip grid and clears the disclaimer", () => {
+  const format = STARTER_FORMATS.find((item) => item.id === "dig-scan-728x90");
+  if (!format) throw new Error("missing dig-scan-728x90");
+  const limits = typeLimits(format.widthPx, format.heightPx, "row");
+  if (format.legalLetterPx != null || format.ageDigitPx != null) {
+    throw new Error("Scanners page 8 has no disclaimer letter and no 18+ digit");
+  }
+  if (!format.hint?.includes("\u0432\u044B\u0441\u043E\u0442\u044B \u0431\u0443\u043A\u0432\u044B \u043D\u0435\u0442")) throw new Error("728\xD790 hint lost the TT note");
+  eq(limits.headline.max, Math.round(format.heightPx * 0.36));
+  eq(limits.disclaimer.min, 6);
+  const chars = disclaimerText("digital").length;
+  const ageFont = Math.max(8, Math.round(format.heightPx * 0.16));
+  const ageW = Math.round(ageFont * 1.6);
+  const ageH = Math.round(ageFont * 1.15);
+  const plan = planFrame({
+    width: format.widthPx,
+    height: format.heightPx,
+    safePx: format.safePx,
+    logoAspect: 6.5,
+    stackedLogo: false,
+    ageW,
+    ageH,
+    legal: true,
+    legalFontPx: 0,
+    legalChars: chars
+  }, format.disclaimerMinPx ?? 0);
+  if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("728\xD790 lost the disclaimer");
+  const gap = format.heightPx - (plan.legal.fixedY + plan.legal.fixedH);
+  if (gap > 0.5) throw new Error(`disclaimer bottom inset is ${gap}px`);
+  if (plan.legal.x > 24) throw new Error(`disclaimer is not bottom-left, x=${plan.legal.x}`);
+  if (plan.legal.x + plan.legal.w / 2 > format.widthPx * 0.5) throw new Error("disclaimer is centered");
+  if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline overlaps the disclaimer");
+  const used = fittedLegalFont(chars, plan.legal.w, plan.legal.fixedH, limits.disclaimer.min);
+  eq(used, limits.disclaimer.min);
+  const letter = used * X_HEIGHT_SHARE;
+  if (letter !== 3) throw new Error(`disclaimer letter ${letter}px is not the 6px grid floor`);
+  const area = plan.legal.w * plan.legal.fixedH / (format.widthPx * format.heightPx);
+  if (area < 0.05) throw new Error(`disclaimer area ${(area * 100).toFixed(1)}% is under the 5% sheet rule`);
+  if (Math.round(area * 100) !== 27) throw new Error(`disclaimer area ${Math.round(area * 100)}% moved off 27%`);
+  const need = legalTextHeight(chars, used, plan.legal.w);
+  if (need > plan.legal.fixedH + 1) throw new Error(`band ${plan.legal.fixedH}px clips the legal text`);
+  const age = ageSeat("row", ageW, ageH, { x: plan.legal.x, y: plan.legal.fixedY, w: plan.legal.w }, format.widthPx, plan.text.y, plan.gap, format.heightPx);
+  if (!ageSitsOnLegal(age.y, ageH, plan.legal.fixedY)) throw new Error(`18+ left the disclaimer line y=${age.y}`);
+  if (age.x + 1 < plan.legal.x + plan.legal.w) throw new Error(`18+ is not at the right end of the disclaimer, x=${age.x}`);
+  const digit = ageFont * DIGIT_HEIGHT_SHARE;
+  if (digit < 9 || digit > 11) throw new Error(`18+ digit ${digit}px`);
+  let font = limits.headline.max;
+  while (font > 1 && font * 1.1 > plan.text.h + 0.5) font -= 1;
+  eq(font, 32);
+  if (font <= used) throw new Error(`headline ${font}px is not larger than the disclaimer`);
+  if (!headlineFits("\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", plan.text.w, plan.text.h, font)) {
+    throw new Error(`headline at ${font}px does not fit ${Math.round(plan.text.w)}\xD7${Math.round(plan.text.h)}`);
+  }
 });
 test("static rows without dpi are built and every delivery file name is unique", () => {
   for (const id of ["ooh-prism-5800x3000", "ooh-bb-6000x3000-nodpi", "ooh-prism-6000x2800"]) {
@@ -3738,14 +4925,16 @@ function layoutOf(format) {
     legalChars: copy.length
   }, format.disclaimerMinPx ?? 0);
   if (!plan.legal) return null;
-  const textH = legalTextHeight(copy.length, fontPx, plan.legal.w);
+  const hardCap = plan.legal.fixedH != null && plan.legal.maxH <= plan.legal.fixedH + 0.5;
+  const usedFont = hardCap ? fittedLegalFont(copy.length, plan.legal.w, plan.legal.fixedH ?? plan.legal.minH, fontPx) : fontPx;
+  const textH = legalTextHeight(copy.length, usedFont, plan.legal.w);
   const plannedH = plan.legal.fixedH ?? plan.legal.minH;
-  const bandH = Math.min(format.heightPx, Math.max(plannedH, textH));
+  const bandH = hardCap ? plannedH : Math.min(format.heightPx, Math.max(plannedH, textH));
   const legalY = Math.max(0, plan.legal.fixedY ?? plan.legal.bottom - bandH);
   const headH = plan.text.h;
   const composition = plan.composition;
   const legalBox = { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) };
-  const age = ageSeat(composition, ageW, ageH, legalBox, format.widthPx, plan.text.y, plan.gap);
+  const age = ageSeat(composition, ageW, ageH, legalBox, format.widthPx, plan.text.y, plan.gap, format.heightPx);
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
     { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: headH },
@@ -3807,10 +4996,13 @@ test("the key visual is contained whole, and a cropped card fails", () => {
     const laid = layoutOf(format);
     if (!laid) throw new Error(`${format.id} lost the disclaimer`);
     checked += 1;
+    const row = compositionOf(format.widthPx, format.heightPx) === "row";
+    const onTop = laid.age.y < format.heightPx * 0.25 && laid.age.x > format.widthPx * 0.65;
+    const ageOk = row ? laid.ageOnLine || onTop : laid.age.y < format.heightPx * 0.2 && laid.age.x > format.widthPx * 0.65;
     if (laid.overflow) ttOverflow.push(`${format.id} font ${laid.fontPx}px text ${laid.textH}px band ${laid.bandH}px`);
     else if (laid.whole) kvFail.push(`${format.id} ${laid.whole}`);
     else if (laid.overlapsText) kvFail.push(`${format.id} overlaps text`);
-    else if (!laid.ageOnLine) ageFail.push(`${format.id} 18+ above the disclaimer`);
+    else if (!ageOk) ageFail.push(`${format.id} 18+ y=${Math.round(laid.age.y)} x=${Math.round(laid.age.x)}`);
     else passed += 1;
     if (!laid.legalLeft) throw new Error(`${format.id} disclaimer is not at the left margin`);
     if (!laid.legalBottom) throw new Error(`${format.id} disclaimer is not on the bottom edge`);
@@ -3818,7 +5010,11 @@ test("the key visual is contained whole, and a cropped card fails", () => {
     if (laid.overflow) throw new Error(`${format.id} disclaimer does not fit: text ${laid.textH} band ${laid.bandH}`);
     if (laid.whole) throw new Error(`${format.id} ${laid.whole}`);
     if (laid.overlapsText) throw new Error(`${format.id} KV overlaps text`);
-    if (!laid.ageOnLine) throw new Error(`${format.id} 18+ is not on the disclaimer line`);
+    if (format.id === "dig-scan-728x90") {
+      if (!laid.ageOnLine) throw new Error("728\xD790 18+ left the legal row");
+    } else if (!ageOk) {
+      throw new Error(`${format.id} 18+ is not top-right`);
+    }
     if (format.id === "ooh-cf-1200x1760" || format.id === "dig-vk-1080x1350" || format.id === "dig-prg-720x1280") {
       if (laid.age.y + laid.ageH > laid.legalY + 0.5) throw new Error(`${format.id} 18+ overlaps the disclaimer`);
       if (laid.age.x < format.widthPx * 0.7) throw new Error(`${format.id} 18+ is not on the right`);
@@ -3826,7 +5022,8 @@ test("the key visual is contained whole, and a cropped card fails", () => {
   }
   const wide = STARTER_FORMATS.find((format) => format.id === "dig-prg-1280x720");
   const wideLaid = wide ? layoutOf(wide) : null;
-  if (!wideLaid || wideLaid.ageOnLine === false) throw new Error("1280x720 18+ is not seated on the disclaimer");
+  if (!wideLaid || wideLaid.age.y > 120) throw new Error(`1280x720 18+ left the top line at y=${wideLaid?.age.y}`);
+  if (wideLaid.age.x < 1100) throw new Error(`1280x720 18+ is not on the right at x=${wideLaid.age.x}`);
   if (ageSitsOnLegal(0, wideLaid.ageH, wideLaid.legalY)) throw new Error("a top-corner 18+ must fail the disclaimer-line check");
   if (kvFail.length > 0) throw new Error(`KV cell miss:
 ${kvFail.join("\n")}`);
@@ -3861,16 +5058,59 @@ ${ttOverflow.join("\n")}`);
     return { share, ceiling: ceiling.share, legal: ceiling.legalShare, note, composition: ceiling.composition };
   };
   const dbb = ceilingOf("dooh-dbb-1440x720-5");
-  if (dbb.share < 0.025) throw new Error(`DBB card ${dbb.share.toFixed(3)} ceiling ${dbb.ceiling.toFixed(3)}`);
-  if (!dbb.note || !dbb.note.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443")) throw new Error(dbb.note ?? "DBB should be an info line");
+  if (dbb.share < 0.18) throw new Error(`DBB card still a stamp ${dbb.share.toFixed(3)} ceiling ${dbb.ceiling.toFixed(3)} ${dbb.note ?? ""}`);
   const banner2 = ceilingOf("dig-prg-300x250");
   if (banner2.share < 0.1) throw new Error(`300x250 card ${banner2.share.toFixed(3)} ceiling ${banner2.ceiling.toFixed(3)} ${banner2.note ?? ""}`);
+  if (cardMissesRoom(banner2.share, banner2.ceiling)) {
+    throw new Error(`300x250 card ${banner2.share.toFixed(3)} is under the ${banner2.ceiling.toFixed(3)} ceiling ${banner2.note ?? ""}`);
+  }
+  if (!cardMissesRoom(0.13, 0.34)) throw new Error("13% against a 34% ceiling is the yellow remark");
+  if (cardMissesRoom(0.24, 0.24)) throw new Error("a card that already fills its ceiling is not a remark");
   const strip = ceilingOf("dig-scan-728x90");
-  if (strip.note && !strip.note.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443")) throw new Error(`728x90 ${strip.note}`);
+  if (!strip.note?.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 17%")) throw new Error(`728x90 ${strip.note ?? "lost the card ceiling"}`);
+  if (!strip.note.includes("27%")) throw new Error(`728x90 card note lost the disclaimer share: ${strip.note}`);
   for (const id of ["dig-prg-720x1280", "dig-vk-1080x1350", "dig-prg-1280x720", "ooh-cf-1200x1760"]) {
     const laid = ceilingOf(id);
     if (laid.share < 0.3) throw new Error(`${id} regressed to ${(laid.share * 100).toFixed(1)}%`);
   }
+});
+test("programmatic 300\xD7250 headline fits its block and the card stays above the 13% warning", () => {
+  const format = STARTER_FORMATS.find((item) => item.id === "dig-prg-300x250");
+  if (!format) throw new Error("missing 300\xD7250");
+  const laid = layoutOf(format);
+  if (!laid) throw new Error("300\xD7250 lost the disclaimer");
+  const head = laid.blocks.find((block) => block.slot === "headline");
+  if (!head) throw new Error("300\xD7250 has no headline block");
+  const limits = typeLimits(format.widthPx, format.heightPx, "split");
+  const font = headlineColumnFont(OFFER_TITLE, head.w, limits.headline.min, limits.headline.max);
+  if (!headlineFits(OFFER_TITLE, head.w, head.h, font)) {
+    throw new Error(`headline \xAB${OFFER_TITLE}\xBB at ${font}px does not fit ${Math.round(head.w)}\xD7${Math.round(head.h)}`);
+  }
+  if (headlineFits(OFFER_TITLE, head.w, 70, font)) {
+    throw new Error("a 70px block used to clip the wrapped headline; the column must stay open down to the disclaimer");
+  }
+  const share = laid.content.w * laid.content.h / (format.widthPx * format.heightPx);
+  const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+  const row = compositionOf(format.widthPx, format.heightPx) === "row";
+  const short = Math.min(format.widthPx, format.heightPx);
+  const ageFont = Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03));
+  const ceiling = achievableCard({
+    width: format.widthPx,
+    height: format.heightPx,
+    safePx: format.safePx,
+    logoAspect: master.height > master.width ? 0.4 : 6.5,
+    stackedLogo: master.height > master.width,
+    ageW: Math.round(ageFont * 1.6),
+    ageH: Math.round(ageFont * 1.15),
+    legal: format.disclaimer === "required",
+    legalFontPx: laid.fontPx,
+    legalChars: disclaimerText(format.channel).length
+  }, format.disclaimerMinPx ?? 0);
+  if (share < 0.3) throw new Error(`300\xD7250 card fell to ${(share * 100).toFixed(1)}%`);
+  if (cardMissesRoom(share, ceiling.share)) {
+    throw new Error(`300\xD7250 card ${(share * 100).toFixed(1)}% against ceiling ${(ceiling.share * 100).toFixed(1)}%`);
+  }
+  if (!cardMissesRoom(0.13, 0.34)) throw new Error("13% against a 34% ceiling must stay a remark");
 });
 test("gemini failure status keeps the HTTP reason and strips the key", () => {
   const formatted = formatApiError(400, JSON.stringify({ error: { message: "API key not valid. Expected AIza or AQ." } }));
@@ -3878,10 +5118,10 @@ test("gemini failure status keeps the HTTP reason and strips the key", () => {
   if (!formatted.includes("API key not valid")) throw new Error(formatted);
   const secret = "AQ.not-a-real-key";
   const dirty = formatApiError(403, `permission denied ${secret}`);
-  const shown = stillFailure(dirty.split(secret).join("\u2026"));
-  if (shown.includes(secret)) throw new Error("status leaked the key");
-  if (!shown.startsWith(AI_STILL_FAILED)) throw new Error(shown);
-  if (!shown.includes("HTTP 403")) throw new Error(shown);
+  const shown3 = stillFailure(dirty.split(secret).join("\u2026"));
+  if (shown3.includes(secret)) throw new Error("status leaked the key");
+  if (!shown3.startsWith(AI_STILL_FAILED)) throw new Error(shown3);
+  if (!shown3.includes("HTTP 403")) throw new Error(shown3);
   if (stillFailure("") !== `${AI_STILL_FAILED} ${AI_STILL_NO_REASON}`) throw new Error("empty reason leaves a gap");
   const objectError = describeThrown({ message: "Domain not allowed" });
   if (objectError !== "Domain not allowed") throw new Error(objectError);
@@ -3978,7 +5218,7 @@ test("google errors keep the status, the code and the end of a long quota messag
   if (!explainGeminiFailure(region).includes("VPN")) throw new Error(explainGeminiFailure(region));
   const unauth = formatApiError(401, JSON.stringify({ error: { code: 401, message: "Request had invalid authentication credentials.", status: "UNAUTHENTICATED" } }));
   if (!explainGeminiFailure(unauth).startsWith("Google \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447")) throw new Error(explainGeminiFailure(unauth));
-  if (!explainGeminiFailure("\u0441\u0435\u0442\u044C: Failed to fetch").includes("generativelanguage.googleapis.com")) throw new Error("network hint");
+  if (!explainGeminiFailure("\u0441\u0435\u0442\u044C: Failed to fetch").includes("\u0411\u0430\u0437\u043E\u0432\u044B\u0439 URL")) throw new Error("network hint");
   if (!explainGeminiFailure("HTTP 503 UNAVAILABLE: The model is overloaded.").includes("\u043F\u0435\u0440\u0435\u0433\u0440\u0443\u0436\u0435\u043D")) throw new Error("overload hint");
   eq(formatApiError(502, ""), "HTTP 502: \u043E\u0442\u0432\u0435\u0442 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430 \u043E\u0448\u0438\u0431\u043A\u0438");
   for (const text of [quota, snake, wrapped, region, unauth, "\u0441\u0435\u0442\u044C: Failed to fetch", "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: generateContent \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 240 \u0441", "HTTP 503: x"]) {
@@ -4012,6 +5252,32 @@ test("a film without stills always carries a reason, never an empty gap", () => 
   const proto = filmStatus({ missingKey: false, ready: 0, total: 5, failure: reason, motionOk: false });
   if (!proto.playback.includes("HTTP 429") || proto.gesture !== AI_PROTOTYPE_GESTURE || !proto.playback.endsWith(AI_PROTOTYPE_GESTURE)) throw new Error(proto.playback);
 });
+test("the default path does not request paid stills", () => {
+  if (DEFAULT_AI.filmStills !== false) throw new Error("film stills default on");
+  const saved = readAiSettings({ apiKey: "stored-key", enabled: true, rev: AI_SETTINGS_REV });
+  if (saved.filmStills !== false) throw new Error("saved settings without the flag turn stills on");
+  if (requestsPaidStills(saved)) throw new Error("a stored key requests stills");
+  if (requestsPaidStills(DEFAULT_AI)) throw new Error("defaults request stills");
+  if (requestsPaidStills({ filmStills: false, apiKey: "stored-key" })) throw new Error("an explicit off switch still requests stills");
+  if (requestsPaidStills({ filmStills: true, apiKey: "  " })) throw new Error("a blank key requests stills");
+  if (!requestsPaidStills({ filmStills: true, apiKey: "stored-key" })) throw new Error("an explicit checkbox does not request stills");
+  eq(readAiSettings({ filmStills: true, rev: AI_SETTINGS_REV }).filmStills, true);
+  if (DEFAULT_AI.seedance !== false) throw new Error("seedance defaults on");
+  if (readAiSettings({ apiKey: "sk-or-test", rev: AI_SETTINGS_REV }).seedance !== false) throw new Error("saved settings without the flag turn seedance on");
+  if (requestsSeedance(DEFAULT_AI)) throw new Error("defaults request seedance");
+  if (requestsSeedance({ seedance: false, apiKey: "sk-or-test" })) throw new Error("an explicit off switch still requests seedance");
+  if (requestsSeedance({ seedance: true, apiKey: "  " })) throw new Error("a blank key requests seedance");
+  if (!requestsSeedance({ seedance: true, apiKey: "sk-or-test" })) throw new Error("an explicit checkbox does not request seedance");
+  eq(readAiSettings({ seedance: true, rev: AI_SETTINGS_REV }).seedance, true);
+  if (readAiSettings({ seedance: "yes" }).seedance !== false) throw new Error("a non-boolean flag turns seedance on");
+  const layout = filmStatus({ missingKey: false, ready: 0, total: 5, failure: "", motionOk: true, layout: true });
+  eq(layout.playback, AI_LAYOUT_PLAYBACK);
+  if (!layout.playback.includes("\u043C\u0430\u043A\u0435\u0442\u0430") || !layout.playback.includes("Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430")) throw new Error(layout.playback);
+  if (layout.playback.includes(AI_STILL_NEED_KEY) || layout.playback.includes("\u043D\u0443\u0436\u043D\u044B \u043E\u0442 Gemini")) throw new Error(layout.playback);
+  if (!layout.playback.includes("Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion")) throw new Error(layout.playback);
+  const list = shotListText("1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4.mp4", AI_FILM, false, true);
+  if (!list.includes("KV_Trail") || list.includes(AI_STILL_NEED_KEY) || list.includes("\u0441\u043B\u043E\u0438 Nano Banana")) throw new Error(list);
+});
 test("while stills are being drawn the status counts them instead of saying they did not arrive", () => {
   const text = filmProgressText(3, 20);
   if (!text.includes("\u0433\u043E\u0442\u043E\u0432\u043E 3 \u0438\u0437 20") || !text.includes("\u0440\u0438\u0441\u0443\u0435\u0442")) throw new Error(text);
@@ -4039,4 +5305,675 @@ test("the key visual is not cut by an inner window and the geometry report runs 
   if (report.masters.length !== 1 || report.masters[0].layers[0]?.name !== "card") throw new Error("stub report did not keep the layer");
   if (report.frames[0]?.id !== "dooh-dbs-2160x3840") throw new Error("stub frame id");
 });
-if (failed > 0) throw new Error(`${failed} failed`);
+test("openrouter images request uses bearer auth and the documented body", () => {
+  const settings = { ...DEFAULT_AI, apiKey: "sk-or-v1-test", baseUrl: "https://openrouter.ai/api/v1" };
+  const request = buildGeminiRequest(settings, "A blue square", "9:16", "generateContent", "iVBORw0KGgoAAAA");
+  eq(request.url, "https://openrouter.ai/api/v1/images");
+  eq(request.headers.Authorization, "Bearer sk-or-v1-test");
+  if (request.headers["x-goog-api-key"]) throw new Error("google header on openrouter");
+  const body = JSON.parse(request.body);
+  eq(body.model, "google/gemini-nano-banana-2.1");
+  eq(body.prompt, "A blue square");
+  eq(body.aspect_ratio, "9:16");
+  eq(body.resolution, "2K");
+  eq(body.response_format, "b64_json");
+  eq(body.input_references[0].type, "image_url");
+  if (!String(body.input_references[0].image_url.url).startsWith("data:image/png;base64,")) throw new Error(body.input_references[0].image_url.url);
+  eq(buildGeminiRequest({ ...settings, baseUrl: "openrouter.ai" }, "p", "9:16", "interactions").url, "https://openrouter.ai/api/v1/images");
+  eq(openRouterModelId("google/gemini-3-pro-image"), "google/gemini-3-pro-image");
+  if (!isOpenRouterHost(imageHostOf("https://eu.openrouter.ai/api/v1"))) throw new Error("eu host");
+});
+test("an sk-or- key with an empty base URL builds an OpenRouter request", () => {
+  const open = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "sk-or-test", baseUrl: "" }, "a square", "9:16", "generateContent");
+  eq(open.url, "https://openrouter.ai/api/v1/images");
+  eq(open.headers.Authorization, "Bearer sk-or-test");
+  if (open.headers["x-goog-api-key"]) throw new Error("google header");
+  eq(JSON.parse(open.body).model, "google/gemini-nano-banana-2.1");
+  const google = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "AQ.test-key", baseUrl: "" }, "a square", "9:16", "generateContent");
+  if (!google.url.includes("generativelanguage.googleapis.com")) throw new Error(google.url);
+  if (google.url.includes("openrouter.ai")) throw new Error(google.url);
+  if (google.headers.Authorization) throw new Error("bearer on google");
+  eq(google.headers["x-goog-api-key"], "AQ.test-key");
+  const kept = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "sk-or-test", baseUrl: "https://proxy.example/v1" }, "a square", "9:16", "generateContent");
+  if (!kept.url.startsWith("https://proxy.example/v1/")) throw new Error(kept.url);
+  if (kept.url.includes("openrouter.ai")) throw new Error(kept.url);
+  const filledGoogle = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "sk-or-test", baseUrl: DEFAULT_AI.baseUrl }, "a square", "9:16", "generateContent");
+  if (!filledGoogle.url.includes("generativelanguage.googleapis.com") || filledGoogle.url.includes("openrouter.ai")) throw new Error(filledGoogle.url);
+  eq(baseUrlFieldValue(""), "");
+  eq(baseUrlFieldValue(DEFAULT_AI.baseUrl), "");
+  eq(baseUrlFieldValue("https://proxy.example/v1"), "https://proxy.example/v1");
+  const quota = withRouteNote("HTTP 429: Quota exceeded for metric, limit: 0", "https://openrouter.ai/api/v1");
+  if (!quota.startsWith(OPENROUTER_ROUTE_NOTE) || !quota.includes("HTTP 429:")) throw new Error(quota);
+  if (quota.includes("sk-or-test")) throw new Error("key leaked");
+  if (explainGeminiFailure(quota).includes("Google AI Studio")) throw new Error(explainGeminiFailure(quota));
+  const status = stillReason("\u0448\u043E\u0442 1 \u0438\u0437 5, \u0441\u043B\u043E\u0439 L1", quota, explainGeminiFailure(quota));
+  if (!status.includes(OPENROUTER_ROUTE_NOTE) || !status.includes("HTTP 429:")) throw new Error(status);
+  if (status.includes("Google AI Studio") || status.includes("sk-or-test")) throw new Error(status);
+  const hidden = withRouteNote(redactSecret("HTTP 401: rejected sk-or-test", "sk-or-test"), "https://openrouter.ai/api/v1");
+  if (hidden.includes("sk-or-test") || !hidden.includes("HTTP 401:")) throw new Error(hidden);
+});
+test("openrouter image bytes and errors keep the provider text", () => {
+  const png = "iVBORw0KGgo" + "A".repeat(40);
+  eq(findGeminiImage({ created: 1, data: [{ b64_json: png, media_type: "image/png" }] }), { data: png, mime: "image/png" });
+  eq(findGeminiImage({ data: [{ b64_json: `data:image/png;base64,${png}` }] }), { data: png, mime: "image/png" });
+  const linked = describeNoImage({ data: [{ url: "https://storage.googleapis.com/openrouter-generated-media-us/v1/x.png", media_type: "image/png" }] });
+  if (!linked.includes("\u0441\u0441\u044B\u043B\u043A\u043E\u0439")) throw new Error(linked);
+  const denied = formatApiError(401, JSON.stringify({ error: { message: "User not found.", code: 401 } }));
+  eq(denied, "HTTP 401: User not found.");
+  if (!explainGeminiFailure(denied).includes("OpenRouter \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447")) throw new Error(explainGeminiFailure(denied));
+  const missing = formatApiError(401, JSON.stringify({ error: { message: "Missing Authentication header", code: 401 } }));
+  if (!explainGeminiFailure(missing).includes("OpenRouter \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447")) throw new Error(explainGeminiFailure(missing));
+  const broke = formatApiError(402, JSON.stringify({ error: { message: "Insufficient credits", code: 402 } }));
+  if (!broke.startsWith("HTTP 402:") || !broke.includes("Insufficient credits")) throw new Error(broke);
+  if (!explainGeminiFailure(broke).includes("OpenRouter")) throw new Error(explainGeminiFailure(broke));
+  const limited = formatApiError(403, JSON.stringify({ error: { message: "Key limit exceeded", code: 403, metadata: { limit_source: "openrouter_key_limit" } } }));
+  if (!limited.startsWith("HTTP 403:") || !limited.includes("openrouter_key_limit")) throw new Error(limited);
+  if (!explainGeminiFailure(limited).includes("\u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430")) throw new Error(explainGeminiFailure(limited));
+  const google = buildGeminiRequest({ ...DEFAULT_AI, apiKey: "test-key" }, "prompt", "9:16", "generateContent");
+  if (!google.url.includes("generativelanguage.googleapis.com")) throw new Error(google.url);
+  if (google.headers.Authorization) throw new Error("google path gained bearer");
+});
+test("openrouter mock returns the documented image and strips the key", async () => {
+  const previous = globalThis.fetch;
+  const secret = "sk-or-v1-not-a-real-key";
+  const png = "iVBORw0KGgo" + "C".repeat(40);
+  const settings = { ...DEFAULT_AI, apiKey: secret, baseUrl: "https://openrouter.ai/api/v1" };
+  let posts = 0;
+  globalThis.fetch = (async (url, init) => {
+    posts += 1;
+    if (String(url) !== "https://openrouter.ai/api/v1/images") throw new Error(String(url));
+    const headers = init?.headers ?? {};
+    if (headers.Authorization !== `Bearer ${secret}`) throw new Error("auth header");
+    if (headers["x-goog-api-key"]) throw new Error("google header");
+    const body = JSON.parse(String(init?.body));
+    if (body.model !== "google/gemini-nano-banana-2.1" || body.aspect_ratio !== "9:16" || body.resolution !== "2K" || body.response_format !== "b64_json") {
+      throw new Error(JSON.stringify(body));
+    }
+    if (posts === 1) {
+      if (!String(body.input_references?.[0]?.image_url?.url).startsWith("data:image/png;base64,iVBORw0KGgo")) throw new Error("reference");
+      return new Response(JSON.stringify({
+        created: 1748372400,
+        data: [{ b64_json: png, media_type: "image/png" }],
+        usage: { prompt_tokens: 0, completion_tokens: 4175, total_tokens: 4175, cost: 0.04 }
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (posts === 2) {
+      return new Response(JSON.stringify({
+        error: { code: 401, message: `User not found. ${secret}` }
+      }), { status: 401, headers: { "content-type": "application/json" } });
+    }
+    return new Response(JSON.stringify({
+      error: { code: 400, message: "unsupported parameter" }
+    }), { status: 400, headers: { "content-type": "application/json" } });
+  });
+  try {
+    const image = await fetchGemini(settings, "still", "9:16", "iVBORw0KGgoAAAA");
+    eq(image, { data: png, mime: "image/png" });
+    let caught = "";
+    try {
+      await fetchGemini(settings, "still", "9:16");
+    } catch (error) {
+      caught = error instanceof Error ? error.message : String(error);
+    }
+    if (!caught.includes(OPENROUTER_ROUTE_NOTE) || !caught.includes("HTTP 401:") || !caught.includes("User not found.")) throw new Error(caught);
+    if (caught.includes(secret)) throw new Error("key leaked");
+    let shape = "";
+    try {
+      await fetchGemini(settings, "still", "9:16");
+    } catch (error) {
+      shape = error instanceof Error ? error.message : String(error);
+    }
+    if (!shape.includes(OPENROUTER_ROUTE_NOTE) || !shape.includes("HTTP 400:") || !shape.includes("unsupported parameter")) throw new Error(shape);
+    if (posts !== 3) throw new Error(`openrouter retried a rejected body: ${posts}`);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+test("the default path does not build a Seedance request", () => {
+  const image = "iVBORw0KGgo";
+  if (buildSeedanceRequest(DEFAULT_AI, image) !== null) throw new Error("defaults build a seedance body");
+  if (buildSeedanceRequest({ ...DEFAULT_AI, apiKey: "sk-or-test" }, image) !== null) throw new Error("a stored key builds a seedance body");
+  if (buildSeedanceRequest({ ...DEFAULT_AI, seedance: true, apiKey: "  " }, image) !== null) throw new Error("a blank key builds a seedance body");
+  if (buildSeedanceRequest({ ...DEFAULT_AI, seedance: true, apiKey: "AQ.google" }, image) !== null) throw new Error("a google key builds a seedance body");
+  if (buildSeedanceRequest({ ...DEFAULT_AI, seedance: false, apiKey: "sk-or-test", baseUrl: "https://openrouter.ai/api/v1" }, image) !== null) {
+    throw new Error("the checkbox off still builds a seedance body");
+  }
+  const request = buildSeedanceRequest({ ...DEFAULT_AI, seedance: true, apiKey: "sk-or-test", baseUrl: "https://openrouter.ai/api/v1" }, image);
+  if (!request) throw new Error("the checkbox does not build a seedance body");
+  eq(request.url, "https://openrouter.ai/api/v1/videos");
+  eq(request.headers.Authorization, "Bearer sk-or-test");
+  eq(request.headers["Content-Type"], "application/json");
+  if (request.headers["x-goog-api-key"]) throw new Error("google header on seedance");
+  const body = JSON.parse(request.body);
+  eq(body.model, SEEDANCE_MODEL);
+  eq(body.model, "bytedance/seedance-2.5");
+  eq(body.duration, 5);
+  eq(body.aspect_ratio, "9:16");
+  eq(body.resolution, "720p");
+  eq(body.frame_images.length, 1);
+  eq(body.frame_images[0].type, "image_url");
+  eq(body.frame_images[0].frame_type, "first_frame");
+  eq(body.frame_images[0].image_url.url, "data:image/png;base64,iVBORw0KGgo");
+  if (body.generate_audio !== void 0) throw new Error("seedance body invented generate_audio");
+  if (!body.prompt) throw new Error("seedance body dropped the prompt");
+  const forced = buildSeedanceRequest({ ...DEFAULT_AI, seedance: true, apiKey: "sk-or-test", baseUrl: "https://generativelanguage.googleapis.com" }, image);
+  if (!forced || forced.url !== "https://openrouter.ai/api/v1/videos") throw new Error(forced ? forced.url : "missing");
+  if (request.body.includes("sk-or-test")) throw new Error("the key was copied into the seedance body");
+  const placed = seedancePlacedStatus();
+  const missed = seedanceNotInsertedStatus("createVideoAsync rejected the bytes");
+  if (!placed.startsWith(SEEDANCE_SENT) || !placed.includes("\u0441\u0442\u043E\u0438\u0442 \u0441\u043B\u043E\u0435\u043C") || placed.includes("\u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D")) throw new Error(placed);
+  if (!missed.includes("\u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D") || missed.includes("\u0441\u0442\u043E\u0438\u0442 \u0441\u043B\u043E\u0435\u043C")) throw new Error(missed);
+  const job = parseSeedanceJob({
+    id: "job-abc123",
+    status: "completed",
+    polling_url: "https://eu.openrouter.ai/api/v1/videos/job-abc123",
+    unsigned_urls: ["https://storage.example.com/video.mp4", "https://openrouter.ai/api/v1/videos/job-abc123/content?index=0"]
+  });
+  if (!job) throw new Error("documented job did not parse");
+  eq(seedanceDownloadUrl("https://openrouter.ai/api/v1", job), "https://openrouter.ai/api/v1/videos/job-abc123/content?index=0");
+  const cdnOnly = parseSeedanceJob({
+    id: "job-abc123",
+    status: "completed",
+    polling_url: "https://eu.openrouter.ai/api/v1/videos/job-abc123",
+    unsigned_urls: ["https://storage.example.com/video.mp4"]
+  });
+  if (!cdnOnly) throw new Error("cdn job did not parse");
+  eq(seedanceDownloadUrl("https://openrouter.ai/api/v1", cdnOnly), "https://eu.openrouter.ai/api/v1/videos/job-abc123/content");
+  if (allowedOpenRouterVideoUrl("https://storage.example.com/video.mp4") !== null) throw new Error("cdn url was allowed");
+  eq(allowedOpenRouterVideoUrl("/api/v1/videos/job-abc123"), "https://openrouter.ai/api/v1/videos/job-abc123");
+});
+test("seedance is fetched only when the checkbox is on", async () => {
+  const image = "iVBORw0KGgo";
+  const secret = "sk-or-test";
+  const seen = { calls: 0 };
+  const previous = globalThis.fetch;
+  const mp4 = new Uint8Array([0, 0, 0, 24, 102, 116, 121, 112, 105, 115, 111, 109]);
+  globalThis.fetch = (async (url, init) => {
+    seen.calls += 1;
+    const target = String(url);
+    if (init?.headers?.Authorization?.includes(secret) === false) throw new Error("missing bearer");
+    if (String(init?.headers?.Authorization).includes(secret) && seen.calls === 1) {
+      const body = JSON.parse(String(init?.body));
+      if (target !== "https://openrouter.ai/api/v1/videos") throw new Error(target);
+      if (body.model !== "bytedance/seedance-2.5" || body.duration !== 5 || body.frame_images?.[0]?.frame_type !== "first_frame") {
+        throw new Error(JSON.stringify(body));
+      }
+      return new Response(JSON.stringify({
+        id: "job-abc123",
+        polling_url: "https://eu.openrouter.ai/api/v1/videos/job-abc123",
+        status: "pending"
+      }), { status: 202, headers: { "content-type": "application/json" } });
+    }
+    if (target === "https://eu.openrouter.ai/api/v1/videos/job-abc123") {
+      return new Response(JSON.stringify({
+        id: "job-abc123",
+        status: "completed",
+        unsigned_urls: ["https://storage.example.com/video.mp4"],
+        error: `rejected ${secret}`
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    if (target === "https://eu.openrouter.ai/api/v1/videos/job-abc123/content") {
+      return new Response(mp4, { status: 200, headers: { "content-type": "video/mp4" } });
+    }
+    throw new Error(`unexpected seedance url ${target}`);
+  });
+  const previousWait = seedanceLimits.pollMs;
+  seedanceLimits.pollMs = 0;
+  try {
+    let blocked = "";
+    try {
+      await fetchSeedanceVideo({ ...DEFAULT_AI, apiKey: secret }, image, () => void 0, () => false);
+    } catch (error) {
+      blocked = error instanceof Error ? error.message : String(error);
+    }
+    const callCount = () => seen.calls;
+    if (callCount() !== 0) throw new Error(`default settings called seedance: ${callCount()}`);
+    if (!blocked.includes("\u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430") || !blocked.includes("\u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D")) throw new Error(blocked);
+    const bytes = await fetchSeedanceVideo(
+      { ...DEFAULT_AI, seedance: true, apiKey: secret, baseUrl: "https://openrouter.ai/api/v1" },
+      image,
+      () => void 0,
+      () => false
+    );
+    if (bytes.length !== mp4.length || bytes[4] !== 102) throw new Error("seedance bytes were not the mp4");
+    if (callCount() !== 3) throw new Error(`seedance calls: ${callCount()}`);
+  } finally {
+    seedanceLimits.pollMs = previousWait;
+    globalThis.fetch = previous;
+  }
+});
+test("a seedance http error keeps the status and drops the key", async () => {
+  const secret = "sk-or-test";
+  const previous = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({
+    error: { message: `Insufficient credits for ${secret}`, code: 402 }
+  }), { status: 402, headers: { "content-type": "application/json" } }));
+  try {
+    let caught = "";
+    try {
+      await fetchSeedanceVideo(
+        { ...DEFAULT_AI, seedance: true, apiKey: secret, baseUrl: "https://openrouter.ai/api/v1" },
+        "iVBORw0KGgo",
+        () => void 0,
+        () => false
+      );
+    } catch (error) {
+      caught = error instanceof Error ? error.message : String(error);
+    }
+    if (!caught.startsWith(SEEDANCE_SENT) || !caught.includes("HTTP 402")) throw new Error(caught);
+    if (caught.includes(secret)) throw new Error("key leaked");
+    if (!caught.includes("\u043A\u0440\u0435\u0434\u0438\u0442\u043E\u0432")) throw new Error(caught);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+test("red formats keep the logo in its block on the left inset", () => {
+  const ids = [
+    "dooh-dss-900x300",
+    "dig-avito-n-720x240",
+    "dig-prg-970x250",
+    "dig-prg-300x300",
+    "dig-prg-250x250",
+    "dig-prg-200x200",
+    "dig-scan-250x250"
+  ];
+  for (const id of ids) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (!format) throw new Error(id);
+    const square = format.widthPx === format.heightPx;
+    const cases = square ? [[6.5, false], [0.4, true]] : [[6.5, false]];
+    for (const [aspect, stacked] of cases) {
+      const copy = format.disclaimer === "omit" ? "" : disclaimerText(format.channel);
+      const fontPx = Math.max(legalFontFloor(format.legalLetterPx, 0.5), typeLimits(format.widthPx, format.heightPx).disclaimer.min);
+      const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+      const plan = planFrame({
+        width: format.widthPx,
+        height: format.heightPx,
+        safePx: format.safePx,
+        logoAspect: aspect,
+        stackedLogo: stacked,
+        ageW: 0,
+        ageH: 0,
+        legal: format.disclaimer === "required",
+        legalFontPx: fontPx,
+        legalChars: copy.length,
+        insets: custom ? safeInsets(format.widthPx, format.heightPx, format) : void 0
+      }, format.disclaimerMinPx ?? 0);
+      const source = { x: 0, y: 0, w: stacked ? 400 : 520, h: stacked ? 62 : 80 };
+      const placed = placeLogoCluster([source], plan.logo, format.widthPx);
+      const w = source.w * placed[0].k;
+      const h = source.h * placed[0].k;
+      const x = placed[0].x;
+      const y = placed[0].y;
+      if (h > plan.logo.h + 1 || y < plan.logo.y - 1 || y + h > plan.logo.y + plan.logo.h + 1) {
+        throw new Error(`${id} logo leaves its block ${Math.round(w)}\xD7${Math.round(h)} at ${Math.round(x)},${Math.round(y)} zone ${Math.round(plan.logo.w)}\xD7${Math.round(plan.logo.h)}`);
+      }
+      const pad = safeInsets(format.widthPx, format.heightPx, format);
+      if (x > Math.max(pad.left, 8) + h * 1.5) {
+        throw new Error(`${id} logo is not on the left inset x=${Math.round(x)} h=${Math.round(h)}`);
+      }
+      const inset = logoLeftInset(h, h > w, format.widthPx, w);
+      if (Math.abs(x - inset) > 1.5) throw new Error(`${id} inset ${Math.round(x)} expected ${inset}`);
+      const center = (format.widthPx - w) / 2;
+      if (w < format.widthPx * 0.7 && Math.abs(x - center) < 4) throw new Error(`${id} logo was centered`);
+    }
+  }
+});
+test("320\xD7100 and 300\xD7100 keep the full disclaimer inside and off the logo", () => {
+  for (const id of ["dig-prg-320x100", "dig-prg-300x100"]) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (!format) throw new Error(id);
+    const laid = layoutOf(format);
+    if (!laid) throw new Error(`${id} lost the disclaimer`);
+    const legal = laid.blocks.find((block) => block.slot === "disclaimer");
+    const logo = laid.blocks.find((block) => block.slot === "logo");
+    const head = laid.blocks.find((block) => block.slot === "headline");
+    if (!legal || !logo || !head) throw new Error(id);
+    if (legal.x < -0.5 || legal.y < -0.5 || legal.x + legal.w > format.widthPx + 0.5 || legal.y + legal.h > format.heightPx + 0.5) {
+      throw new Error(`${id} disclaimer leaves the frame`);
+    }
+    if (legal.w < format.widthPx * 0.7) throw new Error(`${id} disclaimer is not full width ${Math.round(legal.w)}`);
+    const copy = disclaimerText(format.channel);
+    if (!copy.includes("140 \u0434\u043D\u0435\u0439") || !copy.includes("\u041E\u0426\u0415\u041D\u0418\u0412\u0410\u0419\u0422\u0415")) throw new Error("disclaimer words were dropped");
+    if (legalTextHeight(copy.length, 4, legal.w) > legal.h + 1) {
+      throw new Error(`${id} 4px legal line is taller than the band ${legal.h}`);
+    }
+    const hits = (box) => {
+      const overlapW = Math.min(box.x + box.w, legal.x + legal.w) - Math.max(box.x, legal.x);
+      const overlapH = Math.min(box.y + box.h, legal.y + legal.h) - Math.max(box.y, legal.y);
+      return overlapW > 1 && overlapH > 1;
+    };
+    if (hits(logo) || hits(head)) throw new Error(`${id} logo or headline overlaps the disclaimer`);
+  }
+});
+test("Avito 50\xD750 headline stays inside the frame", () => {
+  const format = STARTER_FORMATS.find((item) => item.id === "dig-avito-logo-50x50");
+  if (!format) throw new Error("missing 50\xD750");
+  if (aspectOf(format.widthPx, format.heightPx) === "strip") throw new Error("50\xD750 was treated as a strip");
+  const plan = planFrame({
+    width: format.widthPx,
+    height: format.heightPx,
+    safePx: format.safePx,
+    logoAspect: 6.5,
+    stackedLogo: false,
+    ageW: 0,
+    ageH: 0,
+    legal: false
+  });
+  if (plan.composition === "row") throw new Error("50\xD750 is still a row");
+  const box = plan.text;
+  if (box.x < -0.5 || box.y < -0.5 || box.x + box.w > format.widthPx + 0.5 || box.y + box.h > format.heightPx + 0.5) {
+    throw new Error(`headline leaves 50\xD750 ${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.w)}\xD7${Math.round(box.h)}`);
+  }
+});
+test("wide DBB cards at the disclaimer ceiling are not a red stamp", () => {
+  const shares = [];
+  for (const id of ["dooh-dbb-720x360-5", "dooh-dbb-720x360-10", "dooh-dbb-576x288"]) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    const laid = format ? layoutOf(format) : null;
+    if (!format || !laid) throw new Error(id);
+    const share = laid.content.w * laid.content.h / (format.widthPx * format.heightPx);
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+    const row = compositionOf(format.widthPx, format.heightPx) === "row";
+    const ageFont = Math.max(8, Math.round(row ? format.heightPx * 0.16 : Math.min(format.widthPx, format.heightPx) * 0.03));
+    const ceiling = achievableCard({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: master.height > master.width ? 0.4 : 6.5,
+      stackedLogo: master.height > master.width,
+      ageW: Math.round(ageFont * 1.6),
+      ageH: Math.round(ageFont * 1.15),
+      legal: true,
+      legalFontPx: laid.fontPx,
+      legalChars: disclaimerText(format.channel).length
+    }, format.disclaimerMinPx ?? 0);
+    const ratio = format.widthPx / format.heightPx;
+    const stamp = wideStampIssue(share, ceiling.share, ceiling.composition, ratio);
+    if (stamp) throw new Error(`${id} ${stamp} share ${share.toFixed(3)} ceiling ${ceiling.share.toFixed(3)}`);
+    if (cardMissesRoom(share, ceiling.share)) {
+      throw new Error(`${id} card ${(share * 100).toFixed(1)}% is under the ${(ceiling.share * 100).toFixed(1)}% ceiling`);
+    }
+    shares.push(`${id} ${(share * 100).toFixed(1)}%/${(ceiling.share * 100).toFixed(1)}%`);
+  }
+  if (wideStampIssue(0.13, 0.11, "split", 2)) throw new Error("13% at an 11% ceiling must not be a stamp");
+  if (wideStampIssue(0.09, 0.06, "split", 2)) throw new Error("9% at a 6% ceiling must not be a stamp");
+  if (!wideStampIssue(0.09, 0.3, "split", 2)?.includes("\u043C\u0430\u0440\u043A\u043E\u0439")) throw new Error("a card under a real ceiling stays red");
+  if (shares.length !== 3) throw new Error(shares.join(" "));
+});
+test("a short wide letter that cannot sit beside the card is one grey notice", () => {
+  const ids = ["dooh-dcf-416x572", "dooh-dcb-440x320", "dooh-dcb-770x562", "dooh-dbb-1000x500"];
+  for (const id of ids) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (!format || !format.legalLetterPx) throw new Error(id);
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+    const copy = disclaimerText(format.channel);
+    const ttFont = legalFontFloor(format.legalLetterPx, 0.5);
+    const fontPx = Math.max(ttFont, typeLimits(format.widthPx, format.heightPx).disclaimer.min);
+    const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+    const plan = planFrame({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: master.height > master.width ? 0.4 : 6.5,
+      stackedLogo: master.height > master.width,
+      ageW: 28,
+      ageH: 18,
+      legal: true,
+      legalFontPx: fontPx,
+      legalChars: copy.length,
+      insets: custom ? safeInsets(format.widthPx, format.heightPx, format) : void 0
+    }, format.disclaimerMinPx ?? 0);
+    if (!plan.legal || plan.composition !== "split") throw new Error(`${id} composition ${plan.composition}`);
+    const bandH = plan.legal.fixedH ?? plan.legal.minH;
+    const ttNeed = legalTextHeight(copy.length, ttFont, plan.legal.w);
+    const ttFits = ttNeed <= bandH + 1;
+    const used = fittedLegalFont(copy.length, plan.legal.w, bandH, ttFont);
+    const letter = used * 0.5;
+    if (!(letter < format.legalLetterPx - 0.5)) throw new Error(`${id} letter ${letter} already meets ${format.legalLetterPx}`);
+    if (ttFits) throw new Error(`${id} TT font fits the band, so the yellow warning is still earned`);
+    const ceiling = achievableCard({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: master.height > master.width ? 0.4 : 6.5,
+      stackedLogo: master.height > master.width,
+      ageW: 28,
+      ageH: 18,
+      legal: true,
+      legalFontPx: fontPx,
+      legalChars: copy.length,
+      insets: custom ? safeInsets(format.widthPx, format.heightPx, format) : void 0
+    }, format.disclaimerMinPx ?? 0);
+    const laid = layoutOf(format);
+    if (!laid) throw new Error(id);
+    const note = kvShareIssue(laid.content, laid.cell, format.widthPx, format.heightPx, ceiling);
+    const judged = wideLetterCeiling(note, letter, format.legalLetterPx, false, false);
+    if (judged.remark) throw new Error(`${id} ${judged.remark}`);
+    if (!judged.line || !isLimitationNotice(judged.line)) throw new Error(`${id} ${judged.line ?? "empty"}`);
+    eq(countedRemarks([judged.line]), []);
+  }
+  const tall = STARTER_FORMATS.find((item) => item.id === "dig-vk-1080x1350");
+  if (!tall || compositionOf(tall.widthPx, tall.heightPx) === "split") throw new Error("a tall frame is not the wide-letter path");
+});
+test("the layout film moves kv layers and keeps paid calls off", () => {
+  if (DEFAULT_AI.filmStills || DEFAULT_AI.seedance) throw new Error("paid film flags default on");
+  if (requestsPaidStills(DEFAULT_AI) || requestsSeedance({ ...DEFAULT_AI, apiKey: "sk-or-test" })) {
+    throw new Error("default settings still request a paid film");
+  }
+  const scales = [1, 2, 3].map((index) => kvMotionPlace(index, "card").scale);
+  const xs = [1, 2, 3].map((index) => kvMotionPlace(index, "card").cx);
+  if (Math.max(...scales) - Math.min(...scales) < 0.25) throw new Error(`card scale barely moves ${scales.join(",")}`);
+  if (scales[0] >= scales[1] || scales[1] >= scales[2]) throw new Error(`card does not grow ${scales.join(",")}`);
+  if (xs[0] <= xs[2]) throw new Error(`card does not enter from the right ${xs.join(",")}`);
+  for (const index of [1, 2, 3]) {
+    if (!kvPoseKeepsLayer(kvMotionPlace(index, "card"))) throw new Error(`card pose ${index} crops a full-frame layer`);
+  }
+  const coins = [1, 2, 3].map((index) => kvMotionPlace(index, "coins").cx);
+  if (new Set(coins.map((value) => value.toFixed(2))).size < 3) throw new Error("coins stay put");
+  const spiral = [1, 2, 3].map((index) => kvMotionPlace(index, "spiral").cy);
+  if (spiral[0] <= spiral[2]) throw new Error(`spiral does not rise ${spiral.join(",")}`);
+  eq(kvLayerRole("140 1"), "card");
+  eq(kvLayerRole("\u0421\u043F\u0438\u0440\u0430\u043B\u044C"), "spiral");
+  eq(kvLayerRole("\u043C\u043E\u043D\u0435\u0442\u044B"), "coins");
+  eq(kvLayerRole("\u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430"), "backdrop");
+  const list = shotListText("1080x1920_\u0440\u043E\u043B\u0438\u043A_mp4.mp4", AI_FILM, false, true);
+  if (!list.includes("140") || /мошен/.test(list)) throw new Error(list);
+  if (!list.includes("\u043C\u0435\u043D\u044F\u044E\u0442\u0441\u044F") && !list.includes("\u043C\u0430\u0441\u0448\u0442\u0430\u0431")) throw new Error(list);
+});
+test("the portrait film plate covers 1080\xD71920 with no side gap", () => {
+  eq(AI_FILM.width, 1080);
+  eq(AI_FILM.height, 1920);
+  const masters = [
+    { name: "KV_Trail", width: 1920, height: 1080, rotation: 0 },
+    { name: "KV_Trail1", width: 1920, height: 1080, rotation: -90 }
+  ];
+  eq(filmMasterPick(masters), 1);
+  const visual = turnedSize(1920, 1080, -90);
+  eq(visual.width, 1080);
+  eq(visual.height, 1920);
+  const labeled = turnedSize(1920, 1080, 0);
+  eq(labeled.width, 1920);
+  eq(labeled.height, 1080);
+  const unturned = [
+    { name: "KV_Trail", width: 1920, height: 1080 },
+    { name: "KV_Trail1", width: 1920, height: 1080 }
+  ];
+  eq(filmMasterPick(unturned), 1);
+  if (filmMasterPick(unturned.map((item) => ({ ...item, rotation: 0 }))) < 0) {
+    throw new Error("KV_Trail1 was dropped");
+  }
+  const native = filmPosterBoxes(1080, 1920, AI_FILM.width, AI_FILM.height, 0);
+  const turned = filmPosterBoxes(1920, 1080, AI_FILM.width, AI_FILM.height, -90);
+  for (const laid of [native, turned]) {
+    if (!filmPlateCovers(laid.plate, AI_FILM.width, AI_FILM.height)) {
+      throw new Error(`plate leaves a gap ${laid.plate.x},${laid.plate.y} ${laid.plate.w}\xD7${laid.plate.h}`);
+    }
+    if (laid.plate.w + 0.5 < AI_FILM.width || laid.plate.x > 0.5) throw new Error("side gap");
+    if (laid.plate.h + 0.5 < AI_FILM.height || laid.plate.y > 0.5) throw new Error("vertical gap");
+    const inside = (box, name) => {
+      if (box.x < -1 || box.y < -1 || box.x + box.w > AI_FILM.width + 1 || box.y + box.h > AI_FILM.height + 1) {
+        throw new Error(`${name} is cropped ${box.x},${box.y} ${box.w}\xD7${box.h}`);
+      }
+    };
+    inside(laid.content, "card");
+    inside(laid.art, "spiral");
+    if (laid.art.x > 1 || laid.art.x + laid.art.w < AI_FILM.width - 1) throw new Error("backdrop does not span the frame");
+  }
+  const dumped = placeFilmPlate(1920, 1080, AI_FILM.width, AI_FILM.height, 0);
+  if (dumped.w < AI_FILM.width - 1 && dumped.x >= -1) throw new Error("landscape master letterboxed to the left");
+  if (!filmPlateCovers(dumped, AI_FILM.width, AI_FILM.height)) throw new Error("landscape master left a side void");
+});
+test("a missing node id is skipped before rotation is read", () => {
+  eq(skipMissingNode("78:4123", null), true);
+  eq(skipMissingNode("78:4123", { removed: true }), true);
+  eq(skipMissingNode("78:4123", { removed: false, packed: true }), true);
+  eq(skipMissingNode("", { removed: false }), true);
+  eq(skipMissingNode(null, { removed: false }), true);
+  eq(skipMissingNode("12:1", { removed: false }), false);
+  const resolved = /* @__PURE__ */ new Map([
+    ["78:4123", null],
+    ["3:9", { removed: true }],
+    ["4:2", { removed: false, packed: true }],
+    ["12:1", { removed: false }]
+  ]);
+  eq(keepLiveIds(["78:4123", "3:9", "4:2", "12:1", ""], resolved), ["12:1"]);
+});
+test("the default path does not build Seedance, Seedream, Recraft, or Flux requests", () => {
+  const image = "iVBORw0KGgo";
+  const prompt = "one vertical commercial frame";
+  if (DEFAULT_AI.generator !== "off") throw new Error("generator defaults on");
+  if (buildSeedanceRequest(DEFAULT_AI, image) !== null) throw new Error("defaults build a seedance body");
+  if (buildFilmImageRequest(DEFAULT_AI, prompt, image) !== null) throw new Error("defaults build an image body");
+  if (buildFilmImageRequest({ ...DEFAULT_AI, apiKey: "sk-or-test" }, prompt, image) !== null) throw new Error("a stored key builds an image body");
+  if (requestsFilmImages(DEFAULT_AI) || requestsFilmImages({ ...DEFAULT_AI, apiKey: "sk-or-test" })) {
+    throw new Error("defaults request a paid image");
+  }
+  const saved = readAiSettings({ apiKey: "sk-or-test", rev: AI_SETTINGS_REV });
+  if (saved.generator !== "off" || saved.seedance !== false) throw new Error("a missing generator turns a model on");
+  const unknown = readAiSettings({ generator: "midjourney", seedance: true, apiKey: "sk-or-test" });
+  if (unknown.generator !== "off" || unknown.seedance !== false) throw new Error("an unknown generator still generates");
+  const kept = withSavedApiKey({ ...saved, apiKey: "", generator: "flux" }, saved);
+  if (kept.apiKey !== "sk-or-test" || kept.generator !== "flux") throw new Error("an empty key field wiped the stored key");
+  if (buildFilmImageRequest({ ...DEFAULT_AI, generator: "flux", apiKey: "  " }, prompt, image) !== null) throw new Error("a blank key builds an image body");
+  if (buildFilmImageRequest({ ...DEFAULT_AI, generator: "flux", apiKey: "AQ.google" }, prompt, image) !== null) throw new Error("a google key builds an image body");
+  const ids = {
+    seedream: "bytedance-seed/seedream-5-5",
+    recraft: "recraft/recraft-v4.1",
+    flux: "black-forest-labs/flux-3-1-image"
+  };
+  for (const choice of ["seedream", "recraft", "flux"]) {
+    const settings = { ...DEFAULT_AI, generator: choice, seedance: true, apiKey: "sk-or-test", baseUrl: "" };
+    const request = buildFilmImageRequest(settings, prompt, image);
+    if (!request) throw new Error(`${choice} did not build a request`);
+    eq(request.url, "https://openrouter.ai/api/v1/images");
+    if (request.url.includes("/videos")) throw new Error(`${choice} used the video endpoint`);
+    eq(request.headers.Authorization, "Bearer sk-or-test");
+    if (request.body.includes("sk-or-test")) throw new Error(`${choice} copied the key into the body`);
+    const body = JSON.parse(request.body);
+    eq(body.model, ids[choice]);
+    eq(body.model, FILM_IMAGE_MODELS[choice].model);
+    eq(body.n, 1);
+    eq(body.aspect_ratio, "9:16");
+    eq(body.response_format, "b64_json");
+    eq(body.prompt, prompt);
+    eq(body.input_references?.length, 1);
+    eq(body.input_references?.[0]?.type, "image_url");
+    eq(body.input_references?.[0]?.image_url?.url, "data:image/png;base64,iVBORw0KGgo");
+    const keys = Object.keys(body).sort().join(",");
+    eq(keys, "aspect_ratio,input_references,model,n,prompt,response_format");
+    if (buildSeedanceRequest(settings, image) !== null) throw new Error(`${choice} also built a seedance video request`);
+    if (buildFilmImageRequest({ ...settings, generator: "off" }, prompt, image) !== null) throw new Error(`${choice} built a second request when turned off`);
+    const bare = buildFilmImageRequest(settings, prompt, "");
+    if (!bare) throw new Error(`${choice} dropped the prompt-only request`);
+    const bareBody = JSON.parse(bare.body);
+    if (bareBody.input_references) throw new Error(`${choice} attached an empty reference`);
+    const status = filmImageSentStatus(choice, true);
+    if (!status.includes(ids[choice]) || !status.includes("\u043A\u0440\u0435\u0434\u0438\u0442\u044B OpenRouter") || status.includes("sk-or-test")) throw new Error(status);
+  }
+  const flux = { ...DEFAULT_AI, generator: "flux", seedance: true, apiKey: "sk-or-test" };
+  if (buildSeedanceRequest(flux, image) !== null) throw new Error("choosing Flux also built a Seedance video request");
+  const video = { ...DEFAULT_AI, generator: "seedance", seedance: true, apiKey: "sk-or-test", baseUrl: "https://openrouter.ai/api/v1" };
+  if (buildFilmImageRequest(video, prompt, image) !== null) throw new Error("Seedance also built an image request");
+  const clip = buildSeedanceRequest(video, image);
+  if (!clip || !clip.url.endsWith("/videos")) throw new Error("Seedance no longer builds the video request");
+  const legacy = readAiSettings({ seedance: true, apiKey: "sk-or-test", rev: AI_SETTINGS_REV });
+  if (legacy.generator !== "seedance" || legacy.seedance !== true) throw new Error("the old Seedance flag was dropped");
+});
+test("a film image http error names the model and drops the key", async () => {
+  const secret = "sk-or-test";
+  const previous = globalThis.fetch;
+  let posts = 0;
+  globalThis.fetch = (async (url, init) => {
+    posts += 1;
+    const target = String(url);
+    if (target !== "https://openrouter.ai/api/v1/images") throw new Error(target);
+    const body = JSON.parse(String(init?.body));
+    if (body.model !== "black-forest-labs/flux-3-1-image" || body.n !== 1) throw new Error(JSON.stringify(body));
+    return new Response(JSON.stringify({
+      error: { message: `Insufficient credits for ${secret}`, code: 402 }
+    }), { status: 402, headers: { "content-type": "application/json" } });
+  });
+  try {
+    let caught = "";
+    try {
+      await fetchFilmImage(
+        { ...DEFAULT_AI, generator: "flux", seedance: true, apiKey: secret },
+        "one vertical commercial frame",
+        "iVBORw0KGgo",
+        () => void 0,
+        () => false
+      );
+    } catch (error) {
+      caught = error instanceof Error ? error.message : String(error);
+    }
+    if (posts !== 1) throw new Error(`flux posts: ${posts}`);
+    if (!caught.includes("Flux") || !caught.includes("black-forest-labs/flux-3-1-image") || !caught.includes("HTTP 402")) throw new Error(caught);
+    if (caught.includes(secret)) throw new Error("key leaked");
+    if (!caught.includes("\u043A\u0440\u0435\u0434\u0438\u0442\u043E\u0432")) throw new Error(caught);
+  } finally {
+    globalThis.fetch = previous;
+  }
+});
+test("a generator failure still emits the master motion storyboard", () => {
+  const moderation = "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 Flux (black-forest-labs/flux-3-1-image). \u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 OpenRouter. HTTP 400: Black Forest Labs blocked this request through content moderation.";
+  const shots = AI_FILM.shots.length;
+  if (!masterMotionAfterGeneratorFailure(moderation, 0, shots)) throw new Error("moderation left the film empty");
+  if (!masterMotionAfterGeneratorFailure("HTTP 500: overloaded", 0, shots)) throw new Error("an http failure left the film empty");
+  if (!masterMotionAfterGeneratorFailure("HTTP 400: blocked this request", 1, shots)) throw new Error("a partial http failure left the remaining shots empty");
+  if (masterMotionAfterGeneratorFailure("", 0, shots)) throw new Error("no failure rebuilt the storyboard");
+  if (masterMotionAfterGeneratorFailure(moderation, shots, shots)) throw new Error("a full set of pictures was replaced by the master");
+  if (DEFAULT_AI.generator !== "off") throw new Error("the default generator is no longer off");
+  if (!FILM_IMAGE_MODELS.flux || !FILM_IMAGE_MODELS.seedream || !FILM_IMAGE_MODELS.recraft) throw new Error("an image model was removed");
+  const status = masterLayoutAfterGeneratorStatus({
+    label: "Flux",
+    failure: moderation,
+    placed: 0,
+    total: shots,
+    motionOk: true
+  });
+  if (!status.includes("\u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u043C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430") || !status.includes("HTTP 400")) throw new Error(status);
+  if (!status.includes("\u041A\u0440\u0435\u0434\u0438\u0442\u044B \u043D\u0430 \u0432\u0438\u0434\u0435\u043E \u043D\u0435 \u0441\u043F\u0438\u0441\u0430\u043D\u044B") || !status.includes("\u0440\u043E\u043B\u0438\u043A \u043D\u0435 \u0437\u0430\u043A\u0430\u0437\u044B\u0432\u0430\u043B\u0441\u044F")) throw new Error(status);
+  if (!status.includes("KV_Trail1") || !status.includes("\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430") || !status.includes("\u0434\u043E 140 \u0434\u043D\u0435\u0439")) throw new Error(status);
+  if (!status.endsWith(AI_PLAY_GESTURE)) throw new Error(status);
+  if (status.includes("Nano Banana") || status.includes("\u043D\u0435 \u043F\u0440\u0438\u0448\u043B\u0438")) throw new Error(status);
+  const http = masterLayoutAfterGeneratorStatus({
+    label: "Flux",
+    failure: "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 Flux (black-forest-labs/flux-3-1-image). HTTP 502: bad gateway",
+    placed: 0,
+    total: shots,
+    motionOk: true
+  });
+  if (!http.includes("KV_Trail1") || !http.includes("HTTP 502") || !http.endsWith(AI_PLAY_GESTURE)) throw new Error(http);
+  const proto = masterLayoutAfterGeneratorStatus({
+    label: "Flux",
+    failure: moderation,
+    placed: 0,
+    total: shots,
+    motionOk: false
+  });
+  if (!proto.endsWith(AI_PROTOTYPE_GESTURE) || proto.includes(AI_PLAY_GESTURE)) throw new Error(proto);
+});
+void pending.reduce((chain, run) => chain.then(run), Promise.resolve()).then(() => {
+  if (failed > 0) throw new Error(`${failed} failed`);
+});

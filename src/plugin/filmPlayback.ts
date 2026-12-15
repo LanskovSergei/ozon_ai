@@ -11,19 +11,20 @@ import {
 import { isFallbackMasterName, isLayoutDiagram, contractorMasterKind } from "../shared/masters";
 import { roleFromName } from "../shared/roles";
 import { paintShotSubtitle } from "./aiStoryboard";
-import { isLogoMark } from "./frameTools";
+import { isLogoMark, nodeIsLive } from "./frameTools";
+import { skipMissingNode } from "../shared/liveNode";
 import { contain, fitText, loadTreeFonts, uiFont } from "./fonts";
 
 const CUT: Transition = { type: "DISSOLVE", easing: { type: "LINEAR" }, duration: 0 };
 
 /**
- * Пять шотов на одном таймлайне верхнего кадра.
+ * Шоты на одном таймлайне верхнего кадра.
  * Склейка — короткий переход opacity. Слои с ролью `anim` получают сдвиг, масштаб и прозрачность.
  * Последний шот не гаснет. Длительность таймлайна равна сумме шотов.
  */
 export function applyFilmMotion(stage: FrameNode, shots: FrameNode[]): string | null {
   const ordered = shots
-    .filter((frame) => frame.getPluginData("pack") === "frame" && frame.getPluginData("shot"))
+    .filter((frame) => nodeIsLive(frame) && frame.getPluginData("pack") === "frame" && frame.getPluginData("shot"))
     .sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
   if (ordered.length === 0) return "нет шотов ролика";
   let cursor = 0;
@@ -107,15 +108,25 @@ function writeOpacity(node: SceneNode, keys: ReadonlyArray<{ t: number; value: n
 
 function writeAnimClips(stage: FrameNode): void {
   const clips = new Map(filmAnimClips().map((clip) => [clip.role, clip]));
-  const tagged = stage.findAll((node) => node.getPluginData("anim").length > 0);
+  if (!nodeIsLive(stage)) return;
+  const tagged = stage.findAll((node) => nodeIsLive(node) && node.getPluginData("anim").length > 0);
   for (const node of tagged) {
-    const clip = clips.get(node.getPluginData("anim"));
-    if (!clip) continue;
-    for (const item of clip.tracks) writeFloat(node, item.property, item.keys);
+    if (!nodeIsLive(node)) continue;
+    try {
+      const clip = clips.get(node.getPluginData("anim"));
+      if (!clip) continue;
+      for (const item of clip.tracks) {
+        if (!nodeIsLive(node)) break;
+        writeFloat(node, item.property, item.keys);
+      }
+    } catch {
+      // Слой ролика уже снят — остальные дорожки остаются.
+    }
   }
 }
 
 function writeFloat(node: SceneNode, property: AnimProperty, keys: readonly AnimKey[]): void {
+  if (!nodeIsLive(node)) return;
   const first = keys[0];
   if (!first) return;
   if (property === "OPACITY" && "opacity" in node) node.opacity = first.value;
@@ -135,6 +146,7 @@ function writeFloat(node: SceneNode, property: AnimProperty, keys: readonly Anim
 const MOTION_PROPS: AnimProperty[] = ["OPACITY", "TRANSLATION_X", "TRANSLATION_Y", "SCALE_X", "SCALE_Y", "ROTATION"];
 
 function clearMotionTree(node: SceneNode): void {
+  if (!nodeIsLive(node)) return;
   for (const name of MOTION_PROPS) {
     try {
       node.removeManualKeyframeTrack({ type: "PROPERTY", name });
@@ -143,8 +155,10 @@ function clearMotionTree(node: SceneNode): void {
     }
   }
   if ("opacity" in node) node.opacity = 1;
-  if ("children" in node) {
-    for (const child of node.children) clearMotionTree(child);
+  if ("children" in node && nodeIsLive(node)) {
+    for (const child of [...node.children]) {
+      if (nodeIsLive(child)) clearMotionTree(child);
+    }
   }
 }
 
@@ -155,7 +169,7 @@ function clearMotionTree(node: SceneNode): void {
  */
 export async function linkFilmPrototype(frames: FrameNode[]): Promise<string | null> {
   const ordered = frames
-    .filter((frame) => frame.getPluginData("pack") === "frame" && frame.getPluginData("shot"))
+    .filter((frame) => nodeIsLive(frame) && frame.getPluginData("pack") === "frame" && frame.getPluginData("shot"))
     .sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
   if (ordered.length === 0) return null;
   try {
@@ -185,7 +199,8 @@ export async function markFilmStart(page: PageNode, first: FrameNode): Promise<s
     for (const point of page.flowStartingPoints) {
       if (point.nodeId === first.id) continue;
       const node = await figma.getNodeByIdAsync(point.nodeId);
-      if (node) kept.push({ nodeId: point.nodeId, name: point.name });
+      if (skipMissingNode(point.nodeId, node ? { removed: node.removed } : null)) continue;
+      kept.push({ nodeId: point.nodeId, name: point.name });
     }
     page.flowStartingPoints = [{ nodeId: first.id, name: "AI-ролик" }, ...kept];
     return null;

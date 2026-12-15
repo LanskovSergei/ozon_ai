@@ -1,13 +1,13 @@
 import { pickMaster } from "../shared/adapt";
 import { disclaimerMatches, disclaimerText } from "../shared/brand";
-import { achievableCard, brandKvCell, compositionOf, kvContained, kvDeadBandIssue, kvShareIssue, kvWindowIssue, legalFontFloor, typeLimits, type Composition } from "../shared/layout";
-import { ageSitsOnLegal, blockingOverlap, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, type Insets, type LaidBlock } from "../shared/checks";
+import { achievableCard, brandKvCell, compositionOf, kvContained, kvDeadBandIssue, kvShareIssue, kvWindowIssue, legalFontFloor, legalTextHeight, typeLimits, wideStampIssue, type Composition } from "../shared/layout";
+import { ageSitsOnLegal, blockingOverlap, disclaimerBandPacked, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, wideLetterCeiling, type Insets, type LaidBlock } from "../shared/checks";
 import type { QaIssue } from "../shared/messages";
 import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode } from "../shared/types";
 import { PAGE_NAME } from "./generate";
 import { loadTreeFonts } from "./fonts";
-import { boxOf, renderBoxOf } from "./frameTools";
+import { boxOf, nodeIsLive, renderBoxOf } from "./frameTools";
 import { textShareOf } from "./measure";
 
 interface StoredSpec {
@@ -74,6 +74,7 @@ export async function setGuidesVisible(visible: boolean): Promise<void> {
 }
 
 function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
+  if (!nodeIsLive(frame)) return [];
   const issues: QaIssue[] = [];
   const fail = (text: string, node: SceneNode = frame) => issues.push(issue("error", spec, node, text));
   const warn = (text: string, node: SceneNode = frame) => issues.push(issue("warn", spec, node, text));
@@ -86,6 +87,7 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
 
   const pad = insetsOf(spec);
   for (const child of frame.children) {
+    if (!nodeIsLive(child)) continue;
     const slot = child.getPluginData("slot");
     if (!SAFE_SLOTS.has(slot)) continue;
     const box = { x: child.x, y: child.y, w: child.width, h: child.height };
@@ -117,17 +119,48 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
       fail("Дисклеймер занимает меньше 5% площади кадра", bar);
     }
   }
+  const compositionNow = ((): Composition => {
+    const stored = frame.getPluginData("composition");
+    if (stored === "stack" || stored === "split" || stored === "row") return stored;
+    return compositionOf(frame.width, frame.height);
+  })();
+  let shortWideLetter: { letter: number; tt: number; packed: boolean; ttFits: boolean } | null = null;
   if (legalText && spec.legalLetterPx) {
     const letter = smallestGlyph(legalText, "н");
     if (letter > 0 && letter < spec.legalLetterPx - 0.5) {
-      fail(`Строчная буква дисклеймера ${Math.round(letter)} px, по ТТ не меньше ${spec.legalLetterPx} px`, legalText);
+      if (compositionNow === "split") {
+        const bar = childBySlot(frame, "disclaimer") ?? legalNodes[0];
+        const fontPx = legalText.fontSize === figma.mixed ? 0 : legalText.fontSize;
+        const ttFont = legalFontFloor(spec.legalLetterPx, 0.5);
+        const ttNeed = legalTextHeight(disclaimerText(spec.channel).length, ttFont, Math.max(1, bar?.width ?? frame.width));
+        shortWideLetter = {
+          letter,
+          tt: spec.legalLetterPx,
+          packed: bar ? disclaimerBandPacked(legalText.height, legalText.y, bar.height, fontPx) : false,
+          ttFits: bar ? ttNeed <= bar.height + 1 : false,
+        };
+      } else {
+        fail(`Строчная буква дисклеймера ${Math.round(letter)} px, по ТТ не меньше ${spec.legalLetterPx} px`, legalText);
+      }
     }
   }
   const ageTextNode = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark") as TextNode | null;
   const ageBadge = frame.children.find((child) => child.getPluginData("slot") === "age" || child.name === "age-mark");
   const legalBar = childBySlot(frame, "disclaimer") ?? legalNodes[0];
-  if (ageBadge && legalBar && !ageSitsOnLegal(ageBadge.y, ageBadge.height, legalBar.y)) {
-    fail("18+ стоит не на строке дисклеймера", ageBadge);
+  if (ageBadge && legalBar && compositionNow === "row") {
+    const beside = legalBar.x + legalBar.width + 8 + ageBadge.width <= frame.width - 2;
+    if (beside && !ageSitsOnLegal(ageBadge.y, ageBadge.height, legalBar.y)) {
+      fail("18+ стоит не на строке дисклеймера", ageBadge);
+    }
+    if (!beside && ageBadge.x + ageBadge.width < frame.width * 0.75) {
+      fail("18+ стоит не справа на верхней строке", ageBadge);
+    }
+  }
+  if (ageBadge && compositionNow !== "row") {
+    const logo = childBySlot(frame, "logo");
+    const topLimit = logo ? logo.y + logo.height + ageBadge.height : frame.height * 0.22;
+    if (ageBadge.y > topLimit) fail("18+ стоит не на верхней строке с логотипом", ageBadge);
+    if (ageBadge.x + ageBadge.width < frame.width * 0.75) fail("18+ стоит не справа на верхней строке", ageBadge);
   }
   if (spec.disclaimer === "required" && legalBar) {
     const leftLimit = Math.max(pad.left + 16, frame.width * 0.16);
@@ -203,7 +236,7 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
       let artBottom = content.y + content.h;
       const layers = "children" in visual ? visual.children : [visual];
       for (const child of layers) {
-        if (!child.visible) continue;
+        if (!nodeIsLive(child) || !child.visible) continue;
         const cut = kvWindowIssue(frame.width, frame.height, boxOf(child, frame), renderBoxOf(child, frame));
         if (cut) fail(cut, child);
         const visible = renderBoxOf(child, frame);
@@ -217,12 +250,14 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
       const age = frame.children.find((child) => child.getPluginData("slot") === "age");
       const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], frame.width, frame.height);
       const short = Math.min(frame.width, frame.height);
+      const storedAspect = Number(frame.getPluginData("logoAspect"));
+      const storedStacked = frame.getPluginData("logoStacked");
       const ceiling = achievableCard({
         width: frame.width,
         height: frame.height,
         safePx: spec.safePx,
-        logoAspect: master.height > master.width ? 0.4 : 6.5,
-        stackedLogo: master.height > master.width,
+        logoAspect: storedAspect > 0.2 ? storedAspect : (master.height > master.width ? 0.4 : 6.5),
+        stackedLogo: storedStacked === "1" ? true : storedStacked === "0" ? false : master.height > master.width,
         ageW: age?.width ?? Math.round(short * 0.05),
         ageH: age?.height ?? Math.round(short * 0.04),
         legal: spec.disclaimer === "required",
@@ -236,10 +271,19 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
         legalChars: spec.disclaimer === "required" ? disclaimerText(spec.channel).length : 0,
       });
       const share = kvShareIssue(content, cell, frame.width, frame.height, ceiling);
-      if (share) {
+      if (share && shortWideLetter && share.startsWith("Формат вмещает карточку")) {
+        const judged = wideLetterCeiling(share, shortWideLetter.letter, shortWideLetter.tt, shortWideLetter.packed, shortWideLetter.ttFits);
+        if (judged.line) warn(judged.line, visual);
+        if (judged.remark && legalText) warn(judged.remark, legalText);
+        shortWideLetter = null;
+      } else if (share) {
         if (share.startsWith("Формат вмещает карточку") || share.includes("не оставляют места")) warn(share, visual);
         else fail(share, visual);
       }
+      const ratio = frame.width / Math.max(1, frame.height);
+      const cardShare = (content.w * content.h) / Math.max(1, frame.width * frame.height);
+      const stamp = wideStampIssue(cardShare, ceiling.share, composition, ratio);
+      if (stamp) fail(stamp, visual);
       for (const other of frame.children) {
         if (other === visual || !other.visible) continue;
         const slot = other.getPluginData("slot");
@@ -251,6 +295,10 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
         }
       }
     }
+  }
+  if (shortWideLetter && legalText) {
+    const judged = wideLetterCeiling(null, shortWideLetter.letter, shortWideLetter.tt, shortWideLetter.packed, shortWideLetter.ttFits);
+    if (judged.remark) warn(judged.remark, legalText);
   }
   if (logo && distorted(logo)) warn("Форма логотипа искажена: масштаб по осям разный", logo);
   if (logo && "effects" in logo && Array.isArray(logo.effects)) {
@@ -290,7 +338,7 @@ const SLOT_LABEL: Record<string, string> = { ...ROLE_LABEL, age: "18+" };
 /** Любые два блока кадра не должны залезать друг на друга: логотип, текст, картинка, дисклеймер, 18+. */
 function overlaps(frame: FrameNode): Array<{ text: string; node: SceneNode }> {
   const full = frame.width * frame.height * 0.8;
-  const blocks = frame.children.filter((child) => child.visible
+  const blocks = frame.children.filter((child) => nodeIsLive(child) && child.visible
     && OVERLAP_SLOTS.includes(child.getPluginData("slot"))
     && child.getPluginData("plate") !== "1"
     && child.width * child.height < full);
@@ -313,12 +361,16 @@ function overlaps(frame: FrameNode): Array<{ text: string; node: SceneNode }> {
 }
 
 function distorted(node: SceneNode): boolean {
-  if (!("relativeTransform" in node)) return false;
-  const transform = node.relativeTransform;
-  const sx = Math.hypot(transform[0][0], transform[1][0]);
-  const sy = Math.hypot(transform[0][1], transform[1][1]);
-  if (sx <= 0.001 || sy <= 0.001) return false;
-  return Math.abs(sx - sy) / Math.max(sx, sy) > 0.08;
+  if (!nodeIsLive(node) || !("relativeTransform" in node)) return false;
+  try {
+    const transform = node.relativeTransform;
+    const sx = Math.hypot(transform[0][0], transform[1][0]);
+    const sy = Math.hypot(transform[0][1], transform[1][1]);
+    if (sx <= 0.001 || sy <= 0.001) return false;
+    return Math.abs(sx - sy) / Math.max(sx, sy) > 0.08;
+  } catch {
+    return false;
+  }
 }
 
 function findLegalText(frame: FrameNode): TextNode | null {

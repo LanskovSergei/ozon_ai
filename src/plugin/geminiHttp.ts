@@ -5,6 +5,11 @@ import {
   describeThrown,
   findGeminiImage,
   formatApiError,
+  imageHostOf,
+  redactSecret,
+  resolveImageBaseUrl,
+  withRouteNote,
+  isOpenRouterHost,
   otherApiMode,
   shouldTryOtherApi,
   type AiSettings,
@@ -39,8 +44,12 @@ export async function fetchGemini(
   imageBase64?: string,
   note?: (text: string) => void,
 ): Promise<GeminiImage> {
-  const memo = `${settings.baseUrl}\n${settings.model}`;
+  const route = resolveImageBaseUrl(settings);
+  const memo = `${route}\n${settings.model}`;
   const first = provenMode.get(memo) ?? settings.apiMode;
+  if (isOpenRouterHost(imageHostOf(route))) {
+    return postModel(settings, prompt, ratio, first, imageBase64);
+  }
   let firstFailure: string;
   try {
     const image = await postModel(settings, prompt, ratio, first, imageBase64);
@@ -70,6 +79,8 @@ async function postModel(
   imageBase64?: string,
 ): Promise<GeminiImage> {
   const request = buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64);
+  const route = resolveImageBaseUrl(settings);
+  const shown = (detail: string) => withRouteNote(redactSecret(detail, settings.apiKey), route);
   for (let attempt = 0; ; attempt += 1) {
     let response: Awaited<ReturnType<typeof fetch>>;
     let text: string;
@@ -86,8 +97,8 @@ async function postModel(
         `таймаут: ответ ${apiModeLabel(apiMode)} не дочитался за ${waitSec} с`,
       );
     } catch (error) {
-      const message = describeThrown(error) || "ошибка без текста";
-      throw new Error(message.startsWith("таймаут") ? message : `сеть: ${message}`);
+      const raw = describeThrown(error) || "ошибка без текста";
+      throw new Error(shown(raw.includes("таймаут") ? raw : `сеть: ${raw}`));
     }
     // «limit: 0» — квоты на модель нет совсем, повтор через четыре секунды её не даст.
     const retryable = (response.status === 429 && !/limit:\s*0\b/.test(text)) || response.status >= 500;
@@ -95,15 +106,15 @@ async function postModel(
       await new Promise((resolve) => setTimeout(resolve, geminiLimits.retryWaitMs));
       continue;
     }
-    if (!response.ok) throw new Error(formatApiError(response.status, text));
+    if (!response.ok) throw new Error(shown(formatApiError(response.status, text)));
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
     } catch {
-      throw new Error(`ответ не JSON (HTTP ${response.status}): ${text.replace(/\s+/g, " ").slice(0, 200) || "пустое тело"}`);
+      throw new Error(shown(`ответ не JSON (HTTP ${response.status}): ${text.replace(/\s+/g, " ").slice(0, 200) || "пустое тело"}`));
     }
     const image = findGeminiImage(parsed);
-    if (!image) throw new Error(describeNoImage(parsed, text));
+    if (!image) throw new Error(shown(describeNoImage(parsed, text)));
     return image;
   }
 }

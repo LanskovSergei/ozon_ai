@@ -397,7 +397,7 @@ const DIGITAL: FormatSpec[] = [
   banner({ id: "dig-scan-300x250", title: "Scanners 300×250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
   banner({ id: "dig-scan-250x250", title: "Scanners 250×250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
   banner({ id: "dig-scan-120x600", title: "Scanners 120×600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
-  banner({ id: "dig-scan-728x90", title: "Scanners 728×90", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG.", adLabel: AD_LABEL }),
+  banner({ id: "dig-scan-728x90", title: "Scanners 728×90", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG или SVG. Плагин экспортирует SVG. ТТ Scanners, стр. 8: размера заголовка и высоты буквы нет. Предупреждающая набивка — не меньше 5% площади кадра (вкладка «Дисклеймер»).", adLabel: AD_LABEL }),
 ];
 
 const AI: FormatSpec[] = [
@@ -407,11 +407,11 @@ const AI: FormatSpec[] = [
     title: "AI-ролик 9:16",
     width: 1080,
     height: 1920,
-    durationSec: 10,
+    durationSec: 5,
     maxKb: 51200,
     disclaimer: "omit",
     defaultOn: true,
-    hint: "1080×1920, до 10 с, до 50 МБ. Ролик из пяти шотов с субтитрами на странице «Ресайзы». Выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion. Сценарий — страховка от мошенничества в приложении, не оффер «140 дней». Дисклеймер не ставится.",
+    hint: "1080×1920, мастер Master_KK-140day — 5 с (в ТТ до 10 с и 50 МБ). Ролик из трёх шотов на странице «Ресайзы»: логотип уже в кадре, заголовок «Кредитная карта», карточка целиком с «до 140 дней», дальше удержание. Картинка — слои KV_Trail / KV_Trail1, они меняют место и масштаб. Nano Banana выключена. Выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion. Отдельный дисклеймер не ставится.",
   }),
 ];
 

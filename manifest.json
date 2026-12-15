@@ -7,7 +7,11 @@
   "editorType": ["figma"],
   "documentAccess": "dynamic-page",
   "networkAccess": {
-    "allowedDomains": ["https://generativelanguage.googleapis.com"],
-    "reasoning": "Запросы к Gemini API (Nano Banana) для дорисовки фона, когда пропорции формата далеки от мастера."
+    "allowedDomains": [
+      "https://generativelanguage.googleapis.com",
+      "https://openrouter.ai",
+      "https://*.openrouter.ai"
+    ],
+    "reasoning": "Запросы к Gemini API и к OpenRouter (Nano Banana, клип Seedance или кадры Seedream, Recraft, Flux) только если включена дорисовка фона или выбран генератор. Картинки приходят байтами в ответе OpenRouter. Опрос видео может идти на региональный хост OpenRouter из polling_url. По умолчанию ролик собирается из макета и эти адреса не вызываются."
   }
 }

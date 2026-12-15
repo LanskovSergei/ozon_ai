@@ -18,6 +18,7 @@ export async function findContractorMasters(): Promise<MasterNode[]> {
     await page.loadAsync();
     const nodes = page.findAll((child) => isMasterNode(child)) as MasterNode[];
     for (const node of nodes) {
+      if (node.removed || isPreviousPackNode(node)) continue;
       if (contractorMasterKind(node.name)) found.push(node);
     }
   }
@@ -40,6 +41,20 @@ export async function resolveMasters(selected: MasterNode[]): Promise<{ masters:
   );
   const source = pageNote ?? (picked.length === 0 ? DOCUMENT_MASTER_SOURCE : "");
   return { masters, source };
+}
+
+/**
+ * Клон прошлой сборки: кадр ролика или ресайза с plugin data `pack`, либо узел уже снят.
+ * Такой KV_Trail1 нельзя держать как мастер — clearPack снимет его, и чтение rotation оборвёт сборку.
+ */
+export function isPreviousPackNode(node: BaseNode): boolean {
+  let current: BaseNode | null = node;
+  while (current && current.type !== "PAGE" && current.type !== "DOCUMENT") {
+    if (current.removed) return true;
+    if ("getPluginData" in current && (current as SceneNode).getPluginData("pack")) return true;
+    current = current.parent;
+  }
+  return false;
 }
 
 export function pageOf(node: BaseNode): PageNode | null {

@@ -1,5 +1,5 @@
 import { buildGeometryReport, type GeomFrame, type GeomNode, type GeometryReport } from "../shared/geometryReport";
-import { boxOf, renderBoxOf } from "./frameTools";
+import { boxOf, nodeIsLive, renderBoxOf } from "./frameTools";
 import { PAGE_NAME } from "./generate";
 import { smallestGlyph } from "./qa";
 
@@ -27,6 +27,9 @@ function fillMode(node: SceneNode): string | undefined {
 }
 
 function walk(node: SceneNode, frame: FrameNode, depth: number): GeomNode {
+  if (!nodeIsLive(node) || !nodeIsLive(frame)) {
+    return { name: "снят", type: "removed", x: 0, y: 0, w: 0, h: 0 };
+  }
   const box = boxOf(node, frame);
   const drawn = renderBoxOf(node, frame);
   const item: GeomNode = {
@@ -37,7 +40,12 @@ function walk(node: SceneNode, frame: FrameNode, depth: number): GeomNode {
     w: ROUND(box.w),
     h: ROUND(box.h),
   };
-  if ("rotation" in node && Math.abs(node.rotation) > 0.05) item.rot = ROUND(node.rotation);
+  try {
+    if ("rotation" in node && Math.abs(node.rotation) > 0.05) item.rot = ROUND(node.rotation);
+  } catch {
+    return item;
+  }
+  if (!nodeIsLive(node)) return item;
   if (!node.visible) item.vis = false;
   if ("clipsContent" in node && node.clipsContent) item.clips = true;
   if (Math.abs(drawn.x - box.x) > 0.5 || Math.abs(drawn.y - box.y) > 0.5 || Math.abs(drawn.w - box.w) > 0.5 || Math.abs(drawn.h - box.h) > 0.5) {
@@ -58,23 +66,32 @@ function walk(node: SceneNode, frame: FrameNode, depth: number): GeomNode {
     if (slot === "disclaimer" || node.name === "disclaimer-text") item.glyph = ROUND(smallestGlyph(node, "н"));
     if (node.name === "age-mark") item.glyph = ROUND(smallestGlyph(node, "18"));
   }
-  if (depth > 0 && "children" in node && node.children.length > 0) {
-    item.children = node.children.map((child) => walk(child, frame, depth - 1));
-  } else if ("children" in node && node.children.length > 0) {
-    item.children = [{ name: `…${node.children.length}`, type: "omitted", x: 0, y: 0, w: 0, h: 0 }];
+  if (!nodeIsLive(node)) return item;
+  const children = "children" in node ? node.children.filter((child) => nodeIsLive(child)) : [];
+  if (depth > 0 && children.length > 0) {
+    item.children = children.map((child) => walk(child, frame, depth - 1));
+  } else if (children.length > 0) {
+    item.children = [{ name: `…${children.length}`, type: "omitted", x: 0, y: 0, w: 0, h: 0 }];
   }
   return item;
 }
 
 function frameOf(node: FrameNode, id?: string): GeomFrame {
+  if (!nodeIsLive(node)) return { id, name: "снят", w: 0, h: 0, layers: [] };
+  let rot: number | undefined;
+  try {
+    rot = Math.abs(node.rotation) > 0.05 ? ROUND(node.rotation) : undefined;
+  } catch {
+    rot = undefined;
+  }
   return {
     id,
     name: node.name,
     w: ROUND(node.width),
     h: ROUND(node.height),
-    rot: Math.abs(node.rotation) > 0.05 ? ROUND(node.rotation) : undefined,
+    rot,
     clips: node.clipsContent,
-    layers: node.children.map((child) => walk(child, node, 5)),
+    layers: node.children.filter((child) => nodeIsLive(child)).map((child) => walk(child, node, 5)),
   };
 }
 

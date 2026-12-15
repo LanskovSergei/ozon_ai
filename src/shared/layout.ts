@@ -1,6 +1,6 @@
 import { pickMaster } from "./adapt";
 import { DISCLAIMER_MIN_AREA } from "./brand";
-import { ageBesideLegal, type Insets } from "./checks";
+import { type Insets } from "./checks";
 
 export type Aspect = "landscape" | "portrait" | "square" | "strip" | "skyscraper";
 
@@ -13,7 +13,8 @@ export interface RelBox {
 
 export function aspectOf(width: number, height: number): Aspect {
   const ratio = width / height;
-  if (height <= 120 || (height <= 250 && ratio >= 4)) return "strip";
+  // Короткий квадрат (логотип 50×50) — не полоса: полоса широкая и низкая.
+  if ((height <= 250 && ratio >= 4) || (height <= 120 && ratio >= 2.5)) return "strip";
   if (ratio <= 0.45) return "skyscraper";
   if (ratio >= 1.2) return "landscape";
   if (ratio <= 0.85) return "portrait";
@@ -68,6 +69,48 @@ export function fitCluster(
     x: originX + (item.x - minX) * k,
     y: originY + (item.y - minY) * k,
   }));
+}
+
+/**
+ * Левый край знака по брендбуку: отступ равен высоте горизонтального знака
+ * и трети высоты вертикального. Если знак с отступом не входит в кадр, отступ сжимается.
+ * В центр кадр знак не переносит.
+ */
+export function logoLeftInset(markH: number, stacked: boolean, frameW: number, markW: number): number {
+  const inset = edgeMarginPx(markH, stacked);
+  const max = Math.max(0, frameW - Math.max(1, markW));
+  return Math.max(0, Math.min(inset, max));
+}
+
+/**
+ * Знак вписывается в свой блок целиком и садится на левый отступ брендбука.
+ * Отступ считается по высоте уже уменьшенного знака, а не по более высокому слоту.
+ */
+export function placeLogoCluster(
+  items: ClusterItem[],
+  zone: RelBox,
+  frameW: number,
+): Array<{ k: number; x: number; y: number }> {
+  const fitted = fitCluster(items, zone, "start");
+  if (fitted.length === 0 || items.length === 0) return fitted;
+  const k = fitted[0].k;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (let index = 0; index < items.length; index += 1) {
+    const x = fitted[index].x;
+    const y = fitted[index].y;
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x + items[index].w * k);
+    maxY = Math.max(maxY, y + items[index].h * k);
+  }
+  const markW = Math.max(1, maxX - minX);
+  const markH = Math.max(1, maxY - minY);
+  const left = logoLeftInset(markH, markH > markW, frameW, markW);
+  const dx = left - minX;
+  return fitted.map((item) => ({ k: item.k, x: item.x + dx, y: item.y }));
 }
 
 /**
@@ -217,8 +260,9 @@ export function disclaimerBarBox(frameW: number, frameH: number, safe: RelBox, s
 }
 
 /**
- * Плашка растёт, пока в неё не влезет текст и пока площадь не закроет 5% кадра.
- * Нижний край сохраняется: запас забирается сверху.
+ * Плашка закрывает текст и 5% площади кадра.
+ * Нижний край сохраняется. Лишняя высота над текстом снимается:
+ * запас 5% остаётся над глифами, не под последней строкой.
  */
 export function growDisclaimerBox(
   frameW: number,
@@ -229,7 +273,7 @@ export function growDisclaimerBox(
 ): RelBox {
   const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
   let w = Math.max(1, band.w);
-  let h = Math.max(4, band.h, textH + pad * 2);
+  let h = Math.max(4, textH + pad * 2);
   let x = band.x;
   let y = band.y + band.h - h;
   if (w * h < minArea) {
@@ -254,6 +298,27 @@ export function growDisclaimerBox(
   return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
 }
 
+/** Figma textAlignVertical у дисклеймера: глифы у нижнего края плашки, запас над ними. */
+export const DISCLAIMER_TEXT_ALIGN = "BOTTOM" as const;
+
+/**
+ * Последняя строка лежит на нижнем крае плашки.
+ * Зазор до края кадра — только поле под плашкой, без пустоты внутри неё.
+ */
+export function disclaimerTextAnchor(
+  frameH: number,
+  box: { y: number; h: number },
+  textH: number,
+): { align: typeof DISCLAIMER_TEXT_ALIGN; textY: number; gapUnderLastLine: number } {
+  const glyphH = Math.max(0, Math.min(Math.max(0, textH), Math.max(0, box.h)));
+  const textY = box.y + Math.max(0, box.h - glyphH);
+  return {
+    align: DISCLAIMER_TEXT_ALIGN,
+    textY,
+    gapUnderLastLine: frameH - (textY + glyphH),
+  };
+}
+
 export function placeBox(safe: RelBox, rel: RelBox): RelBox {
   return {
     x: safe.x + rel.x * safe.w,
@@ -267,7 +332,7 @@ export function placeBox(safe: RelBox, rel: RelBox): RelBox {
 /**
  * Композиция кадра по схемам «Дизайн-система → Макет» (брендбук, стр. 49 и 51).
  * stack — логотип, текст, картинка и дисклеймер друг под другом (вертикаль, квадрат, небоскрёб);
- * split — текст и дисклеймер в левой колонке, картинка справа на всю высоту;
+ * split — заголовок слева, картинка справа, дисклеймер полосой по нижнему краю;
  * row — полоса: логотип и заголовок сверху слева, карточка справа, дисклеймер по нижнему краю.
  */
 export type Composition = "stack" | "split" | "row";
@@ -282,8 +347,8 @@ export function compositionOf(width: number, height: number): Composition {
 }
 
 /**
- * 18+ на строке дисклеймера. В широком кадре с плашкой на всю ширину знак стоит
- * в её правом конце, а не полосой над картинкой: иначе колонка KV теряет ряд.
+ * Полоса: 18+ в правом конце строки дисклеймера.
+ * Широкий кадр и портрет, как в референсе статики: 18+ справа на линии логотипа.
  */
 export function ageSeat(
   composition: Composition,
@@ -291,17 +356,31 @@ export function ageSeat(
   ageH: number,
   legal: { x: number; y: number; w: number } | null,
   frameW: number,
-  rowY: number,
+  _rowY: number,
   gap: number,
   frameH = 0,
 ): { x: number; y: number } {
-  if (composition === "row" && legal) return { x: legal.x + legal.w + gap, y: legal.y };
-  if (composition === "split" && legal && legal.w > frameW * 0.55) {
-    return { x: Math.max(0, legal.x + legal.w + Math.max(4, gap)), y: legal.y };
+  // Полная нижняя плашка не оставляет места справа: 18+ остаётся на верхней строке.
+  if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
+    return { x: legal.x + legal.w + gap, y: legal.y };
   }
-  if (legal) return ageBesideLegal(ageW, ageH, legal.y, frameW);
-  const y = frameH > ageH + 8 ? frameH - ageH - 8 : Math.min(0, rowY);
-  return { x: Math.max(0, frameW - ageW - 8), y };
+  const margin = Math.max(8, Math.round(frameW * 0.03));
+  const y = frameH > ageH + 8 ? Math.max(8, Math.round(frameH * 0.045)) : 0;
+  return { x: Math.max(0, frameW - margin - ageW), y };
+}
+
+/** Крупнейший кегль, при котором текст дисклеймера ещё входит в полосу. */
+export function fittedLegalFont(chars: number, width: number, bandH: number, preferred: number): number {
+  if (chars <= 0 || width <= 0 || bandH <= 0) return Math.max(6, preferred);
+  if (legalTextHeight(chars, preferred, width) <= bandH + 0.5) return preferred;
+  let lo = 6;
+  let hi = Math.max(6, preferred);
+  for (let step = 0; step < 24 && hi - lo > 0.4; step += 1) {
+    const mid = (lo + hi) / 2;
+    if (legalTextHeight(chars, mid, width) <= bandH + 0.5) lo = mid;
+    else hi = mid;
+  }
+  return Math.max(6, Math.floor(lo * 2) / 2);
 }
 
 /** Запасные доли кегля, если шрифт не измерить: строчная «н» и цифра. */
@@ -396,6 +475,40 @@ function headlineBlock(width: number, height: number, composition: Composition, 
   return Math.min(height * 0.2, cap * 2.35);
 }
 
+/** Средняя ширина знака, как у оценки дисклеймера. Заголовок ею только проверяется. */
+const HEADLINE_CHAR_EM = 0.6;
+
+/**
+ * Заголовок входит в свой блок: самое длинное слово не шире колонки,
+ * переносы не выше блока. Иначе проверка пишет «не помещается в свой блок».
+ */
+export function headlineFits(text: string, width: number, height: number, fontPx: number): boolean {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0 || !(width > 0) || !(height > 0) || !(fontPx > 0)) return false;
+  const charW = fontPx * HEADLINE_CHAR_EM;
+  let lines = 1;
+  let used = 0;
+  for (const word of words) {
+    const wordW = word.length * charW;
+    if (wordW > width + 0.5) return false;
+    if (used > 0 && used + charW + wordW > width + 0.5) {
+      lines += 1;
+      used = wordW;
+    } else {
+      used += (used > 0 ? charW : 0) + wordW;
+    }
+  }
+  return lines * fontPx * 1.1 <= height + 0.5;
+}
+
+/** Крупнейший кегль из диапазона, при котором самое длинное слово ещё входит в колонку. */
+export function headlineColumnFont(text: string, width: number, minPx: number, maxPx: number): number {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  const longest = words.reduce((best, word) => Math.max(best, word.length), 1);
+  const fit = Math.floor((Math.max(0, width) + 0.5) / Math.max(0.1, longest * HEADLINE_CHAR_EM));
+  return Math.max(1, minPx, Math.min(maxPx, fit));
+}
+
 /** Сетка из логотипа: отступ от края равен высоте горизонтального знака или трети вертикального. */
 function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Composition): FramePlan {
   const W = Math.max(1, input.width);
@@ -451,14 +564,43 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
     const cardX = W - marginR - cardW;
     const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
     const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
-    const legalW = Math.max(8, legalRight - marginL);
-    const textNeed = input.legal ? need(legalW) : 0;
-    const areaH = input.legal ? floor(legalW) : 0;
-    const capH = Math.max(4, H - marginV - marginB - gap);
-    const legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
-    const legalY = H - marginB - legalH;
+    let legalW = Math.max(8, legalRight - marginL);
+    // Отступ логотипа не поднимает дисклеймер: плашка сидит на нижнем поле кадра.
+    // У digital-полосы это поле нулевое, поэтому текст у нижнего края, слева, не по центру.
+    const edge = Math.round(pad.bottom);
+    // Кегль 0 — не «без текста». Полоса тогда берёт минимум сетки (6 px), иначе
+    // плашка схлопывается до 5% площади и заголовок съедает строку.
+    const rowType = typeLimits(W, H, "row");
+    const readable = input.legalFontPx && input.legalFontPx > 0
+      ? input.legalFontPx
+      : (input.legalChars ?? 0) > 0
+        ? rowType.disclaimer.min
+        : 0;
+    const measure = (zoneW: number, font: number) => legalTextHeight(input.legalChars ?? 0, font, zoneW);
+    let textNeed = input.legal ? measure(legalW, readable) : 0;
+    let areaH = input.legal ? floor(legalW) : 0;
+    const capH = Math.max(4, H - marginV - edge - gap);
+    let legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+    let legalY = H - edge - legalH;
+    // Узкая колонка 320×100 и 300×100 не держит полную строку: плашка на всю ширину,
+    // кегль уменьшается, слова остаются. Коробка не выходит за кадр.
+    const minFont = rowType.disclaimer.min;
+    const sideNeed = input.legal ? measure(legalW, minFont) : 0;
+    const roomH = Math.max(4, H - marginV - edge);
+    const fullLegal = input.legal && sideNeed > roomH - 4;
+    if (fullLegal) {
+      legalW = Math.max(8, W - marginL - marginR);
+      textNeed = measure(legalW, minFont);
+      areaH = floor(legalW);
+      // Полоса держит полную строку. Если минимум сетки уже выше оставшегося места, плашка
+      // не вылезает за кадр: кегль уходит ниже, слова не выкидываются.
+      const bandCap = Math.max(4, roomH - 16);
+      legalH = Math.min(bandCap, Math.max(areaH, textNeed));
+      legalY = Math.max(0, H - edge - legalH);
+      if (legalY + legalH > H) legalH = Math.max(4, H - legalY);
+    }
     const topY = marginV;
-    const topLimit = input.legal ? legalY - gap : H - marginB;
+    const topLimit = input.legal ? legalY - gap : H - edge;
     const topH = Math.max(4, topLimit - topY);
     const leftLimit = cardX - gap;
     const leftRoom = Math.max(16, leftLimit - marginL);
@@ -476,33 +618,47 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
       age: { x: legalRight, y: input.legal ? legalY : topY },
       text: { x: headX, y: topY, w: headW, h: topH },
       legal: input.legal
-        ? { x: marginL, w: legalW, bottom: H - marginB, minH: legalH, maxH: Math.max(legalH, textNeed), fixedY: legalY, fixedH: legalH }
+        ? {
+          x: marginL,
+          w: legalW,
+          bottom: H - edge,
+          minH: legalH,
+          maxH: fullLegal ? legalH : Math.max(legalH, textNeed),
+          fixedY: legalY,
+          fixedH: legalH,
+        }
         : null,
     };
   }
 
   if (composition === "split") {
-    const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.46;
+    // Референс статики: заголовок слева, карточка справа, дисклеймер полосой
+    // на всю ширину по нижнему краю. Полоса не выше 22% кадра, иначе карточка
+    // становится маркой. Если кегль ТТ в эту полосу не входит, его уменьшают.
+    const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.42;
     const colW = (W - marginL - marginR - gap) * colShare;
     const textY = logo.y + logo.h + gap;
-    if (input.legal && need(colW) > H * 0.45) {
-      // Кегль из ТТ не помещается в колонку: дисклеймер на всю ширину внизу.
-      const reserved = input.ageW > 0 ? input.ageW + gap : 0;
-      const fullW = Math.max(8, W - marginL - marginR - reserved);
-      const legalH = Math.max(floor(fullW), need(fullW));
-      const textH = Math.max(1, Math.min(headlineBlock(W, H, composition, input.headlineH), H - marginB - legalH - gap - textY));
-      return {
-        composition,
-        margin,
-        marginRight: marginR,
-        marginBottom: marginB,
-        gap,
-        logo,
-        age,
-        text: { x: marginL, y: textY, w: colW, h: textH },
-        legal: { x: marginL, w: fullW, bottom: H - marginB, minH: legalH, maxH: Math.max(H * 0.45, legalH) },
-      };
-    }
+    const fullW = Math.max(8, W - marginL - marginR);
+    const areaH = input.legal ? floor(fullW) : 0;
+    const capH = Math.max(areaH, Math.round(H * 0.22));
+    const stated = input.legalFontPx && input.legalFontPx > 0
+      ? input.legalFontPx
+      : Math.max(8, Math.round(Math.min(W, H) * 0.02));
+    const textNeed = input.legal ? legalTextHeight(input.legalChars ?? 0, stated, fullW) : 0;
+    const legalH = input.legal ? Math.max(areaH, Math.min(Math.max(textNeed, areaH), capH)) : 0;
+    // Нижний край плашки — поле кадра, не отступ логотипа: тот оставлял синюю полосу
+    // (~39 px, высота знака). У digital 1280×720 своего поля нет (safePx 0, в ТТ
+    // programmatic отступа нет). Берём нижнее поле DBB 1440×720: 20 px. Это safePx
+    // формата — буква ТТ-1, её же motion() кладёт в охранное поле, и плашка сидит на нём.
+    // Своё поле формата (DBB, печать, 1000×500) не подменяется.
+    const edge = Math.round(pad.bottom > 0 ? pad.bottom : 20);
+    const room = Math.max(1, H - edge - legalH - gap - textY);
+    const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
+    // Широкий кадр держит короткий заголовок: карточка стоит под логотипом.
+    // На 300×250 колонка узкая, заголовок переносится, а до дисклеймера ещё есть место.
+    // Блок забирает это место. Ширина колонки не растёт, поэтому карточка справа не мельчает.
+    const beside = W / H < 1.7;
+    const textH = Math.max(1, beside ? room : Math.min(room, wanted));
     return {
       composition,
       margin,
@@ -511,9 +667,17 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
       gap,
       logo,
       age,
-      text: { x: marginL, y: textY, w: colW, h: headlineBlock(W, H, composition, input.headlineH) },
+      text: { x: marginL, y: textY, w: Math.max(8, colW), h: textH },
       legal: input.legal
-        ? { x: marginL, w: colW, bottom: H - marginB, minH: Math.max(floor(colW), need(colW)), maxH: H * 0.45 }
+        ? {
+          x: marginL,
+          w: fullW,
+          bottom: H - edge,
+          minH: legalH,
+          maxH: legalH,
+          fixedY: H - edge - legalH,
+          fixedH: legalH,
+        }
         : null,
     };
   }
@@ -919,6 +1083,28 @@ export function kvDeadBandIssue(frameH: number, artBottom: number, legalTop: num
  * Доля карточки не должна сильно отставать от мастера (порог 72% от замеренных 33%).
  * Если ячейка сама меньше этого порога, виноват дисклеймер по ТТ, а не масштаб.
  */
+/** Жёлтое «карточка занимает N% при M%»: доля ниже 87% потолка и ниже крупной карточки мастера. */
+export function cardMissesRoom(share: number, ceiling: number): boolean {
+  if (!(ceiling > 0.01)) return false;
+  if (share + 0.008 >= MASTER_CARD_SHARE * 0.85) return false;
+  return share + 0.008 < ceiling * 0.87;
+}
+
+/**
+ * Красное «марка» на широком 2:1. Если карточка уже упёрлась в потолок формата
+ * (дисклеймер ТТ съел место), это серая справка потолка, а не вторая ошибка.
+ */
+export function wideStampIssue(
+  share: number,
+  ceilingShare: number,
+  composition: Composition,
+  ratio: number,
+): string | null {
+  if (composition !== "split" || ratio < 1.7 || ratio > 2.4 || !(share < 0.14)) return null;
+  if (ceilingShare > 0.01 && !cardMissesRoom(share, ceilingShare)) return null;
+  return `Карточка занимает ${Math.round(share * 100)}% кадра: на широком кадре она должна быть крупной, а не маркой`;
+}
+
 export function kvShareIssue(
   content: RelBox,
   cell: RelBox,
@@ -1046,18 +1232,21 @@ export function brandKvCell(
   } else if (composition === "split") {
     const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
     const x = column + gap;
-    const y = Math.max(0, logo ? logo.y : gap);
+    // Широкий 2:1 держит карточку под короткой строкой логотипа. На 300×250 логотип
+    // остаётся слева, и карточка занимает всю правую колонку над дисклеймером.
+    const wide = width / Math.max(1, height) >= 1.7;
+    let y = wide && logo ? logo.y + logo.h + gap : gap;
+    if (!wide && logo && logo.x + logo.w > x - 1) y = Math.max(y, logo.y + logo.h + gap);
+    if (age && age.y < height * 0.35 && age.x + age.w > x) y = Math.max(y, age.y + age.h + gap);
     let bottom = height;
-    if (legal && legal.x < width && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
-    const ageInBand = !!(age && legal && age.y >= legal.y - 2);
-    if (!ageInBand && age && age.x < width && age.x + age.w > x) bottom = Math.min(bottom, age.y);
+    if (legal && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
     cell = { x, y, w: Math.max(1, width - x), h: Math.max(1, bottom - y) };
   } else {
     const inset = Math.max(gap, logo ? logo.x : gap);
     const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
     let bottom = height - inset;
     if (legal && legal.x < width - inset && legal.x + legal.w > inset) bottom = Math.min(bottom, legal.y - gap);
-    if (age && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
+    if (age && age.y > height * 0.4 && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
     cell = { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
   }
   if (cell.w >= 8 && cell.h >= 8 && !obstacles.some((block) => boxesOverlap(cell, block))) return cell;

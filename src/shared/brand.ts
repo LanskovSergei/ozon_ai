@@ -22,6 +22,12 @@ export const DISCLAIMER_MIN_AREA = 0.05;
 /** Вкладка «Дисклеймер»: возрастная отметка. Координаты в таблице не заданы. */
 export const AGE_MARK = "18+";
 
+/**
+ * Дисклеймер, строка «Реклама…» и 18+ на синем фоне.
+ * Брендбук, «Логотип → Цвет»: белый — на тёмном и ярком фоне.
+ */
+export const LEGAL_INK = "#FFFFFF";
+
 /** Брендбук, «Типографика → Начертания»: GT Eesti Pro Display, Bold / Regular / Light. */
 export const BRAND_FONT_FAMILY = "GT Eesti Pro Display";
 

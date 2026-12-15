@@ -35,16 +35,17 @@ export function buildAiStoryboard(
   stills: ReadonlyMap<number, readonly PlacedLayer[]> = new Map(),
   missingKey = false,
   failure = "",
+  layout = false,
 ): FrameNode[] {
   const files = filesFor(format, campaign, contractor);
   const delivery = files[0];
   const stem = layerNameFor(files);
-  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? [], missingKey, failure));
-  return [wrapMotionStage(shots), drawShotList(stem, delivery.filename, missingKey)];
+  const shots = AI_FILM.shots.map((shot) => drawShot(format, shot, stem, delivery.filename, stills.get(shot.index) ?? [], missingKey, failure, layout));
+  return [wrapMotionStage(shots, !layout), drawShotList(stem, delivery.filename, missingKey, layout)];
 }
 
-/** Шоты лежат в одном верхнем кадре: у него общий таймлайн Motion. Субтитры — поверх, по окнам реплик. */
-function wrapMotionStage(shots: FrameNode[]): FrameNode {
+/** Шоты лежат в одном верхнем кадре: у него общий таймлайн Motion. Плашка — только у платного кадра. */
+function wrapMotionStage(shots: FrameNode[], showCues: boolean): FrameNode {
   const stage = figma.createFrame();
   figma.currentPage.appendChild(stage);
   const width = shots[0]?.width ?? AI_FILM.width;
@@ -62,13 +63,15 @@ function wrapMotionStage(shots: FrameNode[]): FrameNode {
     shot.y = 0;
     shot.setPluginData("mode", "motion");
   }
-  AI_FILM.cues.forEach((cue, index) => {
-    makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
-  });
+  if (showCues) {
+    AI_FILM.cues.forEach((cue, index) => {
+      makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
+    });
+  }
   return stage;
 }
 
-function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, layers: readonly PlacedLayer[], missingKey: boolean, failure: string): FrameNode {
+function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: string, layers: readonly PlacedLayer[], missingKey: boolean, failure: string, layout: boolean): FrameNode {
   const width = AI_FILM.width;
   const height = AI_FILM.height;
   const subtitle = shotSubtitle(shot);
@@ -104,7 +107,7 @@ function drawShot(format: FormatSpec, shot: AiShot, stem: string, deliveryFile: 
     ageMark: false,
   }));
   if (hasStill) placeLayers(frame, layers, shot);
-  else paintNeedKey(frame, missingKey, failure);
+  else if (!layout) paintNeedKey(frame, missingKey, failure);
   return frame;
 }
 
@@ -149,7 +152,7 @@ function paintNeedKey(frame: FrameNode, missingKey: boolean, failure: string): v
   });
 }
 
-function drawShotList(stem: string, deliveryFile: string, missingKey: boolean): FrameNode {
+function drawShotList(stem: string, deliveryFile: string, missingKey: boolean, layout: boolean): FrameNode {
   const frame = figma.createFrame();
   figma.currentPage.appendChild(frame);
   frame.resize(960, 2680);
@@ -158,7 +161,7 @@ function drawShotList(stem: string, deliveryFile: string, missingKey: boolean): 
   frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
   frame.setPluginData("pack", "shotlist");
   frame.setPluginData("deliveryFile", deliveryFile);
-  placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey), {
+  placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey, layout), {
     x: 48,
     y: 48,
     width: 864,

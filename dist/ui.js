@@ -24,6 +24,9 @@
   var AI_SETTINGS_REV = 2;
   var DEFAULT_AI = {
     enabled: true,
+    filmStills: false,
+    seedance: false,
+    generator: "off",
     apiKey: "",
     model: "gemini-nano-banana-2.1",
     size: "2K",
@@ -34,6 +37,19 @@
     baseUrl: "https://generativelanguage.googleapis.com",
     rev: AI_SETTINGS_REV
   };
+  function readFilmGenerator(value, legacySeedance = false) {
+    if (value === "off" || value === "seedance" || value === "seedream" || value === "recraft" || value === "flux") return value;
+    if (value == null || value === "") return legacySeedance ? "seedance" : "off";
+    return "off";
+  }
+  function sameBase(left, right) {
+    return left.trim().replace(/\/+$/, "").toLowerCase() === right.trim().replace(/\/+$/, "").toLowerCase();
+  }
+  function baseUrlFieldValue(baseUrl) {
+    const typed = baseUrl.trim();
+    if (!typed || sameBase(typed, DEFAULT_AI.baseUrl)) return "";
+    return typed;
+  }
 
   // src/shared/roles.ts
   var ROLE_LABEL = {
@@ -61,6 +77,27 @@
   // src/shared/layout.ts
   var AGE_TO_LEGAL = 1.75;
 
+  // src/shared/masters.ts
+  var SELECT_MASTERS_COPY = "\u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0443\u0436\u043D\u043E. \u041F\u043B\u0430\u0433\u0438\u043D \u0438\u0449\u0435\u0442 KV_Trail \u0438 KV_Trail1 \u043D\u0430 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u0445 \u0444\u0430\u0439\u043B\u0430. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0438\u0445 \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
+  var NO_CONTRACTOR_MASTERS = "\u0412 \u044D\u0442\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 KV_Trail \u0438 KV_Trail1. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043F\u043B\u0430\u0433\u0438\u043D \u0442\u0430\u043C. \u041F\u0443\u0441\u0442\u043E\u0439 \u0445\u043E\u043B\u0441\u0442 \u044D\u0442\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0451\u0442.";
+  function normalize(name) {
+    return name.trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
+  }
+  function isLayoutDiagram(name) {
+    return normalize(name).startsWith("slide 16:9");
+  }
+  function diagramRefusal(name) {
+    return `\xAB${name}\xBB \u2014 \u044D\u0442\u043E \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0430 \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438\u043B\u0438 KV_Trail1.`;
+  }
+  function selectionBlockReason(scope2, names) {
+    if (scope2 === "selection") {
+      const diagram = names.find((name) => isLayoutDiagram(name));
+      if (diagram) return diagramRefusal(diagram);
+    }
+    if (scope2 === "missing") return NO_CONTRACTOR_MASTERS;
+    return null;
+  }
+
   // src/shared/aiFilm.ts
   var AI_FILM_SECTION = "AI-\u0440\u043E\u043B\u0438\u043A \xB7 \u0438\u0433\u0440\u0430\u0442\u044C";
   var AI_PLAY_GESTURE = "\u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion.";
@@ -82,59 +119,43 @@
     return `\u041A\u0430\u0434\u0440\u044B AI-\u0440\u043E\u043B\u0438\u043A\u0430: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442 \u0438\u0437\u043E\u0431\u0440\u0430\u0436\u0435\u043D\u0438\u044F, \u0433\u043E\u0442\u043E\u0432\u043E ${done} \u0438\u0437 ${total}. \u042D\u0442\u043E \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u043D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043C\u0438\u043D\u0443\u0442.`;
   }
   var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
+  var AI_LAYOUT_PLAYBACK = `\u0420\u043E\u043B\u0438\u043A \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u043A\u0435\u0442\u0430 KV_Trail / KV_Trail1 \u043F\u043E Master_KK-140day: 5 \u0441, \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043C\u043E\u043D\u0435\u0442\u044B, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430: \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430 \xAB\u0420\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u043A\u0430\u0434\u0440\u044B Nano Banana\xBB. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
   var AI_FILM_JSON = `
 {
   "width": 1080,
   "height": 1920,
   "maxSec": 10,
   "maxMb": 50,
-  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
-  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
-  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
-  "logoFromSec": 8.7,
+  "character": "the same whole Ozon Bank credit card, uncropped, with two ruble coins and a blue spiral",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, vertical 9:16, blue and purple gradient, Ozon Bank blue #005AFF and deep blue #001EBE, green backdrop #9BF050, a small heart accent #FF0078",
+  "negative": "text, letters, logos, watermark, cropped card, cut-off card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 0,
   "shots": [
     {
       "index": 1,
-      "durationSec": 2.6,
-      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u0437\u0430\u0434\u0438, \u0442\u0438\u0445\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430",
-      "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
-      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
+      "durationSec": 0.6,
+      "angle": "\u0412\u0445\u043E\u0434: \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0438 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0441\u043F\u0440\u0430\u0432\u0430",
+      "action": "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \xABozon \u0431\u0430\u043D\u043A\xBB \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435. \u041F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB. \u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C, \u043C\u0435\u043D\u044C\u0448\u0435 \u0438 \u043F\u0440\u0430\u0432\u0435\u0435, \u043C\u043E\u043D\u0435\u0442\u044B \u0441\u043F\u0440\u0430\u0432\u0430 \u0441\u0432\u0435\u0440\u0445\u0443, \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043D\u0438\u0436\u0435.",
+      "prompt": "Opening of the vertical Ozon Bank credit-card key visual. The bank mark is already at the top and the legal block is already at the bottom. The headline is appearing. A whole uncropped purple credit card is smaller and sits to the right. Two ruble coins are arriving at the upper right. The green backdrop comes in from the right and the blue spiral is still low."
     },
     {
       "index": 2,
-      "durationSec": 1,
-      "angle": "\u0422\u0440\u0438 \u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438 \u0441\u0437\u0430\u0434\u0438, \u043F\u0430\u043B\u043E\u0447\u043A\u0430",
-      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
-      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
+      "durationSec": 0.6,
+      "angle": "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432\u0441\u0442\u0430\u0451\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB",
+      "action": "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0438 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432 \u043A\u0430\u0434\u0440\u0435. \u041D\u0430 \u043D\u0435\u0439 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u041C\u043E\u043D\u0435\u0442\u044B \u0441\u0430\u0434\u044F\u0442\u0441\u044F \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0438\u0439 \u043F\u0440\u0430\u0432\u044B\u0439 \u043A\u0440\u0430\u0439, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u0434\u043E\u0445\u043E\u0434\u044F\u0442 \u0434\u043E \u0441\u0432\u043E\u0438\u0445 \u043C\u0435\u0441\u0442. \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F.",
+      "prompt": "The same whole credit card grows toward its final size and stays fully inside the frame. The 3D 140-day offer is readable on the card. Two ruble coins settle on the upper right of the card. The green backdrop and the blue spiral reach their places. The headline stays."
     },
     {
       "index": 3,
-      "durationSec": 2.5,
-      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u043A\u0443\u043F\u043E\u043B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442",
-      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
-      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
-    },
-    {
-      "index": 4,
-      "durationSec": 2.4,
-      "angle": "\u0428\u0438\u0440\u0435, \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430",
-      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
-      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
-    },
-    {
-      "index": 5,
-      "durationSec": 1.5,
-      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430 \u043D\u0430 \u0441\u0438\u043D\u0435\u043C, \u0443\u043B\u044B\u0431\u043A\u0430",
-      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
-      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
-      "lockup": "Ozon \u0411\u0430\u043D\u043A"
+      "durationSec": 3.8,
+      "angle": "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435 \u0434\u043E 5 \u0441\u0435\u043A\u0443\u043D\u0434",
+      "action": "\u041A\u0430\u0434\u0440 \u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u043F\u044F\u0442\u0438 \u0441\u0435\u043A\u0443\u043D\u0434. \u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0430\u044F \u0438 \u043D\u0430 \u043C\u0435\u0441\u0442\u0435. \u041C\u043E\u043D\u0435\u0442\u044B \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u0441\u043B\u0435\u0433\u043A\u0430 \u0434\u044B\u0448\u0430\u0442. \u0422\u0435\u043A\u0441\u0442 \u043D\u0435 \u0441\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F: \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB.",
+      "prompt": "Hold the settled key visual through the rest of the five-second film. The whole credit card stays inside the frame. The coins and the blue spiral drift a little. The headline and the 140-day offer stay. No end card."
     }
   ],
   "cues": [
-    { "startSec": 0.2, "endSec": 2.45, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
-    { "startSec": 2.6, "endSec": 5.5, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
-    { "startSec": 5.55, "endSec": 8.35, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
-    { "startSec": 8.4, "endSec": 9.95, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
+    { "startSec": 0.08, "endSec": 0.62, "text": "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430" },
+    { "startSec": 0.62, "endSec": 5, "text": "\u0434\u043E 140 \u0434\u043D\u0435\u0439" }
   ]
 }
 `;
@@ -146,22 +167,23 @@
         name: "\u0444\u043E\u043D",
         kind: "plate",
         z: PARALLAX.farZ,
-        prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes."
+        prompt: "Blue and purple gradient field of the Ozon Bank key visual. Remove the credit card, the coins and the spiral completely and fill those places with the same gradient. Leave the top and the bottom of the frame clear. No card and no coins."
       },
       {
         id: "L2",
-        name: "\u043A\u0443\u043F\u044E\u0440\u044B",
+        name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
         kind: "rgba",
-        z: PARALLAX.midZ,
-        prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room."
+        z: PARALLAX.heroZ,
+        prompt: "Only the whole purple Ozon Bank credit card, smaller and toward the right, uncropped, with the 3D 140-day offer still arriving. No coins, no spiral and no gradient."
       },
       {
         id: "L3",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        name: "\u043C\u043E\u043D\u0435\u0442\u044B",
         kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room."
+        z: PARALLAX.nearZ,
+        bobY: 6,
+        bobYFreq: 2,
+        prompt: "Only two silver ruble coins at the upper right, still arriving. No card and no gradient."
       }
     ],
     2: [
@@ -170,24 +192,30 @@
         name: "\u0444\u043E\u043D",
         kind: "plate",
         z: PARALLAX.farZ,
-        prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark."
+        prompt: "The same blue and purple gradient with the green rounded backdrop shapes behind the card. Remove the credit card, the coins and the spiral and fill those places with the gradient and the green shapes. No card and no coins."
       },
       {
         id: "L2",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
         kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room."
+        z: PARALLAX.midZ,
+        prompt: "Only the whole purple credit card, nearly full size and fully inside the frame, with the 3D 140-day offer readable. No coins, no spiral and no backdrop."
       },
       {
         id: "L3",
-        name: "\u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+        name: "\u043C\u043E\u043D\u0435\u0442\u044B",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        bobY: 4,
+        bobYFreq: 2,
+        prompt: "Only two silver ruble coins resting on the upper right of where the card sits. No card and no backdrop."
+      },
+      {
+        id: "L4",
+        name: "\u0441\u043F\u0438\u0440\u0430\u043B\u044C",
         kind: "rgba",
         z: PARALLAX.nearZ,
-        bobY: 5,
-        bobYFreq: 2,
-        prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room."
+        prompt: "Only the blue spiral rising into the lower part of the frame. No card, no coins and no backdrop."
       }
     ],
     3: [
@@ -196,72 +224,32 @@
         name: "\u0444\u043E\u043D",
         kind: "plate",
         z: PARALLAX.farZ,
-        prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass."
+        prompt: "The settled blue and purple gradient with the green backdrop shapes. Remove the credit card, the coins and the spiral and fill those places with the same gradient. No card and no coins."
       },
       {
         id: "L2",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
-        kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room."
-      },
-      {
-        id: "L3",
-        name: "\u043A\u0443\u043F\u043E\u043B",
-        kind: "rgba",
-        z: PARALLAX.nearZ,
-        prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room."
-      }
-    ],
-    4: [
-      {
-        id: "L1",
-        name: "\u0444\u043E\u043D",
-        kind: "plate",
-        z: PARALLAX.farZ,
-        prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols."
-      },
-      {
-        id: "L2",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
         kind: "rgba",
         z: PARALLAX.midZ,
-        hero: true,
-        prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room."
+        prompt: "Only the whole settled purple credit card, fully inside the frame, with the 3D 140-day offer. No coins, no spiral and no backdrop."
       },
       {
         id: "L3",
-        name: "\u043A\u0443\u043F\u043E\u043B",
+        name: "\u043C\u043E\u043D\u0435\u0442\u044B",
         kind: "rgba",
         z: PARALLAX.heroZ,
-        prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room."
+        bobY: 8,
+        bobYFreq: 2,
+        prompt: "Only two silver ruble coins drifting a little above the upper right of the card. No card and no backdrop."
       },
       {
         id: "L4",
-        name: "\u0437\u043D\u0430\u043A\u0438",
+        name: "\u0441\u043F\u0438\u0440\u0430\u043B\u044C",
         kind: "rgba",
         z: PARALLAX.nearZ,
-        bobY: 8,
-        bobYFreq: 2,
-        prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room."
-      }
-    ],
-    5: [
-      {
-        id: "L1",
-        name: "\u043F\u043E\u043B\u0435",
-        kind: "plate",
-        z: PARALLAX.farZ,
-        prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue."
-      },
-      {
-        id: "L2",
-        name: "\u0443\u043B\u044B\u0431\u043A\u0430",
-        kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background."
+        bobY: 5,
+        bobYFreq: 1,
+        prompt: "Only the blue spiral along the lower part of the frame, drifting a little. No card, no coins and no backdrop."
       }
     ]
   };
@@ -599,7 +587,7 @@
     banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
     banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
     banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL })
+    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG. \u0422\u0422 Scanners, \u0441\u0442\u0440. 8: \u0440\u0430\u0437\u043C\u0435\u0440\u0430 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430 \u0438 \u0432\u044B\u0441\u043E\u0442\u044B \u0431\u0443\u043A\u0432\u044B \u043D\u0435\u0442. \u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0430\u044E\u0449\u0430\u044F \u043D\u0430\u0431\u0438\u0432\u043A\u0430 \u2014 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430 (\u0432\u043A\u043B\u0430\u0434\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB).", adLabel: AD_LABEL })
   ];
   var AI = [
     motion({
@@ -608,11 +596,11 @@
       title: "AI-\u0440\u043E\u043B\u0438\u043A 9:16",
       width: 1080,
       height: 1920,
-      durationSec: 10,
+      durationSec: 5,
       maxKb: 51200,
       disclaimer: "omit",
       defaultOn: true,
-      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432 \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
+      hint: "1080\xD71920, \u043C\u0430\u0441\u0442\u0435\u0440 Master_KK-140day \u2014 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u0442\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
     })
   ];
   var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
@@ -865,7 +853,7 @@
           kind: "ai-mp4",
           note: deliveryNote(
             format,
-            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
+            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043A\u0430\u043A \u0432 Master_KK-140day, 5 \u0441. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043D\u0435 \u043E\u0431\u0440\u0435\u0437\u0430\u0435\u0442\u0441\u044F. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
           )
         }
       ];
@@ -901,7 +889,7 @@
     ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
     dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
     digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A. \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
-    ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411, \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u0438 \u0433\u043E\u043B\u043E\u0441\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u043F\u0440\u043E \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0443 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430, \u043D\u0435 \u043F\u0440\u043E 140 \u0434\u043D\u0435\u0439. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
+    ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
   };
   function buildManifest(formats2, campaign2, contractor2) {
     const files = formats2.flatMap((format) => filesFor(format, campaign2, contractor2));
@@ -912,27 +900,6 @@
       rules: RULES,
       files
     };
-  }
-
-  // src/shared/masters.ts
-  var SELECT_MASTERS_COPY = "\u0412\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0438\u0447\u0435\u0433\u043E \u043D\u0435 \u043D\u0443\u0436\u043D\u043E. \u041F\u043B\u0430\u0433\u0438\u043D \u0438\u0449\u0435\u0442 KV_Trail \u0438 KV_Trail1 \u043D\u0430 \u0432\u0441\u0435\u0445 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430\u0445 \u0444\u0430\u0439\u043B\u0430. \u0421\u043B\u0430\u0439\u0434\u044B \xABSlide 16:9\xBB \u2014 \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0438\u0445 \u0432\u044B\u0434\u0435\u043B\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
-  var NO_CONTRACTOR_MASTERS = "\u0412 \u044D\u0442\u043E\u043C \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 KV_Trail \u0438 KV_Trail1. \u041E\u0442\u043A\u0440\u043E\u0439\u0442\u0435 \u0444\u0430\u0439\u043B \xAB\u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A\u0438 \u0434\u043B\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u043E\u0432\xBB \u0438 \u0437\u0430\u043F\u0443\u0441\u0442\u0438\u0442\u0435 \u043F\u043B\u0430\u0433\u0438\u043D \u0442\u0430\u043C. \u041F\u0443\u0441\u0442\u043E\u0439 \u0445\u043E\u043B\u0441\u0442 \u044D\u0442\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u0441\u043E\u0437\u0434\u0430\u0451\u0442.";
-  function normalize(name) {
-    return name.trim().toLowerCase().replace(/ё/g, "\u0435").replace(/\s+/g, " ");
-  }
-  function isLayoutDiagram(name) {
-    return normalize(name).startsWith("slide 16:9");
-  }
-  function diagramRefusal(name) {
-    return `\xAB${name}\xBB \u2014 \u044D\u0442\u043E \u0441\u0445\u0435\u043C\u0430 \u0441\u0435\u0442\u043A\u0438, \u0430 \u043D\u0435 \u043C\u0430\u0441\u0442\u0435\u0440. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 KV_Trail \u0438\u043B\u0438 KV_Trail1.`;
-  }
-  function selectionBlockReason(scope2, names) {
-    if (scope2 === "selection") {
-      const diagram = names.find((name) => isLayoutDiagram(name));
-      if (diagram) return diagramRefusal(diagram);
-    }
-    if (scope2 === "missing") return NO_CONTRACTOR_MASTERS;
-    return null;
   }
 
   // src/ui/gemini.ts
@@ -1114,7 +1081,7 @@
     { channel: "ooh", title: "OOH \xB7 \u0441\u0442\u0430\u0442\u0438\u043A\u0430", meta: "TIFF \u0438 JPG-\u043F\u0440\u0435\u0432\u044C\u044E, \u043B\u0438\u0441\u0442 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB" },
     { channel: "dooh", title: "DOOH \xB7 \u0446\u0438\u0444\u0440\u0430", meta: "\u043A\u0430\u0434\u0440 \u043F\u043E\u0434 MP4; Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion \u0434\u0435\u0440\u0436\u0438\u0442 \u0434\u043B\u0438\u0442\u0435\u043B\u044C\u043D\u043E\u0441\u0442\u044C" },
     { channel: "digital", title: "Digital", meta: "\u043F\u0430\u043F\u043A\u0430 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430, \u0431\u0435\u0437 \u043F\u0435\u0440\u0432\u043E\u0439 \u0441\u0442\u0440\u043E\u043A\u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430" },
-    { channel: "ai", title: "AI-\u0440\u043E\u043B\u0438\u043A", meta: "\u043D\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion" }
+    { channel: "ai", title: "AI-\u0440\u043E\u043B\u0438\u043A", meta: "5 \u0441 \u0438\u0437 \u043C\u0430\u043A\u0435\u0442\u0430 Master_KK-140day \u043D\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0413\u0435\u043D\u0435\u0440\u0430\u0446\u0438\u044F \u043F\u043E \u0443\u043C\u043E\u043B\u0447\u0430\u043D\u0438\u044E \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430" }
   ];
   var NEED_FORMATS = "\u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u043E\u0434\u0438\u043D \u0444\u043E\u0440\u043C\u0430\u0442 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u0424\u043E\u0440\u043C\u0430\u0442\u044B\xBB.";
   var formats = STARTER_FORMATS.map((format) => __spreadValues({}, format));
@@ -1147,6 +1114,8 @@
   var custom = must("custom");
   var guides = must("guides");
   var aiEnabled = must("ai-enabled");
+  var aiFilm = must("ai-film");
+  var aiSeedance = must("ai-seedance");
   var aiKey = must("ai-key");
   var aiModel = must("ai-model");
   var aiSize = must("ai-size");
@@ -1176,7 +1145,7 @@ ${disclaimerText("digital")}
   search.addEventListener("input", applySearch);
   generate.addEventListener("click", onGenerate);
   stop.addEventListener("click", () => send({ type: "cancel" }));
-  for (const node of [aiEnabled, aiKey, aiModel, aiSize, aiAnchor, aiKeep, aiExtra, aiMode, aiBase]) {
+  for (const node of [aiEnabled, aiFilm, aiSeedance, aiKey, aiModel, aiSize, aiAnchor, aiKeep, aiExtra, aiMode, aiBase]) {
     node.addEventListener("change", () => {
       if (!applyingAi) send({ type: "save-ai", ai: readAi() });
     });
@@ -1228,6 +1197,9 @@ ${disclaimerText("digital")}
     }
     if (message.type === "log") {
       logLine(message.text);
+      if (/Seedance|Seedream|Recraft|Flux/.test(message.text)) {
+        setStatus(message.text, /HTTP |не вставлен|не отправлен|не вызывался|не скачивает/.test(message.text));
+      }
       return;
     }
     if (message.type === "generated") {
@@ -1539,8 +1511,12 @@ ${disclaimerText("digital")}
     const size = aiSize.value === "1K" || aiSize.value === "4K" ? aiSize.value : "2K";
     const anchor = aiAnchor.value === "start" || aiAnchor.value === "end" ? aiAnchor.value : "center";
     const apiMode = aiMode.value === "generateContent" ? "generateContent" : "interactions";
+    const generator = readFilmGenerator(aiSeedance.value, false);
     return {
       enabled: aiEnabled.checked,
+      filmStills: aiFilm.checked,
+      seedance: generator === "seedance",
+      generator,
       apiKey: aiKey.value.trim(),
       model: aiModel.value.trim() || DEFAULT_AI.model,
       size,
@@ -1548,7 +1524,7 @@ ${disclaimerText("digital")}
       keep: aiKeep.checked,
       extra: aiExtra.value.trim(),
       apiMode,
-      baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl,
+      baseUrl: aiBase.value.trim(),
       rev: AI_SETTINGS_REV
     };
   }
@@ -1557,9 +1533,15 @@ ${disclaimerText("digital")}
     if (ai.apiKey.trim() || !typed) return ai;
     return __spreadProps(__spreadValues({}, ai), { apiKey: typed });
   }
+  function generatorValue(value) {
+    if (value === "seedance" || value === "seedream" || value === "recraft" || value === "flux") return value;
+    return "off";
+  }
   function applyAi(ai) {
     applyingAi = true;
     aiEnabled.checked = ai.enabled;
+    aiFilm.checked = ai.filmStills;
+    aiSeedance.value = generatorValue(ai.generator);
     aiKey.value = ai.apiKey;
     aiModel.value = ai.model;
     aiSize.value = ai.size;
@@ -1567,7 +1549,7 @@ ${disclaimerText("digital")}
     aiKeep.checked = ai.keep;
     aiExtra.value = ai.extra;
     aiMode.value = ai.apiMode;
-    aiBase.value = ai.baseUrl;
+    aiBase.value = baseUrlFieldValue(ai.baseUrl);
     applyingAi = false;
   }
   function setBusy(next) {

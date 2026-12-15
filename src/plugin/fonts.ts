@@ -28,6 +28,7 @@ export async function loadTreeFonts(roots: SceneNode[]): Promise<void> {
   const fonts = new Map<string, FontName>();
   const add = (font: FontName) => fonts.set(`${font.family}|${font.style}`, font);
   const visit = (node: SceneNode) => {
+    if (node.removed) return;
     if (node.type === "TEXT") {
       if (node.fontName === figma.mixed) {
         for (let index = 0; index < node.characters.length; index += 1) {
@@ -38,7 +39,9 @@ export async function loadTreeFonts(roots: SceneNode[]): Promise<void> {
       }
     }
     if ("children" in node) {
-      for (const child of node.children) visit(child);
+      for (const child of node.children) {
+        if (!child.removed) visit(child);
+      }
     }
   };
   for (const root of roots) visit(root);

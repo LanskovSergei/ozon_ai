@@ -36,6 +36,9 @@
   var AI_SETTINGS_REV = 2;
   var DEFAULT_AI = {
     enabled: true,
+    filmStills: false,
+    seedance: false,
+    generator: "off",
     apiKey: "",
     model: "gemini-nano-banana-2.1",
     size: "2K",
@@ -53,9 +56,13 @@
     const chosen = record.rev === AI_SETTINGS_REV;
     const apiMode = chosen && record.apiMode === "interactions" ? "interactions" : DEFAULT_AI.apiMode;
     const model = typeof record.model === "string" && record.model.trim() ? record.model.trim() : DEFAULT_AI.model;
-    const baseUrl = typeof record.baseUrl === "string" && record.baseUrl.trim() ? record.baseUrl.trim() : DEFAULT_AI.baseUrl;
+    const baseUrl = typeof record.baseUrl === "string" ? record.baseUrl.trim() : "";
+    const generator = readFilmGenerator(record.generator, record.seedance === true);
     return {
       enabled: typeof record.enabled === "boolean" ? record.enabled : true,
+      filmStills: record.filmStills === true,
+      seedance: generator === "seedance",
+      generator,
       apiKey: typeof record.apiKey === "string" ? record.apiKey : "",
       model,
       size,
@@ -66,6 +73,11 @@
       baseUrl,
       rev: AI_SETTINGS_REV
     };
+  }
+  function readFilmGenerator(value, legacySeedance = false) {
+    if (value === "off" || value === "seedance" || value === "seedream" || value === "recraft" || value === "flux") return value;
+    if (value == null || value === "") return legacySeedance ? "seedance" : "off";
+    return "off";
   }
   function describeThrown(error) {
     if (typeof error === "string") return error;
@@ -97,6 +109,13 @@
       } else if (error && typeof error === "object") {
         const record = error;
         if (typeof record.message === "string" && record.message.trim()) detail = record.message.replace(/\s+/g, " ").trim();
+        const meta = record.metadata;
+        if (meta && typeof meta === "object" && !Array.isArray(meta)) {
+          const source = meta.limit_source;
+          if (typeof source === "string" && source.trim() && !detail.includes(source.trim())) {
+            detail = `${detail} (${source.trim()})`;
+          }
+        }
         if (typeof record.status === "string" && record.status.trim()) code = record.status.trim();
         else if (typeof record.code === "string" && record.code.trim()) code = record.code.trim();
       }
@@ -114,12 +133,71 @@
   function mimeOf(record) {
     if (typeof record.mime_type === "string") return record.mime_type;
     if (typeof record.mimeType === "string") return record.mimeType;
+    if (typeof record.media_type === "string") return record.media_type;
     return "";
+  }
+  function redactSecret(text, secret) {
+    const key = secret.trim();
+    return key ? text.split(key).join("\u2026") : text;
+  }
+  function inlineBytes(raw) {
+    const match = /^data:([^;,]+);base64,([\s\S]+)$/i.exec(raw.trim());
+    if (!match) return { data: raw, mime: "" };
+    return { data: match[2].replace(/\s+/g, ""), mime: match[1].toLowerCase() };
+  }
+  function imageHostOf(baseUrl) {
+    var _a, _b;
+    const trimmed = baseUrl.trim();
+    if (!trimmed) return "";
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const afterScheme = withScheme.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "");
+    const hostPort = (_b = ((_a = afterScheme.split("/")[0]) != null ? _a : "").split("@").pop()) != null ? _b : "";
+    const host = hostPort.includes(":") ? hostPort.slice(0, hostPort.lastIndexOf(":")) : hostPort;
+    return host.toLowerCase();
+  }
+  function isOpenRouterHost(host) {
+    return host === "openrouter.ai" || host.endsWith(".openrouter.ai");
+  }
+  function isOpenRouterKey(apiKey) {
+    return apiKey.trim().startsWith("sk-or-");
+  }
+  var OPENROUTER_API_ROOT = "https://openrouter.ai/api/v1";
+  var OPENROUTER_ROUTE_NOTE = "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 OpenRouter.";
+  function resolveImageBaseUrl(settings) {
+    if (!settings.baseUrl.trim() && isOpenRouterKey(settings.apiKey)) return OPENROUTER_API_ROOT;
+    return absoluteBase(settings.baseUrl);
+  }
+  function withRouteNote(detail, baseUrl) {
+    const text = detail.replace(/\s+/g, " ").trim();
+    if (!isOpenRouterHost(imageHostOf(baseUrl))) return text;
+    if (text.startsWith(OPENROUTER_ROUTE_NOTE)) return text;
+    return `${OPENROUTER_ROUTE_NOTE} ${text}`;
+  }
+  function openRouterModelId(model) {
+    const id = model.trim();
+    return id.includes("/") ? id : `google/${id}`;
+  }
+  function absoluteBase(raw) {
+    const trimmed = raw.trim().replace(/\/+$/, "");
+    if (!trimmed) return DEFAULT_AI.baseUrl;
+    return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  }
+  function openRouterApiRoot(baseUrl) {
+    const trimmed = absoluteBase(baseUrl).replace(/\/+$/, "").replace(/\/images$/i, "");
+    if (/\/api\/v1$/i.test(trimmed)) return trimmed;
+    return `${trimmed}/api/v1`;
   }
   function findGeminiImage(node) {
     var _a, _b;
     const root = asRecord(node);
     if (root) {
+      for (const raw of asList(root.data)) {
+        const item = asRecord(raw);
+        if (item && typeof item.b64_json === "string" && item.b64_json.length > 0) {
+          const packed = inlineBytes(item.b64_json);
+          if (packed.data.length > 0) return { data: packed.data, mime: mimeOf(item) || packed.mime || "image/png" };
+        }
+      }
       for (const candidate of asList(root.candidates)) {
         const content = asRecord((_a = asRecord(candidate)) == null ? void 0 : _a.content);
         for (const raw of asList(content == null ? void 0 : content.parts)) {
@@ -166,6 +244,12 @@
     const texts = [];
     const root = asRecord(parsed);
     if (root) {
+      for (const raw of asList(root.data)) {
+        const item = asRecord(raw);
+        if (item && typeof item.url === "string" && item.url.trim() && typeof item.b64_json !== "string") {
+          bits.push("\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u0440\u0438\u0448\u043B\u0430 \u0441\u0441\u044B\u043B\u043A\u043E\u0439, \u0430 \u043D\u0435 \u0434\u0430\u043D\u043D\u044B\u043C\u0438");
+        }
+      }
       const feedback = asRecord(root.promptFeedback);
       if (feedback && typeof feedback.blockReason === "string") {
         const why = typeof feedback.blockReasonMessage === "string" ? ` \u2014 ${feedback.blockReasonMessage}` : "";
@@ -220,11 +304,27 @@
     return code === 404 || code === 405 || code === 415 || code === 500 || code === 501;
   }
   function isFatalGeminiFailure(failure) {
-    const text = failure.trim();
+    const text = failure.trim().startsWith(OPENROUTER_ROUTE_NOTE) ? failure.trim().slice(OPENROUTER_ROUTE_NOTE.length).trim() : failure.trim();
     if (!/^(в ответе нет изображения|Gemini прислал|Figma не приняла|пустой ответ модели)/.test(text)) return true;
     return /HTTP (401|402|403|429)\b|сеть:|таймаут/.test(text);
   }
+  function explainOpenRouterFailure(failure) {
+    if (/insufficient credits/i.test(failure)) {
+      return "\u041D\u0430 \u0441\u0447\u0451\u0442\u0435 OpenRouter \u043D\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u043A\u0440\u0435\u0434\u0438\u0442\u043E\u0432. \u041F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits \u043D\u0430 openrouter.ai: \u043A\u0430\u0440\u0442\u0430 \u0438\u043B\u0438 USDC, \u044D\u0442\u043E \u043D\u0435 \u043E\u043F\u043B\u0430\u0442\u0430 Google.";
+    }
+    if (/User not found|No cookie auth|Missing Authentication header|No API key in the Authorization header|Malformed authentication credential|not an OpenRouter API key|API key expired|Invalid API key/i.test(failure)) {
+      return "OpenRouter \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai \u0432 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB.";
+    }
+    if (/openrouter_key_limit|spend limit reached/i.test(failure)) {
+      return "OpenRouter \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u0437\u0430\u043F\u0440\u043E\u0441: \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u0434\u043E\u0441\u0442\u0443\u043F \u0437\u0430\u043A\u0440\u044B\u0442. \u041F\u043E\u0434\u043D\u0438\u043C\u0438\u0442\u0435 \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u043F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits.";
+    }
+    if (/HTTP 404\b|model_not_found|is not found|not supported for/i.test(failure)) {
+      return "\u0421\u0435\u0440\u0432\u0438\u0441 \u043D\u0435 \u0437\u043D\u0430\u0435\u0442 \u0442\u0430\u043A\u0443\u044E \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u043B\u0438 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0435\u0451 \u044D\u0442\u043E\u043C\u0443 \u043A\u043B\u044E\u0447\u0443. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041C\u0430\u043A\u0435\u0442\xBB, \xAB\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043C\u043E\u0434\u0435\u043B\u0438\xBB.";
+    }
+    return "";
+  }
   function explainGeminiFailure(failure) {
+    if (failure.includes(OPENROUTER_ROUTE_NOTE)) return explainOpenRouterFailure(failure);
     if (/location is not supported|unsupported (user )?(location|country|region)/i.test(failure)) {
       return "Google \u043D\u0435 \u043E\u0431\u0441\u043B\u0443\u0436\u0438\u0432\u0430\u0435\u0442 \u0441\u0442\u0440\u0430\u043D\u0443, \u0438\u0437 \u043A\u043E\u0442\u043E\u0440\u043E\u0439 \u043F\u0440\u0438\u0448\u0451\u043B \u0437\u0430\u043F\u0440\u043E\u0441. \u0412\u043A\u043B\u044E\u0447\u0438\u0442\u0435 VPN \u0441\u043E \u0441\u0442\u0440\u0430\u043D\u043E\u0439 \u0438\u0437 \u0441\u043F\u0438\u0441\u043A\u0430 Gemini API \u0442\u0430\u043A, \u0447\u0442\u043E\u0431\u044B \u0447\u0435\u0440\u0435\u0437 \u043D\u0435\u0433\u043E \u0448\u043B\u0430 \u0438 Figma; \u043A\u043B\u044E\u0447 \u043C\u0435\u043D\u044F\u0442\u044C \u043D\u0435 \u043D\u0443\u0436\u043D\u043E.";
     }
@@ -234,20 +334,29 @@
       }
       return "\u041A\u0432\u043E\u0442\u0430 Gemini \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D\u0430. \u041F\u043E\u0434\u043E\u0436\u0434\u0438\u0442\u0435 \u043C\u0438\u043D\u0443\u0442\u0443 \u0438 \u0441\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437; \u0435\u0441\u043B\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u0438\u0442\u0441\u044F \u2014 \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u043B\u0438\u043C\u0438\u0442\u044B \u0438 \u043E\u043F\u043B\u0430\u0442\u0443 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u043A\u043B\u044E\u0447\u0430 \u0432 Google AI Studio.";
     }
+    if (/insufficient credits/i.test(failure)) {
+      return "\u041D\u0430 \u0441\u0447\u0451\u0442\u0435 OpenRouter \u043D\u0435 \u0445\u0432\u0430\u0442\u0430\u0435\u0442 \u043A\u0440\u0435\u0434\u0438\u0442\u043E\u0432. \u041F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits \u043D\u0430 openrouter.ai: \u043A\u0430\u0440\u0442\u0430 \u0438\u043B\u0438 USDC, \u044D\u0442\u043E \u043D\u0435 \u043E\u043F\u043B\u0430\u0442\u0430 Google.";
+    }
     if (/HTTP 402\b|payment_required/i.test(failure)) {
       return "\u041D\u0430 \u0441\u0447\u0451\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442\u0430 \u043A\u043B\u044E\u0447\u0430 \u0437\u0430\u043A\u043E\u043D\u0447\u0438\u043B\u0438\u0441\u044C \u0441\u0440\u0435\u0434\u0441\u0442\u0432\u0430. \u041F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 \u0435\u0433\u043E \u0432 Google AI Studio.";
     }
+    if (/User not found|No cookie auth|Missing Authentication header|No API key in the Authorization header|Malformed authentication credential|not an OpenRouter API key|API key expired|Invalid API key/i.test(failure)) {
+      return "OpenRouter \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai \u0432 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB.";
+    }
     if (/API key not valid|API_KEY_INVALID|HTTP 401\b|UNAUTHENTICATED|ACCESS_TOKEN_TYPE_UNSUPPORTED|\bauthentication\b/i.test(failure)) {
       return "Google \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u043A\u043B\u044E\u0447. \u0421\u043A\u043E\u043F\u0438\u0440\u0443\u0439\u0442\u0435 \u043A\u043B\u044E\u0447 \u0437\u0430\u043D\u043E\u0432\u043E \u0438\u0437 Google AI Studio (\u0440\u0430\u0437\u0434\u0435\u043B API keys) \u0438 \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435, \u0447\u0442\u043E \u043E\u043D \u043D\u0435 \u043E\u0442\u043E\u0437\u0432\u0430\u043D.";
+    }
+    if (/openrouter_key_limit|spend limit reached/i.test(failure)) {
+      return "OpenRouter \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u0437\u0430\u043F\u0440\u043E\u0441: \u0438\u0441\u0447\u0435\u0440\u043F\u0430\u043D \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u0434\u043E\u0441\u0442\u0443\u043F \u0437\u0430\u043A\u0440\u044B\u0442. \u041F\u043E\u0434\u043D\u0438\u043C\u0438\u0442\u0435 \u043B\u0438\u043C\u0438\u0442 \u043A\u043B\u044E\u0447\u0430 \u0438\u043B\u0438 \u043F\u043E\u043F\u043E\u043B\u043D\u0438\u0442\u0435 Credits.";
     }
     if (/HTTP 403\b|PERMISSION_DENIED|permission_denied/i.test(failure)) {
       return "Google \u0437\u0430\u043F\u0440\u0435\u0442\u0438\u043B \u044D\u0442\u043E\u0442 \u0437\u0430\u043F\u0440\u043E\u0441 \u0434\u043B\u044F \u043A\u043B\u044E\u0447\u0430. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0432 Google AI Studio \u043F\u0440\u043E\u0435\u043A\u0442 \u043A\u043B\u044E\u0447\u0430: \u043E\u0433\u0440\u0430\u043D\u0438\u0447\u0435\u043D\u0438\u044F \u043A\u043B\u044E\u0447\u0430, \u0432\u0435\u0440\u0438\u0444\u0438\u043A\u0430\u0446\u0438\u044E \u0438 \u043E\u043F\u043B\u0430\u0442\u0443.";
     }
     if (/HTTP 404\b|model_not_found|is not found|not supported for/i.test(failure)) {
-      return "Google \u043D\u0435 \u0437\u043D\u0430\u0435\u0442 \u0442\u0430\u043A\u0443\u044E \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u043B\u0438 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0435\u0451 \u044D\u0442\u043E\u043C\u0443 \u043A\u043B\u044E\u0447\u0443. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041C\u0430\u043A\u0435\u0442\xBB, \xAB\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043C\u043E\u0434\u0435\u043B\u0438\xBB.";
+      return "\u0421\u0435\u0440\u0432\u0438\u0441 \u043D\u0435 \u0437\u043D\u0430\u0435\u0442 \u0442\u0430\u043A\u0443\u044E \u043C\u043E\u0434\u0435\u043B\u044C \u0438\u043B\u0438 \u043D\u0435 \u0434\u0430\u0451\u0442 \u0435\u0451 \u044D\u0442\u043E\u043C\u0443 \u043A\u043B\u044E\u0447\u0443. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 \u0438\u043C\u044F \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 \u0432\u043A\u043B\u0430\u0434\u043A\u0435 \xAB\u041C\u0430\u043A\u0435\u0442\xBB, \xAB\u041F\u0430\u0440\u0430\u043C\u0435\u0442\u0440\u044B \u043C\u043E\u0434\u0435\u043B\u0438\xBB.";
     }
     if (/^сеть:|Failed to fetch|NetworkError|Load failed/i.test(failure)) {
-      return "\u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u0434\u043E\u0448\u0451\u043B \u0434\u043E Google \u0438\u043B\u0438 \u043E\u0442\u0432\u0435\u0442 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B\u0441\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 VPN \u0438 \u0434\u043E\u0441\u0442\u0443\u043F \u043A generativelanguage.googleapis.com.";
+      return "\u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u0434\u043E\u0448\u0451\u043B \u0434\u043E \u0441\u0435\u0440\u0432\u0438\u0441\u0430 \u043A\u0430\u0440\u0442\u0438\u043D\u043E\u043A \u0438\u043B\u0438 \u043E\u0442\u0432\u0435\u0442 \u043D\u0435 \u0432\u0435\u0440\u043D\u0443\u043B\u0441\u044F. \u041F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 VPN \u0438 \u043F\u043E\u043B\u0435 \xAB\u0411\u0430\u0437\u043E\u0432\u044B\u0439 URL\xBB.";
     }
     if (/таймаут/i.test(failure)) {
       return "Google \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B \u0437\u0430 \u043E\u0442\u0432\u0435\u0434\u0451\u043D\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F. \u0421\u043E\u0431\u0435\u0440\u0438\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437: \u0433\u043E\u0442\u043E\u0432\u044B\u0435 \u0441\u043B\u043E\u0438 \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F.";
@@ -273,7 +382,28 @@
     return mode === "interactions" ? "Interactions API" : "generateContent";
   }
   function buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64) {
-    const base = settings.baseUrl.replace(/\/+$/, "");
+    const baseUrl = resolveImageBaseUrl(settings);
+    if (isOpenRouterHost(imageHostOf(baseUrl))) {
+      const headers2 = {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${settings.apiKey}`
+      };
+      const body2 = {
+        model: openRouterModelId(settings.model),
+        prompt,
+        aspect_ratio: ratio,
+        resolution: settings.size,
+        response_format: "b64_json"
+      };
+      if (imageBase64) {
+        body2.input_references = [{
+          type: "image_url",
+          image_url: { url: `data:${mimeOfBase64(imageBase64)};base64,${imageBase64}` }
+        }];
+      }
+      return { url: `${openRouterApiRoot(baseUrl)}/images`, headers: headers2, body: JSON.stringify(body2) };
+    }
+    const base = baseUrl.replace(/\/+$/, "");
     const headers = {
       "Content-Type": "application/json",
       "x-goog-api-key": settings.apiKey
@@ -305,12 +435,191 @@
     if (data.startsWith("iVBORw0KGgo")) return "image/png";
     return "image/png";
   }
+  function requestsPaidStills(settings) {
+    return settings.filmStills === true && settings.apiKey.trim().length > 0;
+  }
+  var SEEDANCE_MODEL = "bytedance/seedance-2.5";
+  var SEEDANCE_DURATION_SEC = 5;
+  var SEEDANCE_ASPECT = "9:16";
+  var SEEDANCE_RESOLUTION = "720p";
+  var SEEDANCE_PROMPT = "A short vertical commercial. Start from this key visual and keep its layout, logo, colors, and lettering. Slow gentle camera drift, soft light, no new objects, no extra text, no watermark.";
+  var SEEDANCE_SENT = "\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 Seedance.";
+  function requestsSeedance(settings) {
+    if (settings.generator === "seedream" || settings.generator === "recraft" || settings.generator === "flux") return false;
+    if (settings.generator === "seedance") return settings.apiKey.trim().length > 0;
+    return settings.seedance === true && settings.apiKey.trim().length > 0;
+  }
+  function seedanceApiRoot(settings) {
+    const resolved = resolveImageBaseUrl(settings);
+    if (isOpenRouterHost(imageHostOf(resolved))) return openRouterApiRoot(resolved);
+    if (isOpenRouterKey(settings.apiKey)) return openRouterApiRoot(OPENROUTER_API_ROOT);
+    return null;
+  }
+  function buildSeedanceRequest(settings, imageBase64) {
+    if (!requestsSeedance(settings)) return null;
+    const root = seedanceApiRoot(settings);
+    const image = imageBase64.trim();
+    if (!root || !image) return null;
+    const body = {
+      model: SEEDANCE_MODEL,
+      prompt: SEEDANCE_PROMPT,
+      duration: SEEDANCE_DURATION_SEC,
+      aspect_ratio: SEEDANCE_ASPECT,
+      resolution: SEEDANCE_RESOLUTION,
+      frame_images: [{
+        type: "image_url",
+        image_url: { url: `data:${mimeOfBase64(image)};base64,${image}` },
+        frame_type: "first_frame"
+      }]
+    };
+    return {
+      url: `${root}/videos`,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${settings.apiKey.trim()}`
+      },
+      body: JSON.stringify(body)
+    };
+  }
+  function parseSeedanceJob(node) {
+    const root = node && typeof node === "object" && !Array.isArray(node) ? node : null;
+    if (!root) return null;
+    const id = typeof root.id === "string" ? root.id.trim() : "";
+    const status = typeof root.status === "string" && root.status.trim() ? root.status.trim() : "pending";
+    const pollingUrl = typeof root.polling_url === "string" ? root.polling_url.trim() : "";
+    const unsignedUrls = Array.isArray(root.unsigned_urls) ? root.unsigned_urls.filter((item) => typeof item === "string" && item.trim().length > 0) : [];
+    let error = "";
+    if (typeof root.error === "string") error = root.error.trim();
+    else if (root.error && typeof root.error === "object") {
+      const message = root.error.message;
+      if (typeof message === "string") error = message.trim();
+    }
+    if (!id && !pollingUrl && unsignedUrls.length === 0) return null;
+    return { id, status, pollingUrl, unsignedUrls, error };
+  }
+  function allowedOpenRouterVideoUrl(raw) {
+    var _a;
+    const trimmed = raw.trim();
+    if (!trimmed || /[\s\\]/.test(trimmed)) return null;
+    if (trimmed.startsWith("/")) {
+      if (!trimmed.startsWith("/api/v1/videos/")) return null;
+      return `https://openrouter.ai${trimmed}`;
+    }
+    const match = /^https:\/\/([^/?#@]+)(\/[^?#]*)?(\?[^#]*)?$/i.exec(trimmed);
+    if (!match) return null;
+    const host = match[1].toLowerCase().replace(/:\d+$/, "");
+    if (!isOpenRouterHost(host)) return null;
+    const path = (_a = match[2]) != null ? _a : "/";
+    if (!path.startsWith("/api/v1/videos/")) return null;
+    return trimmed;
+  }
+  function seedancePollUrl(root, job) {
+    const given = allowedOpenRouterVideoUrl(job.pollingUrl);
+    if (given) return given;
+    if (!job.id) return null;
+    return `${root.replace(/\/+$/, "")}/videos/${encodeURIComponent(job.id)}`;
+  }
+  function seedanceDownloadUrl(root, job) {
+    for (const raw of job.unsignedUrls) {
+      const safe = allowedOpenRouterVideoUrl(raw);
+      if (safe) return safe;
+    }
+    const poll = seedancePollUrl(root, job);
+    if (!poll) return null;
+    const path = poll.split("?")[0].replace(/\/+$/, "");
+    return path.endsWith("/content") ? path : `${path}/content`;
+  }
+  function seedancePlacedStatus() {
+    return `${SEEDANCE_SENT} \u0412\u0438\u0434\u0435\u043E \u0441\u0442\u043E\u0438\u0442 \u0441\u043B\u043E\u0435\u043C \xABSeedance\xBB \u0432 \u043A\u0430\u0434\u0440\u0435 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB: \u044D\u0442\u043E \u0437\u0430\u043B\u0438\u0432\u043A\u0430 Video \u0432 \u0444\u0430\u0439\u043B\u0435 Figma, \u043D\u0435 \u0444\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435. \u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u043A\u043B\u0438\u043F: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u0441\u043B\u043E\u0439 \xABSeedance\xBB. \u0422\u0430\u0439\u043C\u043B\u0430\u0439\u043D Motion \u043F\u043E-\u043F\u0440\u0435\u0436\u043D\u0435\u043C\u0443 \u043A\u0440\u0443\u0442\u0438\u0442 \u043C\u0430\u043A\u0435\u0442 KV \u043F\u043E\u0434 \u044D\u0442\u0438\u043C \u0441\u043B\u043E\u0435\u043C. Nano Banana \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0430\u0441\u044C.`;
+  }
+  function seedanceNotInsertedStatus(reason) {
+    const why = reason.replace(/\s+/g, " ").trim();
+    return `${SEEDANCE_SENT} Figma \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u0438\u043B\u0430 MP4 \u0432 \u043A\u0430\u0434\u0440${why ? `: ${why}` : ""}. \u0424\u0430\u0439\u043B MP4 \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u0440\u043E\u043B\u0438\u043A \u0432 Activity \u043D\u0430 openrouter.ai. \u041F\u043B\u0430\u0433\u0438\u043D MP4 \u043D\u0430 \u0434\u0438\u0441\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442.`.slice(0, 760);
+  }
+  var FILM_IMAGE_MODELS = {
+    seedream: { model: "bytedance-seed/seedream-5-5", label: "Seedream", reference: true },
+    recraft: { model: "recraft/recraft-v4.1", label: "Recraft", reference: true },
+    flux: { model: "black-forest-labs/flux-3-1-image", label: "Flux", reference: true }
+  };
+  function filmImageChoice(settings) {
+    if (settings.generator === "seedream" || settings.generator === "recraft" || settings.generator === "flux") return settings.generator;
+    return null;
+  }
+  function requestsFilmImages(settings) {
+    return filmImageChoice(settings) !== null && settings.apiKey.trim().length > 0;
+  }
+  function buildFilmImageRequest(settings, prompt, imageBase64 = "") {
+    const choice = filmImageChoice(settings);
+    if (!choice || !requestsFilmImages(settings)) return null;
+    const root = seedanceApiRoot(settings);
+    const text = prompt.trim();
+    if (!root || !text) return null;
+    const spec = FILM_IMAGE_MODELS[choice];
+    const body = {
+      model: spec.model,
+      prompt: text,
+      aspect_ratio: "9:16",
+      n: 1,
+      response_format: "b64_json"
+    };
+    const image = imageBase64.trim();
+    if (image && spec.reference) {
+      body.input_references = [{
+        type: "image_url",
+        image_url: { url: `data:${mimeOfBase64(image)};base64,${image}` }
+      }];
+    }
+    return {
+      url: `${root}/images`,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${settings.apiKey.trim()}`
+      },
+      body: JSON.stringify(body)
+    };
+  }
+  function filmImageSentStatus(choice, referenced) {
+    const spec = FILM_IMAGE_MODELS[choice];
+    const ref = spec.reference ? referenced ? "\u0420\u0435\u0444\u0435\u0440\u0435\u043D\u0441 \u2014 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV." : "\u0420\u0435\u0444\u0435\u0440\u0435\u043D\u0441 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D: \u0443\u0448\u0451\u043B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u043E\u043C\u043F\u0442 \u0448\u043E\u0442\u0430." : "\u0423 \u044D\u0442\u043E\u0439 \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 OpenRouter \u043D\u0435\u0442 \u0432\u0445\u043E\u0434\u0430 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438: \u0443\u0448\u0451\u043B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u043E\u043C\u043F\u0442 \u0448\u043E\u0442\u0430.";
+    return `\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 ${spec.label} (${spec.model}). ${ref} \u041A\u0430\u0436\u0434\u044B\u0439 \u043A\u0430\u0434\u0440 \u0441\u043F\u0438\u0441\u044B\u0432\u0430\u0435\u0442 \u043A\u0440\u0435\u0434\u0438\u0442\u044B OpenRouter.`;
+  }
+  function readFilmImage(payload) {
+    const root = asRecord(payload);
+    const item = asRecord(root ? asList(root.data)[0] : void 0);
+    if (!item) return null;
+    if (typeof item.b64_json === "string" && item.b64_json.trim()) {
+      return { kind: "bytes", data: inlineBytes(item.b64_json).data };
+    }
+    if (typeof item.url === "string" && item.url.trim()) {
+      const url = item.url.trim();
+      return isOpenRouterHost(imageHostOf(url)) ? { kind: "remote", url } : { kind: "foreign" };
+    }
+    return null;
+  }
   function withSavedApiKey(current, saved) {
     const live = current.apiKey.trim();
     if (live) return __spreadProps(__spreadValues({}, current), { apiKey: live });
     const stored = saved.apiKey.trim();
     if (!stored) return __spreadProps(__spreadValues({}, current), { apiKey: "" });
     return __spreadProps(__spreadValues({}, current), { apiKey: stored });
+  }
+
+  // src/shared/liveNode.ts
+  function skipMissingNode(id, found) {
+    if (id == null || id.trim() === "") return true;
+    if (found == null) return true;
+    if (found.removed === true) return true;
+    if (found.packed === true) return true;
+    return false;
+  }
+  function keepLiveIds(ids, resolved) {
+    var _a;
+    const kept = [];
+    for (const id of ids) {
+      if (skipMissingNode(id, (_a = resolved.get(id)) != null ? _a : null)) continue;
+      kept.push(id);
+    }
+    return kept;
   }
 
   // src/plugin/geminiHttp.ts
@@ -323,9 +632,13 @@
   var provenMode = /* @__PURE__ */ new Map();
   async function fetchGemini(settings, prompt, ratio, imageBase64, note) {
     var _a;
-    const memo = `${settings.baseUrl}
+    const route = resolveImageBaseUrl(settings);
+    const memo = `${route}
 ${settings.model}`;
     const first = (_a = provenMode.get(memo)) != null ? _a : settings.apiMode;
+    if (isOpenRouterHost(imageHostOf(route))) {
+      return postModel(settings, prompt, ratio, first, imageBase64);
+    }
     let firstFailure;
     try {
       const image = await postModel(settings, prompt, ratio, first, imageBase64);
@@ -348,6 +661,8 @@ ${settings.model}`;
   }
   async function postModel(settings, prompt, ratio, apiMode, imageBase64) {
     const request = buildGeminiRequest(settings, prompt, ratio, apiMode, imageBase64);
+    const route = resolveImageBaseUrl(settings);
+    const shown3 = (detail) => withRouteNote(redactSecret(detail, settings.apiKey), route);
     for (let attempt = 0; ; attempt += 1) {
       let response;
       let text;
@@ -364,23 +679,23 @@ ${settings.model}`;
           `\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 ${apiModeLabel(apiMode)} \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F \u0437\u0430 ${waitSec} \u0441`
         );
       } catch (error) {
-        const message = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
-        throw new Error(message.startsWith("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") ? message : `\u0441\u0435\u0442\u044C: ${message}`);
+        const raw = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+        throw new Error(shown3(raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`));
       }
       const retryable = response.status === 429 && !/limit:\s*0\b/.test(text) || response.status >= 500;
       if (retryable && attempt < 1) {
         await new Promise((resolve) => setTimeout(resolve, geminiLimits.retryWaitMs));
         continue;
       }
-      if (!response.ok) throw new Error(formatApiError(response.status, text));
+      if (!response.ok) throw new Error(shown3(formatApiError(response.status, text)));
       let parsed;
       try {
         parsed = JSON.parse(text);
       } catch (e) {
-        throw new Error(`\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status}): ${text.replace(/\s+/g, " ").slice(0, 200) || "\u043F\u0443\u0441\u0442\u043E\u0435 \u0442\u0435\u043B\u043E"}`);
+        throw new Error(shown3(`\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status}): ${text.replace(/\s+/g, " ").slice(0, 200) || "\u043F\u0443\u0441\u0442\u043E\u0435 \u0442\u0435\u043B\u043E"}`));
       }
       const image = findGeminiImage(parsed);
-      if (!image) throw new Error(describeNoImage(parsed, text));
+      if (!image) throw new Error(shown3(describeNoImage(parsed, text)));
       return image;
     }
   }
@@ -586,6 +901,7 @@ ${settings.model}`;
   var DISCLAIMER = [DISCLAIMER_ENTITY, DISCLAIMER_WARNING, DISCLAIMER_BODY].join("\n");
   var DISCLAIMER_MIN_AREA = 0.05;
   var AGE_MARK = "18+";
+  var LEGAL_INK = "#FFFFFF";
   var BRAND_FONT_FAMILY = "GT Eesti Pro Display";
   var BRAND_COLORS = {
     blueDark: "#001EBE",
@@ -643,258 +959,10 @@ ${settings.model}`;
     return merged;
   }
 
-  // src/shared/checks.ts
-  function outsideSafe(box, frame, inset, tolerance = 1) {
-    const pad = typeof inset === "number" ? { top: inset, right: inset, bottom: inset, left: inset } : inset;
-    return box.x < pad.left - tolerance || box.y < pad.top - tolerance || box.x + box.w > frame.w - pad.right + tolerance || box.y + box.h > frame.h - pad.bottom + tolerance;
-  }
-  function expectsAgeMark(spec) {
-    var _a;
-    return (_a = spec.ageMark) != null ? _a : spec.channel !== "ai";
-  }
-  function readingOrderIssues(sizes) {
-    const issues = [];
-    const { headline, subhead, disclaimer } = sizes;
-    if (headline != null && subhead != null && headline <= subhead) {
-      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u043F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430");
-    }
-    if (subhead != null && disclaimer != null && subhead <= disclaimer) {
-      issues.push("\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
-    }
-    if (headline != null && disclaimer != null && headline <= disclaimer) {
-      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
-    }
-    return issues;
-  }
-  function overlapRatio(a, b) {
-    const width = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
-    const height = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
-    const area = a.w * a.h;
-    if (area <= 0) return 0;
-    return width * height / area;
-  }
-  var PLACEHOLDER = /lorem|ipsum|\bxxx+\b|todo|placeholder|ваш текст|текст заголовка/i;
-  function proofIssues(text) {
-    const issues = [];
-    if (PLACEHOLDER.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430");
-    if (/[ \t]{2,}/.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0434\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u0440\u043E\u0431\u0435\u043B");
-    return issues;
-  }
-  function offerMissing(text) {
-    return !/льгот/i.test(text) && !/140/.test(text);
-  }
-  var LIMITATION_NOTICE = [
-    /шрифта мастера нет/i,
-    /ключ gemini не указан/i,
-    /коммерческие кадры ролика нужны от gemini/i,
-    /ключ nano banana уже указан/i,
-    /видеослой в файл не вставлен/i,
-    /узкий формат/i,
-    /оста[её]тся черновиком/i,
-    /таймлайн motion не записался/i,
-    /таймлайн motion на кадре/i,
-    /^формат вмещает карточку/i
-  ];
-  function isLimitationNotice(text) {
-    return LIMITATION_NOTICE.some((pattern) => pattern.test(text));
-  }
-  function countedRemarks(messages) {
-    return messages.filter((text) => !isLimitationNotice(text));
-  }
-  var OVERLAP_SLOTS = ["logo", "headline", "subhead", "cta", "visual", "disclaimer", "age"];
-  function overlayAllowed(slot, other, name) {
-    if (other !== "visual") return false;
-    return slot === "age" || /heart/i.test(name);
-  }
-  function blockingOverlap(a, b) {
-    if (a.slot === b.slot) return false;
-    if (overlayAllowed(a.slot, b.slot, a.name) || overlayAllowed(b.slot, a.slot, b.name)) return false;
-    return Math.max(overlapRatio(a, b), overlapRatio(b, a)) > 0.03;
-  }
-  function intersects(a, b) {
-    return overlapRatio(a, b) > 0 || overlapRatio(b, a) > 0;
-  }
-  var ART_BLOCKERS = ["logo", "headline", "subhead", "cta", "disclaimer"];
-  function artRoomFor(blocks, frameW, frameH, pad) {
-    const safe = safeRegion(frameW, frameH, pad);
-    const blockers = blocks.filter((block) => ART_BLOCKERS.includes(block.slot));
-    const rightEdge = blockers.reduce((edge, block) => Math.max(edge, block.x + block.w), safe.x);
-    const rightW = safe.x + safe.w - rightEdge;
-    const bottomBar = blockers.find((block) => block.slot === "disclaimer" && block.w >= safe.w * 0.55 && block.y > safe.y + safe.h * 0.35);
-    if (rightW >= safe.w * 0.12 && rightW >= 24) {
-      let y2 = safe.y;
-      let bottom2 = safe.y + safe.h;
-      if (bottomBar) bottom2 = Math.min(bottom2, bottomBar.y);
-      return { x: rightEdge, y: y2, w: Math.max(1, rightW), h: Math.max(1, bottom2 - y2) };
-    }
-    const under = blockers.filter((block) => block.slot !== "disclaimer").reduce((edge, block) => Math.max(edge, block.y + block.h), safe.y);
-    let y = under;
-    let bottom = safe.y + safe.h;
-    if (bottomBar) bottom = Math.min(bottom, bottomBar.y);
-    if (bottom - y < 8) {
-      if (bottomBar && bottomBar.y - safe.y >= 8) return { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, bottomBar.y - safe.y) };
-      return safe;
-    }
-    return { x: safe.x, y, w: safe.w, h: Math.max(1, bottom - y) };
-  }
-  function clearRoom(obstacle, frameW, frameH) {
-    const options = [];
-    if (obstacle.y > 1) options.push({ x: 0, y: 0, w: frameW, h: obstacle.y });
-    const below = obstacle.y + obstacle.h;
-    if (below < frameH - 1) options.push({ x: 0, y: below, w: frameW, h: frameH - below });
-    if (obstacle.x > 1) options.push({ x: 0, y: 0, w: obstacle.x, h: frameH });
-    const right = obstacle.x + obstacle.w;
-    if (right < frameW - 1) options.push({ x: right, y: 0, w: frameW - right, h: frameH });
-    const pool = options.filter((option) => option.w >= 4 && option.h >= 4);
-    if (pool.length === 0) return frameBox(frameW, frameH);
-    return pool.reduce((best, option) => option.w * option.h > best.w * best.h ? option : best);
-  }
-  function frameBox(frameW, frameH) {
-    return { x: 0, y: 0, w: Math.max(1, frameW), h: Math.max(1, frameH) };
-  }
-  function safeRegion(frameW, frameH, pad) {
-    return {
-      x: pad.left,
-      y: pad.top,
-      w: Math.max(1, frameW - pad.left - pad.right),
-      h: Math.max(1, frameH - pad.top - pad.bottom)
-    };
-  }
-  function regionFor(block, frameW, frameH, pad) {
-    if (block.slot === "visual" || block.slot === "disclaimer" || block.slot === "age") return frameBox(frameW, frameH);
-    return safeRegion(frameW, frameH, pad);
-  }
-  function fitInside(block, region) {
-    let w = block.w;
-    let h = block.h;
-    if (w > region.w) {
-      const k = region.w / Math.max(1, w);
-      w = region.w;
-      h *= k;
-    }
-    if (h > region.h) {
-      const k = region.h / Math.max(1, h);
-      h *= k;
-      w *= k;
-    }
-    w = Math.max(1, w);
-    h = Math.max(1, h);
-    const x = Math.min(Math.max(region.x, block.x), region.x + region.w - w);
-    const y = Math.min(Math.max(region.y, block.y), region.y + region.h - h);
-    return __spreadProps(__spreadValues({}, block), { x, y, w, h });
-  }
-  function pushOut(mover, obstacle, frameW, frameH) {
-    const next = __spreadValues({}, mover);
-    const overlapW = Math.min(mover.x + mover.w, obstacle.x + obstacle.w) - Math.max(mover.x, obstacle.x);
-    const overlapH = Math.min(mover.y + mover.h, obstacle.y + obstacle.h) - Math.max(mover.y, obstacle.y);
-    if (overlapH <= overlapW) {
-      if (mover.y + mover.h / 2 <= obstacle.y + obstacle.h / 2) next.y = obstacle.y - mover.h;
-      else next.y = obstacle.y + obstacle.h;
-    } else if (mover.x + mover.w / 2 <= obstacle.x + obstacle.w / 2) next.x = obstacle.x - mover.w;
-    else next.x = obstacle.x + obstacle.w;
-    next.x = Math.min(Math.max(0, next.x), Math.max(0, frameW - next.w));
-    next.y = Math.min(Math.max(0, next.y), Math.max(0, frameH - next.h));
-    return next;
-  }
-  var MOVE_RANK = {
-    logo: 0,
-    disclaimer: 1,
-    headline: 2,
-    subhead: 3,
-    cta: 4,
-    age: 5,
-    visual: 6
-  };
-  function separatePair(a, b, frameW, frameH, pad) {
-    var _a, _b;
-    if (!blockingOverlap(a, b)) return null;
-    if (a.slot === "visual" || b.slot === "visual") {
-      const visualIsA = a.slot === "visual";
-      const visual = visualIsA ? a : b;
-      const other = visualIsA ? b : a;
-      let fitted = fitInside(visual, clearRoom(other, frameW, frameH));
-      if (blockingOverlap(fitted, other)) {
-        fitted = fitInside(__spreadProps(__spreadValues({}, fitted), { w: Math.max(4, fitted.w * 0.85), h: Math.max(4, fitted.h * 0.85) }), clearRoom(other, frameW, frameH));
-      }
-      return visualIsA ? { a: fitted, b: other } : { a: other, b: fitted };
-    }
-    const moveA = ((_a = MOVE_RANK[a.slot]) != null ? _a : 4) >= ((_b = MOVE_RANK[b.slot]) != null ? _b : 4);
-    const mover = moveA ? a : b;
-    const obstacle = moveA ? b : a;
-    let pushed = fitInside(pushOut(mover, obstacle, frameW, frameH), regionFor(mover, frameW, frameH, pad));
-    if (blockingOverlap(pushed, obstacle)) {
-      const shrunk = __spreadProps(__spreadValues({}, pushed), {
-        w: Math.max(4, pushed.w * 0.85),
-        h: Math.max(4, pushed.h * 0.85)
-      });
-      pushed = fitInside(pushOut(shrunk, obstacle, frameW, frameH), regionFor(shrunk, frameW, frameH, pad));
-    }
-    return moveA ? { a: pushed, b } : { a, b: pushed };
-  }
-  function ageBesideLegal(ageW, ageH, legalY, frameW) {
-    const margin = Math.max(8, Math.round(frameW * 0.02));
-    return {
-      x: Math.max(0, frameW - margin - ageW),
-      y: Math.max(0, legalY - ageH - 4)
-    };
-  }
-  function ageSitsOnLegal(ageY, ageH, legalY) {
-    return ageY + ageH >= legalY - 8;
-  }
-  function legalRowSpot(block, legal, frameW) {
-    const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
-    return __spreadProps(__spreadValues({}, block), { x: spot.x, y: spot.y });
-  }
-  function placeBadge(block, obstacles, frameW, frameH) {
-    const fitted = fitInside(block, frameBox(frameW, frameH));
-    const legal = obstacles.find((item) => item.slot === "disclaimer");
-    const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
-    if (legal) {
-      const beside = legalRowSpot(fitted, legal, frameW);
-      const inside2 = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
-      if (inside2 && art.every((item) => !intersects(beside, item))) return beside;
-    }
-    const spots = [
-      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: 0 }),
-      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) }),
-      fitted,
-      __spreadProps(__spreadValues({}, fitted), { x: 0, y: 0 }),
-      __spreadProps(__spreadValues({}, fitted), { x: 0, y: Math.max(0, frameH - fitted.h) })
-    ];
-    const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
-    const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
-    if (free) return free;
-    const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
-    return offArt != null ? offArt : fitted;
-  }
-  function settleBlocks(blocks, frameW, frameH, pad) {
-    const room = artRoomFor(blocks, frameW, frameH, pad);
-    const next = blocks.map((block) => block.slot === "visual" ? fitInside(__spreadValues({}, block), room) : fitInside(__spreadValues({}, block), regionFor(block, frameW, frameH, pad)));
-    for (let pass = 0; pass < 16; pass += 1) {
-      let moved = false;
-      for (let i = 0; i < next.length; i += 1) {
-        for (let j = i + 1; j < next.length; j += 1) {
-          const pair = separatePair(next[i], next[j], frameW, frameH, pad);
-          if (!pair) continue;
-          if (pair.a !== next[i] || pair.b !== next[j]) moved = true;
-          next[i] = pair.a;
-          next[j] = pair.b;
-        }
-      }
-      if (!moved) break;
-    }
-    const obstacles = next.filter((block) => block.slot === "visual" || block.slot === "disclaimer" || block.slot === "logo" || block.slot === "headline");
-    for (let index = 0; index < next.length; index += 1) {
-      if (next[index].slot !== "age") continue;
-      next[index] = placeBadge(next[index], obstacles, frameW, frameH);
-    }
-    return next;
-  }
-
   // src/shared/layout.ts
   function aspectOf(width, height) {
     const ratio = width / height;
-    if (height <= 120 || height <= 250 && ratio >= 4) return "strip";
+    if (height <= 250 && ratio >= 4 || height <= 120 && ratio >= 2.5) return "strip";
     if (ratio <= 0.45) return "skyscraper";
     if (ratio >= 1.2) return "landscape";
     if (ratio <= 0.85) return "portrait";
@@ -924,6 +992,33 @@ ${settings.model}`;
       x: originX + (item.x - minX) * k,
       y: originY + (item.y - minY) * k
     }));
+  }
+  function logoLeftInset(markH, stacked, frameW, markW) {
+    const inset = edgeMarginPx(markH, stacked);
+    const max = Math.max(0, frameW - Math.max(1, markW));
+    return Math.max(0, Math.min(inset, max));
+  }
+  function placeLogoCluster(items, zone, frameW) {
+    const fitted = fitCluster(items, zone, "start");
+    if (fitted.length === 0 || items.length === 0) return fitted;
+    const k = fitted[0].k;
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (let index = 0; index < items.length; index += 1) {
+      const x = fitted[index].x;
+      const y = fitted[index].y;
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x + items[index].w * k);
+      maxY = Math.max(maxY, y + items[index].h * k);
+    }
+    const markW = Math.max(1, maxX - minX);
+    const markH = Math.max(1, maxY - minY);
+    const left = logoLeftInset(markH, markH > markW, frameW, markW);
+    const dx = left - minX;
+    return fitted.map((item) => ({ k: item.k, x: item.x + dx, y: item.y }));
   }
   function edgeMarginPx(logoHeight, stacked) {
     if (!(logoHeight > 0)) return 0;
@@ -985,7 +1080,7 @@ ${settings.model}`;
   function growDisclaimerBox(frameW, frameH, band, textH, pad) {
     const minArea = Math.max(0, frameW) * Math.max(0, frameH) * DISCLAIMER_MIN_AREA;
     let w = Math.max(1, band.w);
-    let h = Math.max(4, band.h, textH + pad * 2);
+    let h = Math.max(4, textH + pad * 2);
     let x = band.x;
     let y = band.y + band.h - h;
     if (w * h < minArea) {
@@ -1009,20 +1104,20 @@ ${settings.model}`;
     if (x + w > frameW) w = frameW - x;
     return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
   }
+  var DISCLAIMER_TEXT_ALIGN = "BOTTOM";
   var SPLIT_RATIO = 1.4;
   function compositionOf(width, height) {
     if (aspectOf(width, height) === "strip") return "row";
     if (width / height > SPLIT_RATIO) return "split";
     return "stack";
   }
-  function ageSeat(composition, ageW, ageH, legal, frameW, rowY, gap, frameH = 0) {
-    if (composition === "row" && legal) return { x: legal.x + legal.w + gap, y: legal.y };
-    if (composition === "split" && legal && legal.w > frameW * 0.55) {
-      return { x: Math.max(0, legal.x + legal.w + Math.max(4, gap)), y: legal.y };
+  function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0) {
+    if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
+      return { x: legal.x + legal.w + gap, y: legal.y };
     }
-    if (legal) return ageBesideLegal(ageW, ageH, legal.y, frameW);
-    const y = frameH > ageH + 8 ? frameH - ageH - 8 : Math.min(0, rowY);
-    return { x: Math.max(0, frameW - ageW - 8), y };
+    const margin = Math.max(8, Math.round(frameW * 0.03));
+    const y = frameH > ageH + 8 ? Math.max(8, Math.round(frameH * 0.045)) : 0;
+    return { x: Math.max(0, frameW - margin - ageW), y };
   }
   var X_HEIGHT_SHARE = 0.5;
   var DIGIT_HEIGHT_SHARE = 0.7;
@@ -1046,8 +1141,15 @@ ${settings.model}`;
     if (composition === "row") return Math.max(cap, height * 0.62);
     return Math.min(height * 0.2, cap * 2.35);
   }
+  var HEADLINE_CHAR_EM = 0.6;
+  function headlineColumnFont(text, width, minPx, maxPx) {
+    const words = text.trim().split(/\s+/).filter(Boolean);
+    const longest = words.reduce((best, word) => Math.max(best, word.length), 1);
+    const fit = Math.floor((Math.max(0, width) + 0.5) / Math.max(0.1, longest * HEADLINE_CHAR_EM));
+    return Math.max(1, minPx, Math.min(maxPx, fit));
+  }
   function layoutPlan(input, statedLegalPx, composition) {
-    var _a;
+    var _a, _b, _c;
     const W = Math.max(1, input.width);
     const H = Math.max(1, input.height);
     const aspect = Math.max(0.3, Math.min(12, input.logoAspect > 0 ? input.logoAspect : 4));
@@ -1087,8 +1189,8 @@ ${settings.model}`;
       Math.round(statedLegalPx)
     );
     const need = (zoneW) => {
-      var _a2, _b;
-      return legalTextHeight((_a2 = input.legalChars) != null ? _a2 : 0, (_b = input.legalFontPx) != null ? _b : 0, zoneW);
+      var _a2, _b2;
+      return legalTextHeight((_a2 = input.legalChars) != null ? _a2 : 0, (_b2 = input.legalFontPx) != null ? _b2 : 0, zoneW);
     };
     if (composition === "row") {
       const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
@@ -1097,14 +1199,34 @@ ${settings.model}`;
       const cardX = W - marginR - cardW;
       const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
       const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
-      const legalW = Math.max(8, legalRight - marginL);
-      const textNeed = input.legal ? need(legalW) : 0;
-      const areaH = input.legal ? floor(legalW) : 0;
-      const capH = Math.max(4, H - marginV - marginB - gap);
-      const legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
-      const legalY = H - marginB - legalH;
+      let legalW = Math.max(8, legalRight - marginL);
+      const edge = Math.round(pad.bottom);
+      const rowType = typeLimits(W, H, "row");
+      const readable = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : ((_b = input.legalChars) != null ? _b : 0) > 0 ? rowType.disclaimer.min : 0;
+      const measure = (zoneW, font) => {
+        var _a2;
+        return legalTextHeight((_a2 = input.legalChars) != null ? _a2 : 0, font, zoneW);
+      };
+      let textNeed = input.legal ? measure(legalW, readable) : 0;
+      let areaH = input.legal ? floor(legalW) : 0;
+      const capH = Math.max(4, H - marginV - edge - gap);
+      let legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+      let legalY = H - edge - legalH;
+      const minFont = rowType.disclaimer.min;
+      const sideNeed = input.legal ? measure(legalW, minFont) : 0;
+      const roomH = Math.max(4, H - marginV - edge);
+      const fullLegal = input.legal && sideNeed > roomH - 4;
+      if (fullLegal) {
+        legalW = Math.max(8, W - marginL - marginR);
+        textNeed = measure(legalW, minFont);
+        areaH = floor(legalW);
+        const bandCap = Math.max(4, roomH - 16);
+        legalH = Math.min(bandCap, Math.max(areaH, textNeed));
+        legalY = Math.max(0, H - edge - legalH);
+        if (legalY + legalH > H) legalH = Math.max(4, H - legalY);
+      }
       const topY = marginV;
-      const topLimit = input.legal ? legalY - gap : H - marginB;
+      const topLimit = input.legal ? legalY - gap : H - edge;
       const topH = Math.max(4, topLimit - topY);
       const leftLimit = cardX - gap;
       const leftRoom = Math.max(16, leftLimit - marginL);
@@ -1121,30 +1243,32 @@ ${settings.model}`;
         logo: { x: marginL, y: topY, w: fittedLogoW, h: fittedLogoH },
         age: { x: legalRight, y: input.legal ? legalY : topY },
         text: { x: headX, y: topY, w: headW, h: topH },
-        legal: input.legal ? { x: marginL, w: legalW, bottom: H - marginB, minH: legalH, maxH: Math.max(legalH, textNeed), fixedY: legalY, fixedH: legalH } : null
+        legal: input.legal ? {
+          x: marginL,
+          w: legalW,
+          bottom: H - edge,
+          minH: legalH,
+          maxH: fullLegal ? legalH : Math.max(legalH, textNeed),
+          fixedY: legalY,
+          fixedH: legalH
+        } : null
       };
     }
     if (composition === "split") {
-      const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.46;
+      const colShare = input.columnShare && input.columnShare > 0.2 && input.columnShare < 0.7 ? input.columnShare : 0.42;
       const colW = (W - marginL - marginR - gap) * colShare;
       const textY2 = logo.y + logo.h + gap;
-      if (input.legal && need(colW) > H * 0.45) {
-        const reserved = input.ageW > 0 ? input.ageW + gap : 0;
-        const fullW = Math.max(8, W - marginL - marginR - reserved);
-        const legalH = Math.max(floor(fullW), need(fullW));
-        const textH = Math.max(1, Math.min(headlineBlock(W, H, composition, input.headlineH), H - marginB - legalH - gap - textY2));
-        return {
-          composition,
-          margin,
-          marginRight: marginR,
-          marginBottom: marginB,
-          gap,
-          logo,
-          age,
-          text: { x: marginL, y: textY2, w: colW, h: textH },
-          legal: { x: marginL, w: fullW, bottom: H - marginB, minH: legalH, maxH: Math.max(H * 0.45, legalH) }
-        };
-      }
+      const fullW = Math.max(8, W - marginL - marginR);
+      const areaH = input.legal ? floor(fullW) : 0;
+      const capH = Math.max(areaH, Math.round(H * 0.22));
+      const stated = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : Math.max(8, Math.round(Math.min(W, H) * 0.02));
+      const textNeed = input.legal ? legalTextHeight((_c = input.legalChars) != null ? _c : 0, stated, fullW) : 0;
+      const legalH = input.legal ? Math.max(areaH, Math.min(Math.max(textNeed, areaH), capH)) : 0;
+      const edge = Math.round(pad.bottom > 0 ? pad.bottom : 20);
+      const room = Math.max(1, H - edge - legalH - gap - textY2);
+      const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
+      const beside = W / H < 1.7;
+      const textH = Math.max(1, beside ? room : Math.min(room, wanted));
       return {
         composition,
         margin,
@@ -1153,8 +1277,16 @@ ${settings.model}`;
         gap,
         logo,
         age,
-        text: { x: marginL, y: textY2, w: colW, h: headlineBlock(W, H, composition, input.headlineH) },
-        legal: input.legal ? { x: marginL, w: colW, bottom: H - marginB, minH: Math.max(floor(colW), need(colW)), maxH: H * 0.45 } : null
+        text: { x: marginL, y: textY2, w: Math.max(8, colW), h: textH },
+        legal: input.legal ? {
+          x: marginL,
+          w: fullW,
+          bottom: H - edge,
+          minH: legalH,
+          maxH: legalH,
+          fixedY: H - edge - legalH,
+          fixedH: legalH
+        } : null
       };
     }
     const textY = logo.y + logo.h + gap;
@@ -1327,6 +1459,16 @@ ${settings.model}`;
     if (gap > limit) return `\u041C\u0435\u0436\u0434\u0443 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u043E\u0439 \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u043E\u043C \u043F\u0443\u0441\u0442\u0430\u044F \u043F\u043E\u043B\u043E\u0441\u0430 ${Math.round(gap)} px`;
     return null;
   }
+  function cardMissesRoom(share, ceiling) {
+    if (!(ceiling > 0.01)) return false;
+    if (share + 8e-3 >= MASTER_CARD_SHARE * 0.85) return false;
+    return share + 8e-3 < ceiling * 0.87;
+  }
+  function wideStampIssue(share, ceilingShare, composition, ratio) {
+    if (composition !== "split" || ratio < 1.7 || ratio > 2.4 || !(share < 0.14)) return null;
+    if (ceilingShare > 0.01 && !cardMissesRoom(share, ceilingShare)) return null;
+    return `\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 ${Math.round(share * 100)}% \u043A\u0430\u0434\u0440\u0430: \u043D\u0430 \u0448\u0438\u0440\u043E\u043A\u043E\u043C \u043A\u0430\u0434\u0440\u0435 \u043E\u043D\u0430 \u0434\u043E\u043B\u0436\u043D\u0430 \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u043E\u0439, \u0430 \u043D\u0435 \u043C\u0430\u0440\u043A\u043E\u0439`;
+  }
   function kvShareIssue(content, cell, frameW, frameH, ceiling) {
     const frame = Math.max(1, frameW * frameH);
     const share = content.w * content.h / frame;
@@ -1423,18 +1565,19 @@ ${settings.model}`;
     } else if (composition === "split") {
       const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
       const x = column + gap;
-      const y = Math.max(0, logo ? logo.y : gap);
+      const wide = width / Math.max(1, height) >= 1.7;
+      let y = wide && logo ? logo.y + logo.h + gap : gap;
+      if (!wide && logo && logo.x + logo.w > x - 1) y = Math.max(y, logo.y + logo.h + gap);
+      if (age && age.y < height * 0.35 && age.x + age.w > x) y = Math.max(y, age.y + age.h + gap);
       let bottom = height;
-      if (legal && legal.x < width && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
-      const ageInBand = !!(age && legal && age.y >= legal.y - 2);
-      if (!ageInBand && age && age.x < width && age.x + age.w > x) bottom = Math.min(bottom, age.y);
+      if (legal && legal.x + legal.w > x) bottom = Math.min(bottom, legal.y);
       cell = { x, y, w: Math.max(1, width - x), h: Math.max(1, bottom - y) };
     } else {
       const inset = Math.max(gap, logo ? logo.x : gap);
       const y = Math.max(logo ? logo.y + logo.h : 0, head ? head.y + head.h : 0) + gap;
       let bottom = height - inset;
       if (legal && legal.x < width - inset && legal.x + legal.w > inset) bottom = Math.min(bottom, legal.y - gap);
-      if (age && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
+      if (age && age.y > height * 0.4 && age.x < width - inset && age.x + age.w > inset) bottom = Math.min(bottom, age.y - gap);
       cell = { x: inset, y, w: Math.max(1, width - inset * 2), h: Math.max(1, bottom - y) };
     }
     if (cell.w >= 8 && cell.h >= 8 && !obstacles.some((block) => boxesOverlap(cell, block))) return cell;
@@ -1792,7 +1935,7 @@ ${settings.model}`;
     banner({ id: "dig-scan-300x250", title: "Scanners 300\xD7250", width: 300, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "300x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
     banner({ id: "dig-scan-250x250", title: "Scanners 250\xD7250", width: 250, height: 250, fileKind: "svg", maxKb: 300, sizeLabel: "250x250_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
     banner({ id: "dig-scan-120x600", title: "Scanners 120\xD7600", width: 120, height: 600, fileKind: "svg", maxKb: 300, sizeLabel: "120x600_scanners", hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL }),
-    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG.", adLabel: AD_LABEL })
+    banner({ id: "dig-scan-728x90", title: "Scanners 728\xD790", width: 728, height: 90, fileKind: "svg", maxKb: 300, defaultOn: true, hint: "PNG, GIF, JPG \u0438\u043B\u0438 SVG. \u041F\u043B\u0430\u0433\u0438\u043D \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 SVG. \u0422\u0422 Scanners, \u0441\u0442\u0440. 8: \u0440\u0430\u0437\u043C\u0435\u0440\u0430 \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430 \u0438 \u0432\u044B\u0441\u043E\u0442\u044B \u0431\u0443\u043A\u0432\u044B \u043D\u0435\u0442. \u041F\u0440\u0435\u0434\u0443\u043F\u0440\u0435\u0436\u0434\u0430\u044E\u0449\u0430\u044F \u043D\u0430\u0431\u0438\u0432\u043A\u0430 \u2014 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430 (\u0432\u043A\u043B\u0430\u0434\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB).", adLabel: AD_LABEL })
   ];
   var AI = [
     motion({
@@ -1801,11 +1944,11 @@ ${settings.model}`;
       title: "AI-\u0440\u043E\u043B\u0438\u043A 9:16",
       width: 1080,
       height: 1920,
-      durationSec: 10,
+      durationSec: 5,
       maxKb: 51200,
       disclaimer: "omit",
       defaultOn: true,
-      hint: "1080\xD71920, \u0434\u043E 10 \u0441, \u0434\u043E 50 \u041C\u0411. \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u043F\u044F\u0442\u0438 \u0448\u043E\u0442\u043E\u0432 \u0441 \u0441\u0443\u0431\u0442\u0438\u0442\u0440\u0430\u043C\u0438 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
+      hint: "1080\xD71920, \u043C\u0430\u0441\u0442\u0435\u0440 Master_KK-140day \u2014 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u0420\u043E\u043B\u0438\u043A \u0438\u0437 \u0442\u0440\u0451\u0445 \u0448\u043E\u0442\u043E\u0432 \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u0412\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion. \u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442\u0441\u044F."
     })
   ];
   var STARTER_FORMATS = [...OOH, ...DOOH, ...DIGITAL, ...AI];
@@ -2123,6 +2266,288 @@ ${settings.model}`;
     return null;
   }
 
+  // src/shared/checks.ts
+  function outsideSafe(box, frame, inset, tolerance = 1) {
+    const pad = typeof inset === "number" ? { top: inset, right: inset, bottom: inset, left: inset } : inset;
+    return box.x < pad.left - tolerance || box.y < pad.top - tolerance || box.x + box.w > frame.w - pad.right + tolerance || box.y + box.h > frame.h - pad.bottom + tolerance;
+  }
+  function expectsAgeMark(spec) {
+    var _a;
+    return (_a = spec.ageMark) != null ? _a : spec.channel !== "ai";
+  }
+  function readingOrderIssues(sizes) {
+    const issues = [];
+    const { headline, subhead, disclaimer } = sizes;
+    if (headline != null && subhead != null && headline <= subhead) {
+      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u043F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043A\u0430");
+    }
+    if (subhead != null && disclaimer != null && subhead <= disclaimer) {
+      issues.push("\u041F\u043E\u0434\u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
+    }
+    if (headline != null && disclaimer != null && headline <= disclaimer) {
+      issues.push("\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0434\u043E\u043B\u0436\u0435\u043D \u0431\u044B\u0442\u044C \u043A\u0440\u0443\u043F\u043D\u0435\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430");
+    }
+    return issues;
+  }
+  function overlapRatio(a, b) {
+    const width = Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x));
+    const height = Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+    const area = a.w * a.h;
+    if (area <= 0) return 0;
+    return width * height / area;
+  }
+  var PLACEHOLDER = /lorem|ipsum|\bxxx+\b|todo|placeholder|ваш текст|текст заголовка/i;
+  function proofIssues(text) {
+    const issues = [];
+    if (PLACEHOLDER.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0437\u0430\u0433\u043B\u0443\u0448\u043A\u0430");
+    if (/[ \t]{2,}/.test(text)) issues.push("\u0412 \u0442\u0435\u043A\u0441\u0442\u0435 \u0434\u0432\u043E\u0439\u043D\u043E\u0439 \u043F\u0440\u043E\u0431\u0435\u043B");
+    return issues;
+  }
+  function offerMissing(text) {
+    return !/льгот/i.test(text) && !/140/.test(text);
+  }
+  var LIMITATION_NOTICE = [
+    /шрифта мастера нет/i,
+    /ключ gemini не указан/i,
+    /коммерческие кадры ролика нужны от gemini/i,
+    /ключ nano banana уже указан/i,
+    /видеослой в файл не вставлен/i,
+    /узкий формат/i,
+    /оста[её]тся черновиком/i,
+    /таймлайн motion не записался/i,
+    /таймлайн motion на кадре/i,
+    /^формат вмещает карточку/i,
+    /буква тт рядом с ней не помещается/i
+  ];
+  function isLimitationNotice(text) {
+    return LIMITATION_NOTICE.some((pattern) => pattern.test(text));
+  }
+  function countedRemarks(messages) {
+    return messages.filter((text) => !isLimitationNotice(text));
+  }
+  function disclaimerBandPacked(textHeight, textY, bandHeight, fontPx = 0) {
+    if (!(textHeight > 0) || !(bandHeight > 0)) return false;
+    const slack = Math.max(0, textY) + Math.max(0, bandHeight - (textY + textHeight));
+    const line = fontPx > 0 ? fontPx * 1.1 : bandHeight * 0.08;
+    return slack <= Math.max(6, line) + 2;
+  }
+  function wideLetterCeiling(ceiling, letterPx, ttPx, bandPacked, ttFitsInBand = true) {
+    const letter = Math.round(letterPx);
+    const tt = Math.round(ttPx);
+    const remark = `\u0421\u0442\u0440\u043E\u0447\u043D\u0430\u044F \u0431\u0443\u043A\u0432\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 ${letter} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${tt} px: \u043A\u0435\u0433\u043B\u044C \u0443\u043C\u0435\u043D\u044C\u0448\u0435\u043D, \u0447\u0442\u043E\u0431\u044B \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043E\u0441\u0442\u0430\u043B\u0430\u0441\u044C \u043A\u0440\u0443\u043F\u043D\u043E\u0439`;
+    const compromise = `\u0421\u0442\u0440\u043E\u0447\u043D\u0430\u044F \u0431\u0443\u043A\u0432\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 ${letter} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${tt} px: \u043A\u0435\u0433\u043B\u044C \u0443\u043C\u0435\u043D\u044C\u0448\u0435\u043D, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043E\u0441\u0442\u0430\u043B\u0430\u0441\u044C \u043A\u0440\u0443\u043F\u043D\u043E\u0439, \u043F\u043E\u0442\u043E\u043C\u0443 \u0447\u0442\u043E \u0431\u0443\u043A\u0432\u0430 \u0422\u0422 \u0440\u044F\u0434\u043E\u043C \u0441 \u043D\u0435\u0439 \u043D\u0435 \u043F\u043E\u043C\u0435\u0449\u0430\u0435\u0442\u0441\u044F`;
+    const atCeiling = ceiling != null && ceiling.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443");
+    if (bandPacked && atCeiling && ceiling) {
+      return { line: `${ceiling}. ${compromise}`, remark: null };
+    }
+    if (!ttFitsInBand) {
+      return { line: atCeiling && ceiling ? `${ceiling}. ${compromise}` : compromise, remark: null };
+    }
+    return { line: ceiling, remark };
+  }
+  var OVERLAP_SLOTS = ["logo", "headline", "subhead", "cta", "visual", "disclaimer", "age"];
+  function overlayAllowed(slot, other, name) {
+    if (other !== "visual") return false;
+    return slot === "age" || /heart/i.test(name);
+  }
+  function blockingOverlap(a, b) {
+    if (a.slot === b.slot) return false;
+    if (overlayAllowed(a.slot, b.slot, a.name) || overlayAllowed(b.slot, a.slot, b.name)) return false;
+    return Math.max(overlapRatio(a, b), overlapRatio(b, a)) > 0.03;
+  }
+  function intersects(a, b) {
+    return overlapRatio(a, b) > 0 || overlapRatio(b, a) > 0;
+  }
+  var ART_BLOCKERS = ["logo", "headline", "subhead", "cta", "disclaimer"];
+  function artRoomFor(blocks, frameW, frameH, pad) {
+    const safe = safeRegion(frameW, frameH, pad);
+    const blockers = blocks.filter((block) => ART_BLOCKERS.includes(block.slot));
+    const rightEdge = blockers.reduce((edge, block) => Math.max(edge, block.x + block.w), safe.x);
+    const rightW = safe.x + safe.w - rightEdge;
+    const bottomBar = blockers.find((block) => block.slot === "disclaimer" && block.w >= safe.w * 0.55 && block.y > safe.y + safe.h * 0.35);
+    if (rightW >= safe.w * 0.12 && rightW >= 24) {
+      let y2 = safe.y;
+      let bottom2 = safe.y + safe.h;
+      if (bottomBar) bottom2 = Math.min(bottom2, bottomBar.y);
+      return { x: rightEdge, y: y2, w: Math.max(1, rightW), h: Math.max(1, bottom2 - y2) };
+    }
+    const under = blockers.filter((block) => block.slot !== "disclaimer").reduce((edge, block) => Math.max(edge, block.y + block.h), safe.y);
+    let y = under;
+    let bottom = safe.y + safe.h;
+    if (bottomBar) bottom = Math.min(bottom, bottomBar.y);
+    if (bottom - y < 8) {
+      if (bottomBar && bottomBar.y - safe.y >= 8) return { x: safe.x, y: safe.y, w: safe.w, h: Math.max(1, bottomBar.y - safe.y) };
+      return safe;
+    }
+    return { x: safe.x, y, w: safe.w, h: Math.max(1, bottom - y) };
+  }
+  function clearRoom(obstacle, frameW, frameH) {
+    const options = [];
+    if (obstacle.y > 1) options.push({ x: 0, y: 0, w: frameW, h: obstacle.y });
+    const below = obstacle.y + obstacle.h;
+    if (below < frameH - 1) options.push({ x: 0, y: below, w: frameW, h: frameH - below });
+    if (obstacle.x > 1) options.push({ x: 0, y: 0, w: obstacle.x, h: frameH });
+    const right = obstacle.x + obstacle.w;
+    if (right < frameW - 1) options.push({ x: right, y: 0, w: frameW - right, h: frameH });
+    const pool = options.filter((option) => option.w >= 4 && option.h >= 4);
+    if (pool.length === 0) return frameBox(frameW, frameH);
+    return pool.reduce((best, option) => option.w * option.h > best.w * best.h ? option : best);
+  }
+  function frameBox(frameW, frameH) {
+    return { x: 0, y: 0, w: Math.max(1, frameW), h: Math.max(1, frameH) };
+  }
+  function safeRegion(frameW, frameH, pad) {
+    return {
+      x: pad.left,
+      y: pad.top,
+      w: Math.max(1, frameW - pad.left - pad.right),
+      h: Math.max(1, frameH - pad.top - pad.bottom)
+    };
+  }
+  function regionFor(block, frameW, frameH, pad) {
+    if (block.slot === "visual" || block.slot === "disclaimer" || block.slot === "age") return frameBox(frameW, frameH);
+    return safeRegion(frameW, frameH, pad);
+  }
+  function fitInside(block, region) {
+    let w = block.w;
+    let h = block.h;
+    if (w > region.w) {
+      const k = region.w / Math.max(1, w);
+      w = region.w;
+      h *= k;
+    }
+    if (h > region.h) {
+      const k = region.h / Math.max(1, h);
+      h *= k;
+      w *= k;
+    }
+    w = Math.max(1, w);
+    h = Math.max(1, h);
+    const x = Math.min(Math.max(region.x, block.x), region.x + region.w - w);
+    const y = Math.min(Math.max(region.y, block.y), region.y + region.h - h);
+    return __spreadProps(__spreadValues({}, block), { x, y, w, h });
+  }
+  function pushOut(mover, obstacle, frameW, frameH) {
+    const next = __spreadValues({}, mover);
+    const overlapW = Math.min(mover.x + mover.w, obstacle.x + obstacle.w) - Math.max(mover.x, obstacle.x);
+    const overlapH = Math.min(mover.y + mover.h, obstacle.y + obstacle.h) - Math.max(mover.y, obstacle.y);
+    if (overlapH <= overlapW) {
+      if (mover.y + mover.h / 2 <= obstacle.y + obstacle.h / 2) next.y = obstacle.y - mover.h;
+      else next.y = obstacle.y + obstacle.h;
+    } else if (mover.x + mover.w / 2 <= obstacle.x + obstacle.w / 2) next.x = obstacle.x - mover.w;
+    else next.x = obstacle.x + obstacle.w;
+    next.x = Math.min(Math.max(0, next.x), Math.max(0, frameW - next.w));
+    next.y = Math.min(Math.max(0, next.y), Math.max(0, frameH - next.h));
+    return next;
+  }
+  var MOVE_RANK = {
+    logo: 0,
+    disclaimer: 1,
+    headline: 2,
+    subhead: 3,
+    cta: 4,
+    age: 5,
+    visual: 6
+  };
+  function separatePair(a, b, frameW, frameH, pad) {
+    var _a, _b;
+    if (!blockingOverlap(a, b)) return null;
+    if (a.slot === "visual" || b.slot === "visual") {
+      const visualIsA = a.slot === "visual";
+      const visual = visualIsA ? a : b;
+      const other = visualIsA ? b : a;
+      let fitted = fitInside(visual, clearRoom(other, frameW, frameH));
+      if (blockingOverlap(fitted, other)) {
+        fitted = fitInside(__spreadProps(__spreadValues({}, fitted), { w: Math.max(4, fitted.w * 0.85), h: Math.max(4, fitted.h * 0.85) }), clearRoom(other, frameW, frameH));
+      }
+      return visualIsA ? { a: fitted, b: other } : { a: other, b: fitted };
+    }
+    const moveA = ((_a = MOVE_RANK[a.slot]) != null ? _a : 4) >= ((_b = MOVE_RANK[b.slot]) != null ? _b : 4);
+    const mover = moveA ? a : b;
+    const obstacle = moveA ? b : a;
+    let pushed = fitInside(pushOut(mover, obstacle, frameW, frameH), regionFor(mover, frameW, frameH, pad));
+    if (blockingOverlap(pushed, obstacle)) {
+      const shrunk = __spreadProps(__spreadValues({}, pushed), {
+        w: Math.max(4, pushed.w * 0.85),
+        h: Math.max(4, pushed.h * 0.85)
+      });
+      pushed = fitInside(pushOut(shrunk, obstacle, frameW, frameH), regionFor(shrunk, frameW, frameH, pad));
+    }
+    return moveA ? { a: pushed, b } : { a, b: pushed };
+  }
+  function ageBesideLegal(ageW, ageH, legalY, frameW) {
+    const margin = Math.max(8, Math.round(frameW * 0.02));
+    return {
+      x: Math.max(0, frameW - margin - ageW),
+      y: Math.max(0, legalY - ageH - 4)
+    };
+  }
+  function ageSitsOnLegal(ageY, ageH, legalY) {
+    return ageY + ageH >= legalY - 8;
+  }
+  function legalRowSpot(block, legal, frameW) {
+    const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
+    return __spreadProps(__spreadValues({}, block), { x: spot.x, y: spot.y });
+  }
+  function isStripFrame(frameW, frameH) {
+    const ratio = frameW / Math.max(1, frameH);
+    return frameH <= 120 || frameH <= 250 && ratio >= 4;
+  }
+  function placeBadge(block, obstacles, frameW, frameH) {
+    const fitted = fitInside(block, frameBox(frameW, frameH));
+    const legal = obstacles.find((item) => item.slot === "disclaimer");
+    const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
+    if (!isStripFrame(frameW, frameH)) {
+      const margin = Math.max(8, Math.round(frameW * 0.03));
+      const top = __spreadProps(__spreadValues({}, fitted), {
+        x: Math.max(0, frameW - margin - fitted.w),
+        y: Math.max(8, Math.round(frameH * 0.045))
+      });
+      const inside2 = top.x >= -0.5 && top.y >= -0.5 && top.x + top.w <= frameW + 0.5 && top.y + top.h <= frameH + 0.5;
+      if (inside2 && art.every((item) => !intersects(top, item))) return top;
+    }
+    if (legal) {
+      const beside = legalRowSpot(fitted, legal, frameW);
+      const inside2 = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
+      if (inside2 && art.every((item) => !intersects(beside, item))) return beside;
+    }
+    const spots = [
+      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: 0 }),
+      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) }),
+      fitted,
+      __spreadProps(__spreadValues({}, fitted), { x: 0, y: 0 }),
+      __spreadProps(__spreadValues({}, fitted), { x: 0, y: Math.max(0, frameH - fitted.h) })
+    ];
+    const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
+    const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
+    if (free) return free;
+    const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
+    return offArt != null ? offArt : fitted;
+  }
+  function settleBlocks(blocks, frameW, frameH, pad) {
+    const room = artRoomFor(blocks, frameW, frameH, pad);
+    const next = blocks.map((block) => block.slot === "visual" ? fitInside(__spreadValues({}, block), room) : fitInside(__spreadValues({}, block), regionFor(block, frameW, frameH, pad)));
+    for (let pass = 0; pass < 16; pass += 1) {
+      let moved = false;
+      for (let i = 0; i < next.length; i += 1) {
+        for (let j = i + 1; j < next.length; j += 1) {
+          const pair = separatePair(next[i], next[j], frameW, frameH, pad);
+          if (!pair) continue;
+          if (pair.a !== next[i] || pair.b !== next[j]) moved = true;
+          next[i] = pair.a;
+          next[j] = pair.b;
+        }
+      }
+      if (!moved) break;
+    }
+    const obstacles = next.filter((block) => block.slot === "visual" || block.slot === "disclaimer" || block.slot === "logo" || block.slot === "headline");
+    for (let index = 0; index < next.length; index += 1) {
+      if (next[index].slot !== "age") continue;
+      next[index] = placeBadge(next[index], obstacles, frameW, frameH);
+    }
+    return next;
+  }
+
   // src/plugin/frameTools.ts
   function mul(a, b) {
     return [
@@ -2141,38 +2566,104 @@ ${settings.model}`;
       [c, d, -(c * m[0][2] + d * m[1][2])]
     ];
   }
+  var EMPTY_BOX = { x: 0, y: 0, w: 0, h: 0 };
+  function nodeIsLive(node) {
+    if (!node || node.removed) return false;
+    return !skipMissingNode(node.id, { removed: false });
+  }
+  function readRotation(node) {
+    if (!nodeIsLive(node)) return null;
+    try {
+      if (!("rotation" in node)) return 0;
+      const value = node.rotation;
+      return Number.isFinite(value) ? value : 0;
+    } catch (e) {
+      return null;
+    }
+  }
+  function canvasRotation(node) {
+    let total = 0;
+    let current = node;
+    while (current && current.type !== "PAGE" && current.type !== "DOCUMENT") {
+      if (!nodeIsLive(current)) break;
+      if ("rotation" in current) {
+        const part = readRotation(current);
+        if (part == null) break;
+        total += part;
+      }
+      current = current.parent;
+    }
+    while (total > 180) total -= 360;
+    while (total < -180) total += 360;
+    return total;
+  }
   function visualSize(node) {
-    const turned = Math.abs(Math.round((("rotation" in node ? node.rotation : 0) || 0) / 90)) % 2 === 1;
-    return turned ? { width: node.height, height: node.width } : { width: node.width, height: node.height };
+    const rotation = readRotation(node);
+    if (rotation == null) return { width: 0, height: 0 };
+    try {
+      const ownTurned = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+      const own = ownTurned ? { width: node.height, height: node.width } : { width: node.width, height: node.height };
+      const box = "absoluteBoundingBox" in node ? node.absoluteBoundingBox : null;
+      if (box && box.width > 0.5 && box.height > 0.5) {
+        const swapped = Math.abs(box.width - node.height) <= 1.5 && Math.abs(box.height - node.width) <= 1.5;
+        const same = Math.abs(box.width - node.width) <= 1.5 && Math.abs(box.height - node.height) <= 1.5;
+        if (swapped && !same) return { width: box.width, height: box.height };
+      }
+      return own;
+    } catch (e) {
+      return { width: 0, height: 0 };
+    }
   }
   function boxOf(node, frame) {
-    const box = node.absoluteBoundingBox;
-    const origin = frame.absoluteTransform;
-    if (!box) return { x: node.x, y: node.y, w: node.width, h: node.height };
-    return { x: box.x - origin[0][2], y: box.y - origin[1][2], w: box.width, h: box.height };
+    if (!nodeIsLive(node) || !nodeIsLive(frame)) return EMPTY_BOX;
+    try {
+      const box = node.absoluteBoundingBox;
+      const origin = frame.absoluteTransform;
+      if (!box) return { x: node.x, y: node.y, w: node.width, h: node.height };
+      return { x: box.x - origin[0][2], y: box.y - origin[1][2], w: box.width, h: box.height };
+    } catch (e) {
+      return EMPTY_BOX;
+    }
   }
   function renderBoxOf(node, frame) {
-    const box = "absoluteRenderBounds" in node ? node.absoluteRenderBounds : null;
-    if (!box) return boxOf(node, frame);
-    const origin = frame.absoluteTransform;
-    return { x: box.x - origin[0][2], y: box.y - origin[1][2], w: box.width, h: box.height };
+    if (!nodeIsLive(node) || !nodeIsLive(frame)) return EMPTY_BOX;
+    try {
+      const box = "absoluteRenderBounds" in node ? node.absoluteRenderBounds : null;
+      if (!box) return boxOf(node, frame);
+      const origin = frame.absoluteTransform;
+      return { x: box.x - origin[0][2], y: box.y - origin[1][2], w: box.width, h: box.height };
+    } catch (e) {
+      return boxOf(node, frame);
+    }
   }
   function moveBoxTo(node, frame, x, y) {
-    const now = boxOf(node, frame);
-    node.x += x - now.x;
-    node.y += y - now.y;
+    if (!nodeIsLive(node) || !nodeIsLive(frame)) return;
+    try {
+      const now = boxOf(node, frame);
+      node.x += x - now.x;
+      node.y += y - now.y;
+    } catch (e) {
+    }
   }
   function flattenRotation(frame) {
-    if (Math.abs(frame.rotation) < 0.01) return frame;
-    const parent = frame.parent;
-    const bounds = frame.absoluteBoundingBox;
-    if (!parent || !bounds) return frame;
-    const abs = frame.absoluteTransform;
+    const rotation = readRotation(frame);
+    if (rotation == null || Math.abs(rotation) < 0.01 || !nodeIsLive(frame)) return frame;
+    let parent;
+    let bounds;
+    let abs;
+    try {
+      parent = frame.parent;
+      bounds = frame.absoluteBoundingBox;
+      abs = frame.absoluteTransform;
+    } catch (e) {
+      return frame;
+    }
+    if (!parent || !bounds || !nodeIsLive(frame)) return frame;
     const flat = figma.createFrame();
     parent.appendChild(flat);
     flat.name = frame.name;
     flat.resizeWithoutConstraints(Math.max(1, bounds.width), Math.max(1, bounds.height));
-    const parentAbs = "absoluteTransform" in parent ? parent.absoluteTransform : [[1, 0, 0], [0, 1, 0]];
+    const parentAbs = "absoluteTransform" in parent && nodeIsLive(parent) ? parent.absoluteTransform : [[1, 0, 0], [0, 1, 0]];
     const local = mul(inv(parentAbs), [[1, 0, bounds.x], [0, 1, bounds.y]]);
     flat.x = local[0][2];
     flat.y = local[1][2];
@@ -2189,30 +2680,48 @@ ${settings.model}`;
       return paint;
     });
     for (const child of [...frame.children]) {
-      const t = child.absoluteTransform;
-      flat.appendChild(child);
-      child.relativeTransform = [
-        [t[0][0], t[0][1], t[0][2] - bounds.x],
-        [t[1][0], t[1][1], t[1][2] - bounds.y]
-      ];
+      if (!nodeIsLive(child)) continue;
+      let t;
+      try {
+        t = child.absoluteTransform;
+      } catch (e) {
+        continue;
+      }
+      if (!nodeIsLive(child)) continue;
+      try {
+        flat.appendChild(child);
+        if (!nodeIsLive(child)) continue;
+        child.relativeTransform = [
+          [t[0][0], t[0][1], t[0][2] - bounds.x],
+          [t[1][0], t[1][1], t[1][2] - bounds.y]
+        ];
+      } catch (e) {
+      }
     }
-    frame.remove();
+    if (nodeIsLive(frame)) frame.remove();
     return flat;
   }
   function isLogoMark(name) {
     return /heart/i.test(name);
   }
   function prepareCopy(frame) {
+    if (!nodeIsLive(frame)) return frame;
     const flat = flattenRotation(frame);
+    if (!nodeIsLive(flat)) return flat;
     for (const child of [...flat.children]) {
+      if (!nodeIsLive(child)) continue;
       if (child.type !== "GROUP" || roleFromName(child.name) !== "logo") continue;
-      if (!child.children.some((inner) => isLogoMark(inner.name))) continue;
-      figma.ungroup(child);
+      if (!child.children.some((inner) => nodeIsLive(inner) && isLogoMark(inner.name))) continue;
+      try {
+        figma.ungroup(child);
+      } catch (e) {
+      }
     }
     collapseDoubleSpaces(flat);
     return flat;
   }
   function collapseDoubleSpaces(frame) {
+    if (!nodeIsLive(frame)) return;
     const nodes = frame.findAll((node) => node.type === "TEXT");
     for (const node of nodes) collapseSpaces(node);
   }
@@ -2287,7 +2796,7 @@ ${settings.model}`;
           kind: "ai-mp4",
           note: deliveryNote(
             format,
-            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0437\u0430\u043A\u0430\u0434\u0440\u043E\u0432\u044B\u0439 \u0433\u043E\u043B\u043E\u0441. \u0421\u0446\u0435\u043D\u0430\u0440\u0438\u0439 \u2014 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u0447\u0435\u0441\u0442\u0432\u0430 \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438, \u043D\u0435 \u043E\u0444\u0444\u0435\u0440 \xAB140 \u0434\u043D\u0435\u0439\xBB. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
+            "\u0411\u0435\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0438 \u043C\u0430\u0440\u043A\u0438\u0440\u043E\u0432\u043A\u0438. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043A\u0430\u043A \u0432 Master_KK-140day, 5 \u0441. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043D\u0435 \u043E\u0431\u0440\u0435\u0437\u0430\u0435\u0442\u0441\u044F. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
           )
         }
       ];
@@ -2362,6 +2871,10 @@ ${settings.model}`;
   }
   function filmStatus(input) {
     const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+    if (input.layout) {
+      const playback = input.motionOk ? AI_LAYOUT_PLAYBACK : AI_LAYOUT_PLAYBACK.replace(AI_PLAY_GESTURE, gesture);
+      return { playback, gesture };
+    }
     const place = `AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB.`;
     const reason = input.failure.replace(/\s+/g, " ").trim();
     if (input.ready > 0 && !reason) {
@@ -2376,64 +2889,147 @@ ${settings.model}`;
     if (input.motionOk) return { playback: `${gap} ${gesture}`, gesture };
     return { playback: `${gap} ${place} ${gesture}`, gesture };
   }
+  function masterMotionAfterGeneratorFailure(failure, placed, total) {
+    const text = failure.replace(/\s+/g, " ").trim();
+    if (!text) return false;
+    const count = Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+    const done = Number.isFinite(placed) && placed > 0 ? Math.floor(placed) : 0;
+    if (count > 0 && done >= count) return false;
+    return true;
+  }
+  function masterLayoutAfterGeneratorStatus(input) {
+    const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+    const label = input.label.replace(/\s+/g, " ").trim() || "\u0413\u0435\u043D\u0435\u0440\u0430\u0442\u043E\u0440";
+    const failure = input.failure.replace(/\s+/g, " ").trim();
+    const blocked = /content moderation|модерац|blocked this request/i.test(failure);
+    const http = /HTTP\s+\d{3}/.exec(failure);
+    const done = Number.isFinite(input.placed) && input.placed > 0 ? Math.floor(input.placed) : 0;
+    const total = Number.isFinite(input.total) && input.total > 0 ? Math.floor(input.total) : 0;
+    const head = done > 0 && total > 0 ? `${label}: \u0433\u043E\u0442\u043E\u0432\u043E ${done} \u0438\u0437 ${total}, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0448\u043E\u0442\u044B \u0441\u043E\u0431\u0440\u0430\u043D\u044B \u0438\u0437 \u043C\u0430\u0441\u0442\u0435\u0440\u0430${blocked ? ", \u0437\u0430\u043F\u0440\u043E\u0441 \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u043C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430" : ""}.` : blocked ? `${label} \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u043C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430${http ? ` (${http[0]})` : ""}.` : `${label} \u043D\u0435 \u043F\u043E\u0441\u0442\u0430\u0432\u0438\u043B \u043A\u0430\u0434\u0440\u044B.`;
+    const video = "\u041A\u0440\u0435\u0434\u0438\u0442\u044B \u043D\u0430 \u0432\u0438\u0434\u0435\u043E \u043D\u0435 \u0441\u043F\u0438\u0441\u0430\u043D\u044B: \u0440\u043E\u043B\u0438\u043A \u043D\u0435 \u0437\u0430\u043A\u0430\u0437\u044B\u0432\u0430\u043B\u0441\u044F.";
+    const film = "\u041D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion \u2014 \u0440\u043E\u043B\u0438\u043A \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail1: \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435.";
+    const detail = blocked || done > 0 ? "" : failure;
+    const tail = `${film} ${gesture}`;
+    const body = [head, video, detail].filter(Boolean).join(" ");
+    const room = 760 - tail.length - 1;
+    const clipped = room > 40 && body.length > room ? `${body.slice(0, room - 1)}\u2026` : body;
+    return `${clipped} ${tail}`.replace(/\s+/g, " ").trim();
+  }
   var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
+  var AI_LAYOUT_PLAYBACK = `\u0420\u043E\u043B\u0438\u043A \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u043A\u0435\u0442\u0430 KV_Trail / KV_Trail1 \u043F\u043E Master_KK-140day: 5 \u0441, \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043C\u043E\u043D\u0435\u0442\u044B, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430: \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430 \xAB\u0420\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u043A\u0430\u0434\u0440\u044B Nano Banana\xBB. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
   var AI_FILM_JSON = `
 {
   "width": 1080,
   "height": 1920,
   "maxSec": 10,
   "maxMb": 50,
-  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
-  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
-  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
-  "logoFromSec": 8.7,
+  "character": "the same whole Ozon Bank credit card, uncropped, with two ruble coins and a blue spiral",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, vertical 9:16, blue and purple gradient, Ozon Bank blue #005AFF and deep blue #001EBE, green backdrop #9BF050, a small heart accent #FF0078",
+  "negative": "text, letters, logos, watermark, cropped card, cut-off card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 0,
   "shots": [
     {
       "index": 1,
-      "durationSec": 2.6,
-      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u0437\u0430\u0434\u0438, \u0442\u0438\u0445\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430",
-      "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
-      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
+      "durationSec": 0.6,
+      "angle": "\u0412\u0445\u043E\u0434: \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0438 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0441\u043F\u0440\u0430\u0432\u0430",
+      "action": "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \xABozon \u0431\u0430\u043D\u043A\xBB \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435. \u041F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB. \u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C, \u043C\u0435\u043D\u044C\u0448\u0435 \u0438 \u043F\u0440\u0430\u0432\u0435\u0435, \u043C\u043E\u043D\u0435\u0442\u044B \u0441\u043F\u0440\u0430\u0432\u0430 \u0441\u0432\u0435\u0440\u0445\u0443, \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043D\u0438\u0436\u0435.",
+      "prompt": "Opening of the vertical Ozon Bank credit-card key visual. The bank mark is already at the top and the legal block is already at the bottom. The headline is appearing. A whole uncropped purple credit card is smaller and sits to the right. Two ruble coins are arriving at the upper right. The green backdrop comes in from the right and the blue spiral is still low."
     },
     {
       "index": 2,
-      "durationSec": 1,
-      "angle": "\u0422\u0440\u0438 \u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438 \u0441\u0437\u0430\u0434\u0438, \u043F\u0430\u043B\u043E\u0447\u043A\u0430",
-      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
-      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
+      "durationSec": 0.6,
+      "angle": "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432\u0441\u0442\u0430\u0451\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB",
+      "action": "\u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0438 \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432 \u043A\u0430\u0434\u0440\u0435. \u041D\u0430 \u043D\u0435\u0439 \u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u041C\u043E\u043D\u0435\u0442\u044B \u0441\u0430\u0434\u044F\u0442\u0441\u044F \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0438\u0439 \u043F\u0440\u0430\u0432\u044B\u0439 \u043A\u0440\u0430\u0439, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u0434\u043E\u0445\u043E\u0434\u044F\u0442 \u0434\u043E \u0441\u0432\u043E\u0438\u0445 \u043C\u0435\u0441\u0442. \u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043E\u0441\u0442\u0430\u0451\u0442\u0441\u044F.",
+      "prompt": "The same whole credit card grows toward its final size and stays fully inside the frame. The 3D 140-day offer is readable on the card. Two ruble coins settle on the upper right of the card. The green backdrop and the blue spiral reach their places. The headline stays."
     },
     {
       "index": 3,
-      "durationSec": 2.5,
-      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u043A\u0443\u043F\u043E\u043B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442",
-      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
-      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
-    },
-    {
-      "index": 4,
-      "durationSec": 2.4,
-      "angle": "\u0428\u0438\u0440\u0435, \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430",
-      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
-      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
-    },
-    {
-      "index": 5,
-      "durationSec": 1.5,
-      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430 \u043D\u0430 \u0441\u0438\u043D\u0435\u043C, \u0443\u043B\u044B\u0431\u043A\u0430",
-      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
-      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
-      "lockup": "Ozon \u0411\u0430\u043D\u043A"
+      "durationSec": 3.8,
+      "angle": "\u0423\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435 \u0434\u043E 5 \u0441\u0435\u043A\u0443\u043D\u0434",
+      "action": "\u041A\u0430\u0434\u0440 \u0434\u0435\u0440\u0436\u0438\u0442\u0441\u044F \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u043F\u044F\u0442\u0438 \u0441\u0435\u043A\u0443\u043D\u0434. \u041A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0430\u044F \u0438 \u043D\u0430 \u043C\u0435\u0441\u0442\u0435. \u041C\u043E\u043D\u0435\u0442\u044B \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u0441\u043B\u0435\u0433\u043A\u0430 \u0434\u044B\u0448\u0430\u0442. \u0422\u0435\u043A\u0441\u0442 \u043D\u0435 \u0441\u043C\u0435\u043D\u044F\u0435\u0442\u0441\u044F: \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB.",
+      "prompt": "Hold the settled key visual through the rest of the five-second film. The whole credit card stays inside the frame. The coins and the blue spiral drift a little. The headline and the 140-day offer stay. No end card."
     }
   ],
   "cues": [
-    { "startSec": 0.2, "endSec": 2.45, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
-    { "startSec": 2.6, "endSec": 5.5, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
-    { "startSec": 5.55, "endSec": 8.35, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
-    { "startSec": 8.4, "endSec": 9.95, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
+    { "startSec": 0.08, "endSec": 0.62, "text": "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430" },
+    { "startSec": 0.62, "endSec": 5, "text": "\u0434\u043E 140 \u0434\u043D\u0435\u0439" }
   ]
 }
 `;
   var AI_FILM = JSON.parse(AI_FILM_JSON);
+  var KV_MOTION = {
+    1: {
+      backdrop: { cx: 0.56, cy: 0.5, scale: 1.06 },
+      card: { cx: 0.62, cy: 0.56, scale: 0.72 },
+      coins: { cx: 0.74, cy: 0.32, scale: 0.55 },
+      spiral: { cx: 0.5, cy: 0.68, scale: 0.55 }
+    },
+    2: {
+      backdrop: { cx: 0.52, cy: 0.5, scale: 1.02 },
+      card: { cx: 0.52, cy: 0.52, scale: 0.9 },
+      coins: { cx: 0.68, cy: 0.34, scale: 0.82 },
+      spiral: { cx: 0.48, cy: 0.58, scale: 0.82 }
+    },
+    3: {
+      backdrop: { cx: 0.5, cy: 0.5, scale: 1 },
+      card: { cx: 0.5, cy: 0.5, scale: 1 },
+      coins: { cx: 0.64, cy: 0.36, scale: 1 },
+      spiral: { cx: 0.5, cy: 0.5, scale: 1 }
+    }
+  };
+  function kvLayerRole(name) {
+    const normalized = name.trim().toLowerCase().replace(/ё/g, "\u0435");
+    if (/спирал|spiral/.test(normalized)) return "spiral";
+    if (/монет|coin/.test(normalized)) return "coins";
+    if (/подлож|backdrop|задник/.test(normalized)) return "backdrop";
+    if (/(^|[\s._-])140|карточ|\bcard\b|(^|[\s._-])kv([\s._-]|$)/.test(normalized)) return "card";
+    return null;
+  }
+  function kvMotionPlace(shotIndex, role) {
+    var _a;
+    const shot = (_a = KV_MOTION[shotIndex]) != null ? _a : KV_MOTION[1];
+    return shot[role];
+  }
+  function turnedSize(width, height, rotation = 0) {
+    if (!(width > 0) || !(height > 0)) return { width: 0, height: 0 };
+    const quarter = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+    return quarter ? { width: height, height: width } : { width, height };
+  }
+  function filmMasterPick(masters) {
+    let portrait = -1;
+    let namedPortrait = -1;
+    let namedVertical = -1;
+    masters.forEach((master, index) => {
+      var _a;
+      const size = turnedSize(master.width, master.height, (_a = master.rotation) != null ? _a : 0);
+      if (!(size.width > 0) || !(size.height > 0)) return;
+      if (contractorMasterKind(master.name) === "vertical" && namedVertical < 0) namedVertical = index;
+      if (size.height > size.width) {
+        if (portrait < 0) portrait = index;
+        if (contractorMasterKind(master.name) === "vertical" && namedPortrait < 0) namedPortrait = index;
+      }
+    });
+    if (namedPortrait >= 0) return namedPortrait;
+    if (portrait >= 0) return portrait;
+    return namedVertical;
+  }
+  function placeFilmPlate(masterW, masterH, frameW, frameH, rotation = 0) {
+    const visual = turnedSize(masterW, masterH, rotation);
+    const vw = Math.max(1, visual.width);
+    const vh = Math.max(1, visual.height);
+    const frameWidth = Math.max(1, frameW);
+    const frameHeight = Math.max(1, frameH);
+    const k = Math.max(frameWidth / vw, frameHeight / vh);
+    const w = vw * k;
+    const h = vh * k;
+    return {
+      k,
+      w,
+      h,
+      x: (frameWidth - w) / 2,
+      y: (frameHeight - h) / 2
+    };
+  }
   function totalDurationSec(shots = AI_FILM.shots) {
     return Math.round(shots.reduce((sum, shot) => sum + shot.durationSec, 0) * 1e3) / 1e3;
   }
@@ -2467,22 +3063,23 @@ ${settings.model}`;
         name: "\u0444\u043E\u043D",
         kind: "plate",
         z: PARALLAX.farZ,
-        prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes."
+        prompt: "Blue and purple gradient field of the Ozon Bank key visual. Remove the credit card, the coins and the spiral completely and fill those places with the same gradient. Leave the top and the bottom of the frame clear. No card and no coins."
       },
       {
         id: "L2",
-        name: "\u043A\u0443\u043F\u044E\u0440\u044B",
+        name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
         kind: "rgba",
-        z: PARALLAX.midZ,
-        prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room."
+        z: PARALLAX.heroZ,
+        prompt: "Only the whole purple Ozon Bank credit card, smaller and toward the right, uncropped, with the 3D 140-day offer still arriving. No coins, no spiral and no gradient."
       },
       {
         id: "L3",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        name: "\u043C\u043E\u043D\u0435\u0442\u044B",
         kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room."
+        z: PARALLAX.nearZ,
+        bobY: 6,
+        bobYFreq: 2,
+        prompt: "Only two silver ruble coins at the upper right, still arriving. No card and no gradient."
       }
     ],
     2: [
@@ -2491,24 +3088,30 @@ ${settings.model}`;
         name: "\u0444\u043E\u043D",
         kind: "plate",
         z: PARALLAX.farZ,
-        prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark."
+        prompt: "The same blue and purple gradient with the green rounded backdrop shapes behind the card. Remove the credit card, the coins and the spiral and fill those places with the gradient and the green shapes. No card and no coins."
       },
       {
         id: "L2",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
         kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room."
+        z: PARALLAX.midZ,
+        prompt: "Only the whole purple credit card, nearly full size and fully inside the frame, with the 3D 140-day offer readable. No coins, no spiral and no backdrop."
       },
       {
         id: "L3",
-        name: "\u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+        name: "\u043C\u043E\u043D\u0435\u0442\u044B",
+        kind: "rgba",
+        z: PARALLAX.heroZ,
+        bobY: 4,
+        bobYFreq: 2,
+        prompt: "Only two silver ruble coins resting on the upper right of where the card sits. No card and no backdrop."
+      },
+      {
+        id: "L4",
+        name: "\u0441\u043F\u0438\u0440\u0430\u043B\u044C",
         kind: "rgba",
         z: PARALLAX.nearZ,
-        bobY: 5,
-        bobYFreq: 2,
-        prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room."
+        prompt: "Only the blue spiral rising into the lower part of the frame. No card, no coins and no backdrop."
       }
     ],
     3: [
@@ -2517,72 +3120,32 @@ ${settings.model}`;
         name: "\u0444\u043E\u043D",
         kind: "plate",
         z: PARALLAX.farZ,
-        prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass."
+        prompt: "The settled blue and purple gradient with the green backdrop shapes. Remove the credit card, the coins and the spiral and fill those places with the same gradient. No card and no coins."
       },
       {
         id: "L2",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
-        kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room."
-      },
-      {
-        id: "L3",
-        name: "\u043A\u0443\u043F\u043E\u043B",
-        kind: "rgba",
-        z: PARALLAX.nearZ,
-        prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room."
-      }
-    ],
-    4: [
-      {
-        id: "L1",
-        name: "\u0444\u043E\u043D",
-        kind: "plate",
-        z: PARALLAX.farZ,
-        prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols."
-      },
-      {
-        id: "L2",
-        name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F",
+        name: "\u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430",
         kind: "rgba",
         z: PARALLAX.midZ,
-        hero: true,
-        prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room."
+        prompt: "Only the whole settled purple credit card, fully inside the frame, with the 3D 140-day offer. No coins, no spiral and no backdrop."
       },
       {
         id: "L3",
-        name: "\u043A\u0443\u043F\u043E\u043B",
+        name: "\u043C\u043E\u043D\u0435\u0442\u044B",
         kind: "rgba",
         z: PARALLAX.heroZ,
-        prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room."
+        bobY: 8,
+        bobYFreq: 2,
+        prompt: "Only two silver ruble coins drifting a little above the upper right of the card. No card and no backdrop."
       },
       {
         id: "L4",
-        name: "\u0437\u043D\u0430\u043A\u0438",
+        name: "\u0441\u043F\u0438\u0440\u0430\u043B\u044C",
         kind: "rgba",
         z: PARALLAX.nearZ,
-        bobY: 8,
-        bobYFreq: 2,
-        prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room."
-      }
-    ],
-    5: [
-      {
-        id: "L1",
-        name: "\u043F\u043E\u043B\u0435",
-        kind: "plate",
-        z: PARALLAX.farZ,
-        prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue."
-      },
-      {
-        id: "L2",
-        name: "\u0443\u043B\u044B\u0431\u043A\u0430",
-        kind: "rgba",
-        z: PARALLAX.heroZ,
-        hero: true,
-        prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background."
+        bobY: 5,
+        bobYFreq: 1,
+        prompt: "Only the blue spiral along the lower part of the frame, drifting a little. No card, no coins and no backdrop."
       }
     ]
   };
@@ -2658,18 +3221,17 @@ ${prompt}`;
     ]);
   }
   function filmAnimClips(film = AI_FILM) {
-    var _a;
     if (film.shots.length < 1) return [];
     const t = shotStarts(film);
     const clips = [];
     film.shots.forEach((shot, index) => {
-      var _a2;
-      const begin = (_a2 = t[index]) != null ? _a2 : 0;
+      var _a;
+      const begin = (_a = t[index]) != null ? _a : 0;
       for (const layer of depthLayers(shot)) {
         const locals = sampleLocals(shot.durationSec);
         const pose = (local) => {
-          var _a3, _b;
-          return parallaxPose(layer.z, local, (_a3 = layer.bobY) != null ? _a3 : 0, (_b = layer.bobYFreq) != null ? _b : 2);
+          var _a2, _b;
+          return parallaxPose(layer.z, local, (_a2 = layer.bobY) != null ? _a2 : 0, (_b = layer.bobYFreq) != null ? _b : 2);
         };
         const tracks = [
           ...scaleTracks(locals.map((local, step) => ({
@@ -2688,22 +3250,42 @@ ${prompt}`;
             ease: step === 0 ? "HOLD" : "LINEAR"
           })))
         ];
-        applyStoryMotion(tracks, shot.index, layer.id, begin, shot.durationSec);
+        applyStoryMotion(tracks, shot.index, layer.id);
         clips.push({ role: stillRole(shot.index, layer.id), tracks });
       }
     });
-    const card = (_a = t[Math.min(4, t.length - 1)]) != null ? _a : 0;
-    const from = film.logoFromSec;
-    const arrived = roundSec(from + 0.55);
     clips.push({
       role: "logo",
-      tracks: [
-        track("OPACITY", [
-          { t: card, value: 0, ease: "HOLD" },
-          { t: from, value: 0, ease: "HOLD" },
-          { t: arrived, value: 1, ease: "EASE_IN_AND_OUT" }
-        ])
-      ]
+      tracks: [track("OPACITY", [{ t: 0, value: 1, ease: "HOLD" }])]
+    });
+    const hold = film.shots.find((shot) => shot.index === 3);
+    if (hold) {
+      const begin = shotStartSec(hold, film.shots);
+      const end = roundSec(begin + hold.durationSec);
+      const mid = roundSec(begin + hold.durationSec * 0.5);
+      clips.push({
+        role: "kv-3-coins",
+        tracks: [track("TRANSLATION_Y", [
+          { t: begin, value: 0, ease: "HOLD" },
+          { t: mid, value: -12, ease: "EASE_IN_AND_OUT" },
+          { t: end, value: 4, ease: "EASE_IN_AND_OUT" }
+        ])]
+      });
+      clips.push({
+        role: "kv-3-spiral",
+        tracks: [track("TRANSLATION_Y", [
+          { t: begin, value: 6, ease: "HOLD" },
+          { t: end, value: -8, ease: "EASE_IN_AND_OUT" }
+        ])]
+      });
+    }
+    clips.push({
+      role: "kv-1-headline",
+      tracks: [track("OPACITY", [
+        { t: 0, value: 0, ease: "HOLD" },
+        { t: 0.08, value: 0, ease: "HOLD" },
+        { t: 0.5, value: 1, ease: "EASE_IN_AND_OUT" }
+      ])]
     });
     film.cues.forEach((cue, index) => {
       clips.push({
@@ -2790,43 +3372,15 @@ ${prompt}`;
       { property: "SCALE_Y", keys }
     ];
   }
-  function applyStoryMotion(tracks, shotIndex, layerId, begin, duration) {
-    const end = roundSec(begin + duration);
-    const at = (share) => roundSec(begin + Math.min(duration, Math.max(0, duration * share)));
-    if (shotIndex === 1 && layerId === "L2") {
-      const drop = tracks.find((item) => item.property === "TRANSLATION_Y");
-      if (drop) {
-        drop.keys = drop.keys.map((key, index, all) => {
-          const u = all.length <= 1 ? 1 : index / (all.length - 1);
-          const settle = -110 * (1 - Math.min(1, u / 0.5));
-          return __spreadProps(__spreadValues({}, key), { value: roundPx(key.value + settle) });
-        });
-      }
-    }
-    if (shotIndex === 2 && layerId === "L3") {
-      tracks.push(track("ROTATION", [
-        { t: begin, value: -40, ease: "HOLD" },
-        { t: at(0.12), value: -40, ease: "HOLD" },
-        { t: at(0.55), value: 25, ease: "EASE_IN_AND_OUT" },
-        { t: end, value: 18, ease: "EASE_IN_AND_OUT" }
-      ]));
-    }
-    if (shotIndex === 3 && layerId === "L3" || shotIndex === 5 && layerId === "L2") {
-      const growTo = shotIndex === 3 ? 1.32 : 1.12;
-      for (const item of tracks) {
-        if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
-        item.keys = item.keys.map((key, index, all) => {
-          const u = all.length <= 1 ? 1 : index / (all.length - 1);
-          return __spreadProps(__spreadValues({}, key), { value: roundScale(key.value * (1 + (growTo - 1) * u)) });
-        });
-      }
-    }
-    if (shotIndex === 4 && layerId === "L4") {
-      tracks.push(track("ROTATION", [
-        { t: begin, value: 28, ease: "HOLD" },
-        { t: at(0.45), value: -12, ease: "EASE_IN_AND_OUT" },
-        { t: end, value: 6, ease: "EASE_IN_AND_OUT" }
-      ]));
+  function applyStoryMotion(tracks, shotIndex, layerId) {
+    if (shotIndex !== 1 || layerId !== "L2") return;
+    const growTo = 1.22;
+    for (const item of tracks) {
+      if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
+      item.keys = item.keys.map((key, index, all) => {
+        const u = all.length <= 1 ? 1 : index / (all.length - 1);
+        return __spreadProps(__spreadValues({}, key), { value: roundScale(key.value * (1 + (growTo - 1) * Math.min(1, u))) });
+      });
     }
   }
   function tidy(points, limit = 10) {
@@ -2883,10 +3437,10 @@ ${prompt}`;
     const tenth = Math.floor(total % 1e3 / 100);
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
   }
-  function shotListText(deliveryFile, film = AI_FILM, missingKey = false) {
+  function shotListText(deliveryFile, film = AI_FILM, missingKey = false, layout = false) {
     const lines = [
       `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
-      `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.`,
+      `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0422\u0435\u043A\u0441\u0442 \u043A\u0430\u043A \u0432 Master_KK-140day. \u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442.`,
       "",
       "\u0428\u041E\u0422\u042B"
     ];
@@ -2897,15 +3451,19 @@ ${prompt}`;
       lines.push(shot.prompt);
       lines.push("");
     }
-    lines.push("\u0413\u041E\u041B\u041E\u0421 \u0417\u0410 \u041A\u0410\u0414\u0420\u041E\u041C (\u0441\u043F\u043E\u043A\u043E\u0439\u043D\u044B\u0439 \u0442\u0435\u043C\u043F, \u0431\u0435\u0437 \u0443\u0441\u043A\u043E\u0440\u0435\u043D\u0438\u044F)");
+    lines.push("\u0422\u0415\u041A\u0421\u0422 \u041D\u0410 \u042D\u041A\u0420\u0410\u041D\u0415");
     for (const cue of film.cues) lines.push(`${clock(cue.startSec)}\u2013${clock(cue.endSec)} ${cue.text}`);
     lines.push("");
-    lines.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441 ${film.logoFromSec} \u0441: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0437\u043D\u0430\u043A\u0430 \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430, \u0441\u043B\u0435\u0432\u0430 \u0441\u043D\u0438\u0437\u0443. \u0415\u0441\u043B\u0438 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430. \u041D\u0430 \u0441\u0438\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \u0431\u0435\u043B\u043E\u0435, \u043D\u0430 \u0442\u0451\u043F\u043B\u043E\u043C \u2014 \u0441\u0438\u043D\u0435\u0435.`);
+    lines.push("\u041B\u043E\u0433\u043E\u0442\u0438\u043F \xABozon \u0431\u0430\u043D\u043A\xBB \u0441\u0442\u043E\u0438\u0442 \u0441 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u043A\u0430\u0434\u0440\u0430: \u043E\u043D \u0443\u0436\u0435 \u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0435. \u0415\u0441\u043B\u0438 \u043A\u0430\u0434\u0440\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435\u0442 \u0438 \u0437\u043D\u0430\u043A\u0430 \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430.");
     lines.push("");
     lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE}`);
-    lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
-    if (missingKey) lines.push(AI_STILL_NEED_KEY);
-    lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 01.mp4\u201305.mp4> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
+    if (layout) {
+      lines.push("\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail \u0438\u043B\u0438 KV_Trail1: \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430, \u043C\u043E\u043D\u0435\u0442\u044B, \u0444\u043E\u043D \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043E\u0442 \u0448\u043E\u0442\u0430 \u043A \u0448\u043E\u0442\u0443, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043D\u0435 \u043E\u0431\u0440\u0435\u0437\u0430\u0435\u0442\u0441\u044F. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+    } else {
+      lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+      if (missingKey) lines.push(AI_STILL_NEED_KEY);
+    }
+    lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 \u0448\u043E\u0442\u043E\u0432> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
     return lines.join("\n").trim();
   }
 
@@ -2933,6 +3491,7 @@ ${prompt}`;
     const fonts = /* @__PURE__ */ new Map();
     const add = (font) => fonts.set(`${font.family}|${font.style}`, font);
     const visit = (node) => {
+      if (node.removed) return;
       if (node.type === "TEXT") {
         if (node.fontName === figma.mixed) {
           for (let index = 0; index < node.characters.length; index += 1) {
@@ -2943,7 +3502,9 @@ ${prompt}`;
         }
       }
       if ("children" in node) {
-        for (const child of node.children) visit(child);
+        for (const child of node.children) {
+          if (!child.removed) visit(child);
+        }
       }
     };
     for (const root of roots) visit(root);
@@ -3175,17 +3736,17 @@ ${prompt}`;
   // src/plugin/aiStoryboard.ts
   var WHITE = { r: 1, g: 1, b: 1 };
   var ROOM = "#F6F1E8";
-  function buildAiStoryboard(format, campaign, contractor, stills = /* @__PURE__ */ new Map(), missingKey = false, failure = "") {
+  function buildAiStoryboard(format, campaign, contractor, stills = /* @__PURE__ */ new Map(), missingKey = false, failure = "", layout = false) {
     const files = filesFor(format, campaign, contractor);
     const delivery = files[0];
     const stem = layerNameFor(files);
     const shots = AI_FILM.shots.map((shot) => {
       var _a;
-      return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : [], missingKey, failure);
+      return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : [], missingKey, failure, layout);
     });
-    return [wrapMotionStage(shots), drawShotList(stem, delivery.filename, missingKey)];
+    return [wrapMotionStage(shots, !layout), drawShotList(stem, delivery.filename, missingKey, layout)];
   }
-  function wrapMotionStage(shots) {
+  function wrapMotionStage(shots, showCues) {
     var _a, _b, _c, _d;
     const stage = figma.createFrame();
     figma.currentPage.appendChild(stage);
@@ -3204,12 +3765,14 @@ ${prompt}`;
       shot.y = 0;
       shot.setPluginData("mode", "motion");
     }
-    AI_FILM.cues.forEach((cue, index) => {
-      makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
-    });
+    if (showCues) {
+      AI_FILM.cues.forEach((cue, index) => {
+        makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
+      });
+    }
     return stage;
   }
-  function drawShot(format, shot, stem, deliveryFile, layers, missingKey, failure) {
+  function drawShot(format, shot, stem, deliveryFile, layers, missingKey, failure, layout) {
     const width = AI_FILM.width;
     const height = AI_FILM.height;
     const subtitle = shotSubtitle(shot);
@@ -3245,7 +3808,7 @@ ${prompt}`;
       ageMark: false
     }));
     if (hasStill) placeLayers(frame, layers, shot);
-    else paintNeedKey(frame, missingKey, failure);
+    else if (!layout) paintNeedKey(frame, missingKey, failure);
     return frame;
   }
   function paintShotSubtitle(frame) {
@@ -3283,7 +3846,7 @@ ${prompt}`;
       align: "CENTER"
     });
   }
-  function drawShotList(stem, deliveryFile, missingKey) {
+  function drawShotList(stem, deliveryFile, missingKey, layout) {
     const frame = figma.createFrame();
     figma.currentPage.appendChild(frame);
     frame.resize(960, 2680);
@@ -3292,7 +3855,7 @@ ${prompt}`;
     frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
     frame.setPluginData("pack", "shotlist");
     frame.setPluginData("deliveryFile", deliveryFile);
-    placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey), {
+    placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey, layout), {
       x: 48,
       y: 48,
       width: 864,
@@ -3401,7 +3964,9 @@ ${words.slice(best).join(" ")}`;
     var _a, _b;
     const hashes = /* @__PURE__ */ new Map();
     const total = AI_FILM.shots.length;
-    if (!settings.apiKey.trim()) return { hashes, needKey: true, ready: 0, stopped: false, failure: "" };
+    if (!settings.filmStills) return { hashes, needKey: false, ready: 0, stopped: false, failure: "" };
+    if (filmImageChoice(settings)) return { hashes, needKey: false, ready: 0, stopped: false, failure: "" };
+    if (!requestsPaidStills(settings)) return { hashes, needKey: true, ready: 0, stopped: false, failure: "" };
     const jobs = AI_FILM.shots.reduce((sum, shot) => {
       const layers = depthLayers(shot);
       return sum + layers.length + (layers.some((layer) => layer.kind === "rgba") ? 1 : 0);
@@ -3478,7 +4043,8 @@ ${words.slice(best).join(" ")}`;
           } else {
             noteFailure(where, made.failure);
             halted = true;
-            cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), settings.model, settings.size, settings.apiMode));
+            cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), `${settings.model}
+${resolveImageBaseUrl(settings)}`, settings.size, settings.apiMode));
           }
         }
         progress();
@@ -3516,14 +4082,17 @@ ${words.slice(best).join(" ")}`;
     return { hashes, needKey: false, ready, stopped, failure };
   }
   async function take(index, layerId, prompt, referenceBase64, settings, log, total) {
-    const key = filmStillCacheKey(index, layerId, prompt, settings.model, settings.size, settings.apiMode);
+    const route = resolveImageBaseUrl(settings);
+    const key = filmStillCacheKey(index, layerId, prompt, `${settings.model}
+${route}`, settings.size, settings.apiMode);
     const cached = cache.get(key);
     const line = `AI-\u0440\u043E\u043B\u0438\u043A, \u0448\u043E\u0442 ${index} \u0438\u0437 ${total}, ${layerId === "ref" ? "\u043E\u0431\u0449\u0438\u0439 \u043A\u0430\u0434\u0440" : layerId}`;
     if (cached) {
       log(`${line}: \u0443\u0436\u0435 \u0435\u0441\u0442\u044C, \u043F\u043E\u0432\u0442\u043E\u0440\u043D\u043E \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E.`);
       return { bytes: cached, fatal: false, failure: "" };
     }
-    log(`${line}: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442\u2026`);
+    const via = isOpenRouterHost(imageHostOf(route)) ? ` ${OPENROUTER_ROUTE_NOTE}` : "";
+    log(`${line}: Nano Banana \u0440\u0438\u0441\u0443\u0435\u0442\u2026${via}`);
     try {
       const image = await fetchGemini(settings, prompt, AI_STILL_RATIO, referenceBase64, (text) => {
         log(`${line}: ${scrub(text, settings.apiKey)}`);
@@ -3570,11 +4139,339 @@ ${words.slice(best).join(" ")}`;
     return clean.replace(/\s+/g, " ").trim().slice(0, 700);
   }
 
+  // src/plugin/filmImages.ts
+  var filmImageLimits = {
+    requestMs: 18e4
+  };
+  async function fetchFilmImage(settings, prompt, imageBase64, note, cancelled2) {
+    if (cancelled2()) throw new Error(shown(settings, "\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D."));
+    const choice = filmImageChoice(settings);
+    const request = buildFilmImageRequest(settings, prompt, imageBase64);
+    if (!request || !choice) {
+      throw new Error(requestsFilmImages(settings) ? shown(settings, "Seedream, Recraft \u0438 Flux \u0434\u043E\u0441\u0442\u0443\u043F\u043D\u044B \u043D\u0430 OpenRouter. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai (\u043E\u043D \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 sk-or-) \u0432 \u043F\u043E\u043B\u0435 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.") : shown(settings, "\u041C\u043E\u0434\u0435\u043B\u044C \u043A\u0430\u0440\u0442\u0438\u043D\u043E\u043A \u043D\u0435 \u0432\u044B\u0431\u0440\u0430\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D."));
+    }
+    const spec = FILM_IMAGE_MODELS[choice];
+    note(`\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 ${spec.label} (${spec.model}).`);
+    const payload = await postJson(settings, request);
+    const image = readFilmImage(payload);
+    if (!image) throw new Error(shown(settings, "\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438"));
+    if (image.kind === "foreign") {
+      throw new Error(shown(settings, "\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043F\u0440\u0438\u0448\u043B\u0430 \u0441\u0441\u044B\u043B\u043A\u043E\u0439 \u043D\u0435 \u043D\u0430 openrouter.ai, \u043F\u043B\u0430\u0433\u0438\u043D \u0435\u0451 \u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442"));
+    }
+    if (image.kind === "bytes") return decodeImage(image.data, settings);
+    return getImage(settings, image.url);
+  }
+  function shown(settings, detail) {
+    var _a;
+    const choice = filmImageChoice(settings);
+    const spec = choice ? FILM_IMAGE_MODELS[choice] : null;
+    const head = spec ? `\u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0448\u0451\u043B \u0432 ${spec.label} (${spec.model}).` : "\u0417\u0430\u043F\u0440\u043E\u0441 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.";
+    const root = (_a = seedanceApiRoot(settings)) != null ? _a : OPENROUTER_API_ROOT;
+    const clean = withRouteNote(redactSecret(detail, settings.apiKey), root);
+    const advice = explainGeminiFailure(clean);
+    const text = advice && !`${head} ${clean}`.includes(advice) ? `${head} ${clean} ${advice}` : `${head} ${clean}`;
+    return text.replace(/\s+/g, " ").trim().slice(0, 760);
+  }
+  async function postJson(settings, request) {
+    let response;
+    let text;
+    try {
+      response = await withTimeout2(
+        fetch(request.url, { method: "POST", headers: request.headers, body: request.body }),
+        filmImageLimits.requestMs,
+        "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043D\u0435 \u043F\u0440\u0438\u0448\u043B\u0430"
+      );
+      text = await withTimeout2(response.text(), filmImageLimits.requestMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 \u0441 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u043E\u0439 \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F");
+    } catch (error) {
+      throw new Error(shown(settings, networkText(error)));
+    }
+    if (!response.ok) throw new Error(shown(settings, formatApiError(response.status, text)));
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error(shown(settings, `\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status})`));
+    }
+  }
+  async function getImage(settings, url) {
+    let response;
+    let bytes;
+    try {
+      response = await withTimeout2(
+        fetch(url, {
+          method: "GET",
+          redirect: "manual",
+          headers: { Authorization: `Bearer ${settings.apiKey.trim()}` }
+        }),
+        filmImageLimits.requestMs,
+        "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0441 openrouter.ai \u043D\u0435 \u0441\u043A\u0430\u0447\u0430\u043B\u0430\u0441\u044C"
+      );
+      if (response.status >= 300 && response.status < 400) {
+        throw new Error("\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043E\u0442\u0434\u0430\u0451\u0442\u0441\u044F \u0440\u0435\u0434\u0438\u0440\u0435\u043A\u0442\u043E\u043C \u0441 openrouter.ai, \u043F\u043B\u0430\u0433\u0438\u043D \u0435\u0451 \u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442");
+      }
+      const buffer = await withTimeout2(response.arrayBuffer(), filmImageLimits.requestMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0430\u0441\u044C");
+      bytes = new Uint8Array(buffer);
+    } catch (error) {
+      throw new Error(shown(settings, networkText(error)));
+    }
+    if (!response.ok) throw new Error(shown(settings, formatApiError(response.status, bytesToText(bytes))));
+    if (bytes.length < 32) throw new Error(shown(settings, "\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u043C\u043E\u0434\u0435\u043B\u0438: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043A\u043E\u0440\u043E\u0447\u0435 32 \u0431\u0430\u0439\u0442"));
+    return bytes;
+  }
+  function decodeImage(data, settings) {
+    const clean = /\s/.test(data) ? data.replace(/\s+/g, "") : data;
+    let bytes;
+    try {
+      bytes = decodeBase64(clean);
+    } catch (error) {
+      throw new Error(shown(settings, `\u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0447\u0438\u0442\u0430\u0442\u044C: ${describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430"}`));
+    }
+    if (bytes.length < 32) throw new Error(shown(settings, "\u043F\u0443\u0441\u0442\u043E\u0439 \u043E\u0442\u0432\u0435\u0442 \u043C\u043E\u0434\u0435\u043B\u0438: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043A\u043E\u0440\u043E\u0447\u0435 32 \u0431\u0430\u0439\u0442"));
+    return bytes;
+  }
+  var BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  function decodeBase64(data) {
+    var _a, _b, _c, _d, _e;
+    const host = globalThis;
+    if ((_a = host.figma) == null ? void 0 : _a.base64Decode) return host.figma.base64Decode(data);
+    const clean = data.replace(/=+$/, "");
+    const out = [];
+    for (let index = 0; index < clean.length; index += 4) {
+      const a = BASE64_ALPHABET.indexOf((_b = clean[index]) != null ? _b : "");
+      const b = BASE64_ALPHABET.indexOf((_c = clean[index + 1]) != null ? _c : "");
+      const c = BASE64_ALPHABET.indexOf((_d = clean[index + 2]) != null ? _d : "");
+      const d = BASE64_ALPHABET.indexOf((_e = clean[index + 3]) != null ? _e : "");
+      if (a < 0 || b < 0) break;
+      const value = a << 18 | b << 12 | (c < 0 ? 0 : c) << 6 | (d < 0 ? 0 : d);
+      out.push(value >> 16 & 255);
+      if (c >= 0) out.push(value >> 8 & 255);
+      if (d >= 0) out.push(value & 255);
+    }
+    return Uint8Array.from(out);
+  }
+  function bytesToText(bytes) {
+    let text = "";
+    const step = 32768;
+    for (let index = 0; index < bytes.length; index += step) {
+      text += String.fromCharCode(...bytes.subarray(index, index + step));
+    }
+    return text;
+  }
+  function networkText(error) {
+    const raw = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+    return raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") || raw.includes("\u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442") || raw.includes("\u0440\u0435\u0434\u0438\u0440\u0435\u043A\u0442\u043E\u043C") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`;
+  }
+  function withTimeout2(work, ms, message) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(message)), ms);
+      work.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(new Error(describeThrown(error) || message));
+        }
+      );
+    });
+  }
+
+  // src/plugin/seedance.ts
+  var seedanceLimits = {
+    /** Пауза между опросами. В документации OpenRouter — 10–30 с. */
+    pollMs: 12e3,
+    /** Сколько раз опросить после приёма задания. 40 × 12 с — около восьми минут. */
+    pollTries: 40,
+    submitMs: 9e4,
+    downloadMs: 12e4
+  };
+  async function fetchSeedanceVideo(settings, imageBase64, note, cancelled2) {
+    var _a;
+    if (cancelled2()) throw new Error("\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u0432 Seedance \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.");
+    const request = buildSeedanceRequest(settings, imageBase64);
+    if (!request) {
+      throw new Error(requestsSeedance(settings) ? "Seedance \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 OpenRouter. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai (\u043E\u043D \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 sk-or-) \u0432 \u043F\u043E\u043B\u0435 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D." : "\u0413\u0430\u043B\u043A\u0430 \xAB\u0421\u043E\u0431\u0440\u0430\u0442\u044C \u0440\u043E\u043B\u0438\u043A \u0432 Seedance\xBB \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.");
+    }
+    note(`${SEEDANCE_SENT} \u041C\u043E\u0434\u0435\u043B\u044C ${SEEDANCE_MODEL}, \u043E\u0434\u0438\u043D \u043A\u043B\u0438\u043F ${SEEDANCE_DURATION_SEC} \u0441, 720p. \u042D\u0442\u043E \u043F\u043B\u0430\u0442\u043D\u043E\u0435 \u0432\u0438\u0434\u0435\u043E OpenRouter.`);
+    const root = (_a = seedanceApiRoot(settings)) != null ? _a : OPENROUTER_API_ROOT;
+    const submitted = await postJson2(settings, request);
+    let job = parseSeedanceJob(submitted);
+    if (!(job == null ? void 0 : job.id)) throw new Error(shown2(settings, "\u0432 \u043E\u0442\u0432\u0435\u0442\u0435 \u043D\u0435\u0442 \u0437\u0430\u0434\u0430\u043D\u0438\u044F Seedance"));
+    let tries = 0;
+    while (!isTerminal(job.status)) {
+      if (tries >= seedanceLimits.pollTries) {
+        throw new Error(shown2(settings, "\u041E\u0442\u0432\u0435\u0442 \u043D\u0435 \u043F\u0440\u0438\u0448\u0451\u043B \u0437\u0430 \u043E\u0442\u0432\u0435\u0434\u0451\u043D\u043D\u043E\u0435 \u0432\u0440\u0435\u043C\u044F. \u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0436\u0435 \u043C\u043E\u0433 \u0431\u044B\u0442\u044C \u043F\u0440\u0438\u043D\u044F\u0442 \u0438 \u0441\u043F\u0438\u0441\u0430\u043D: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 Activity \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+      }
+      tries += 1;
+      if (await sleep(seedanceLimits.pollMs, cancelled2)) {
+        throw new Error(shown2(settings, "\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u0443\u0436\u0435 \u043C\u043E\u0433 \u0431\u044B\u0442\u044C \u043F\u0440\u0438\u043D\u044F\u0442 \u0438 \u0441\u043F\u0438\u0441\u0430\u043D: \u043F\u0440\u043E\u0432\u0435\u0440\u044C\u0442\u0435 Activity \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+      }
+      const poll = seedancePollUrl(root, job);
+      if (!poll) throw new Error(shown2(settings, "\u0430\u0434\u0440\u0435\u0441 \u043E\u043F\u0440\u043E\u0441\u0430 \u0437\u0430\u0434\u0430\u043D\u0438\u044F \u0432\u0435\u0434\u0451\u0442 \u043D\u0435 \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+      note(`${SEEDANCE_SENT} \u0421\u0442\u0430\u0442\u0443\u0441: ${job.status}.`);
+      const next = parseSeedanceJob(await getJson(settings, poll));
+      if (!next) throw new Error(shown2(settings, "\u043E\u043F\u0440\u043E\u0441 \u0437\u0430\u0434\u0430\u043D\u0438\u044F \u0432\u0435\u0440\u043D\u0443\u043B \u043D\u0435 JSON"));
+      job = mergeJob(job, next);
+    }
+    if (job.status !== "completed") {
+      throw new Error(shown2(settings, job.error || `\u0441\u0442\u0430\u0442\u0443\u0441 ${job.status}`));
+    }
+    const download = seedanceDownloadUrl(root, job);
+    if (!download) {
+      throw new Error(shown2(settings, "\u0433\u043E\u0442\u043E\u0432\u043E\u0435 \u0432\u0438\u0434\u0435\u043E \u043B\u0435\u0436\u0438\u0442 \u043D\u0435 \u043D\u0430 openrouter.ai, \u043F\u043B\u0430\u0433\u0438\u043D \u0435\u0433\u043E \u043D\u0435 \u0441\u043A\u0430\u0447\u0438\u0432\u0430\u0435\u0442. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 MP4 \u0432 Activity \u043D\u0430 openrouter.ai. \u0412\u0438\u0434\u0435\u043E \u0432 \u043C\u0430\u043A\u0435\u0442 \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D\u043E."));
+    }
+    return getVideo(settings, download);
+  }
+  function mergeJob(prev, next) {
+    return {
+      id: next.id || prev.id,
+      status: next.status || prev.status,
+      pollingUrl: next.pollingUrl || prev.pollingUrl,
+      unsignedUrls: next.unsignedUrls.length > 0 ? next.unsignedUrls : prev.unsignedUrls,
+      error: next.error || prev.error
+    };
+  }
+  function isTerminal(status) {
+    return status === "completed" || status === "failed" || status === "cancelled" || status === "expired";
+  }
+  function shown2(settings, detail) {
+    var _a;
+    const root = (_a = seedanceApiRoot(settings)) != null ? _a : OPENROUTER_API_ROOT;
+    const clean = withRouteNote(redactSecret(detail, settings.apiKey), root);
+    const advice = explainGeminiFailure(clean);
+    const head = clean.startsWith(SEEDANCE_SENT) ? clean : `${SEEDANCE_SENT} ${clean}`;
+    const text = advice && !head.includes(advice) ? `${head} ${advice}` : head;
+    return text.replace(/\s+/g, " ").trim().slice(0, 760);
+  }
+  async function postJson2(settings, request) {
+    let response;
+    let text;
+    try {
+      response = await withTimeout3(
+        fetch(request.url, { method: "POST", headers: request.headers, body: request.body }),
+        seedanceLimits.submitMs,
+        "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: Seedance \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B \u0437\u0430\u0434\u0430\u043D\u0438\u0435"
+      );
+      text = await withTimeout3(response.text(), seedanceLimits.submitMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u0442\u0432\u0435\u0442 Seedance \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F");
+    } catch (error) {
+      throw new Error(shown2(settings, networkText2(error)));
+    }
+    if (!response.ok) throw new Error(shown2(settings, formatApiError(response.status, text)));
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error(shown2(settings, `\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status})`));
+    }
+  }
+  async function getJson(settings, url) {
+    let response;
+    let text;
+    try {
+      response = await withTimeout3(
+        fetch(url, { method: "GET", headers: { Authorization: `Bearer ${settings.apiKey.trim()}` } }),
+        seedanceLimits.submitMs,
+        "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u043F\u0440\u043E\u0441 Seedance \u043D\u0435 \u043E\u0442\u0432\u0435\u0442\u0438\u043B"
+      );
+      text = await withTimeout3(response.text(), seedanceLimits.submitMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u043E\u043F\u0440\u043E\u0441 Seedance \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u0441\u044F");
+    } catch (error) {
+      throw new Error(shown2(settings, networkText2(error)));
+    }
+    if (!response.ok) throw new Error(shown2(settings, formatApiError(response.status, text)));
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error(shown2(settings, `\u043E\u0442\u0432\u0435\u0442 \u043D\u0435 JSON (HTTP ${response.status})`));
+    }
+  }
+  async function getVideo(settings, url) {
+    let response;
+    let bytes;
+    try {
+      response = await withTimeout3(
+        fetch(url, { method: "GET", headers: { Authorization: `Bearer ${settings.apiKey.trim()}` } }),
+        seedanceLimits.downloadMs,
+        "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u0432\u0438\u0434\u0435\u043E Seedance \u043D\u0435 \u0441\u043A\u0430\u0447\u0430\u043B\u043E\u0441\u044C"
+      );
+      const buffer = await withTimeout3(response.arrayBuffer(), seedanceLimits.downloadMs, "\u0442\u0430\u0439\u043C\u0430\u0443\u0442: \u0432\u0438\u0434\u0435\u043E Seedance \u043D\u0435 \u0434\u043E\u0447\u0438\u0442\u0430\u043B\u043E\u0441\u044C");
+      bytes = new Uint8Array(buffer);
+    } catch (error) {
+      throw new Error(shown2(settings, networkText2(error)));
+    }
+    const type = contentType(response);
+    if (!response.ok || type.includes("json") || type.startsWith("text/")) {
+      const text = bytesToText2(bytes);
+      throw new Error(shown2(settings, response.ok ? `\u043E\u0442\u0432\u0435\u0442 \u0431\u0435\u0437 \u0432\u0438\u0434\u0435\u043E: ${text.slice(0, 240)}` : formatApiError(response.status, text)));
+    }
+    if (!type.startsWith("video/") && !isMp4(bytes)) {
+      throw new Error(shown2(settings, "\u043E\u0442\u0432\u0435\u0442 \u0431\u0435\u0437 \u0432\u0438\u0434\u0435\u043E"));
+    }
+    return bytes;
+  }
+  function contentType(response) {
+    var _a, _b;
+    const bag = response;
+    const listed = (_a = bag.headersObject) != null ? _a : {};
+    const key = Object.keys(listed).find((name) => name.toLowerCase() === "content-type");
+    if (key && listed[key]) return listed[key].toLowerCase();
+    if (bag.headers && typeof bag.headers.get === "function") return ((_b = bag.headers.get("content-type")) != null ? _b : "").toLowerCase();
+    return "";
+  }
+  function bytesToText2(bytes) {
+    let text = "";
+    const count = Math.min(bytes.length, 600);
+    for (let i = 0; i < count; i += 1) text += String.fromCharCode(bytes[i]);
+    return text;
+  }
+  function isMp4(bytes) {
+    return bytes.length >= 12 && bytes[4] === 102 && bytes[5] === 116 && bytes[6] === 121 && bytes[7] === 112;
+  }
+  function networkText2(error) {
+    const raw = describeThrown(error) || "\u043E\u0448\u0438\u0431\u043A\u0430 \u0431\u0435\u0437 \u0442\u0435\u043A\u0441\u0442\u0430";
+    return raw.includes("\u0442\u0430\u0439\u043C\u0430\u0443\u0442") ? raw : `\u0441\u0435\u0442\u044C: ${raw}`;
+  }
+  function sleep(ms, cancelled2) {
+    if (cancelled2()) return Promise.resolve(true);
+    if (ms <= 0) return Promise.resolve(cancelled2());
+    return new Promise((resolve) => {
+      const step = 250;
+      let left = ms;
+      const tick = () => {
+        if (cancelled2()) {
+          resolve(true);
+          return;
+        }
+        if (left <= 0) {
+          resolve(false);
+          return;
+        }
+        const slice = Math.min(step, left);
+        left -= slice;
+        setTimeout(tick, slice);
+      };
+      tick();
+    });
+  }
+  function withTimeout3(work, ms, message) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(message)), ms);
+      work.then(
+        (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        (error) => {
+          clearTimeout(timer);
+          reject(new Error(describeThrown(error)));
+        }
+      );
+    });
+  }
+
   // src/plugin/filmPlayback.ts
   var CUT = { type: "DISSOLVE", easing: { type: "LINEAR" }, duration: 0 };
   function applyFilmMotion(stage, shots) {
     var _a;
-    const ordered = shots.filter((frame) => frame.getPluginData("pack") === "frame" && frame.getPluginData("shot")).sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
+    const ordered = shots.filter((frame) => nodeIsLive(frame) && frame.getPluginData("pack") === "frame" && frame.getPluginData("shot")).sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
     if (ordered.length === 0) return "\u043D\u0435\u0442 \u0448\u043E\u0442\u043E\u0432 \u0440\u043E\u043B\u0438\u043A\u0430";
     let cursor = 0;
     const spans = ordered.map((frame, index) => {
@@ -3654,14 +4551,23 @@ ${words.slice(best).join(" ")}`;
   }
   function writeAnimClips(stage) {
     const clips = new Map(filmAnimClips().map((clip) => [clip.role, clip]));
-    const tagged = stage.findAll((node) => node.getPluginData("anim").length > 0);
+    if (!nodeIsLive(stage)) return;
+    const tagged = stage.findAll((node) => nodeIsLive(node) && node.getPluginData("anim").length > 0);
     for (const node of tagged) {
-      const clip = clips.get(node.getPluginData("anim"));
-      if (!clip) continue;
-      for (const item of clip.tracks) writeFloat(node, item.property, item.keys);
+      if (!nodeIsLive(node)) continue;
+      try {
+        const clip = clips.get(node.getPluginData("anim"));
+        if (!clip) continue;
+        for (const item of clip.tracks) {
+          if (!nodeIsLive(node)) break;
+          writeFloat(node, item.property, item.keys);
+        }
+      } catch (e) {
+      }
     }
   }
   function writeFloat(node, property, keys) {
+    if (!nodeIsLive(node)) return;
     const first = keys[0];
     if (!first) return;
     if (property === "OPACITY" && "opacity" in node) node.opacity = first.value;
@@ -3679,6 +4585,7 @@ ${words.slice(best).join(" ")}`;
   }
   var MOTION_PROPS = ["OPACITY", "TRANSLATION_X", "TRANSLATION_Y", "SCALE_X", "SCALE_Y", "ROTATION"];
   function clearMotionTree(node) {
+    if (!nodeIsLive(node)) return;
     for (const name of MOTION_PROPS) {
       try {
         node.removeManualKeyframeTrack({ type: "PROPERTY", name });
@@ -3686,12 +4593,14 @@ ${words.slice(best).join(" ")}`;
       }
     }
     if ("opacity" in node) node.opacity = 1;
-    if ("children" in node) {
-      for (const child of node.children) clearMotionTree(child);
+    if ("children" in node && nodeIsLive(node)) {
+      for (const child of [...node.children]) {
+        if (nodeIsLive(child)) clearMotionTree(child);
+      }
     }
   }
   async function linkFilmPrototype(frames) {
-    const ordered = frames.filter((frame) => frame.getPluginData("pack") === "frame" && frame.getPluginData("shot")).sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
+    const ordered = frames.filter((frame) => nodeIsLive(frame) && frame.getPluginData("pack") === "frame" && frame.getPluginData("shot")).sort((a, b) => Number(a.getPluginData("shot")) - Number(b.getPluginData("shot")));
     if (ordered.length === 0) return null;
     try {
       for (let index = 0; index < ordered.length - 1; index += 1) {
@@ -3718,7 +4627,8 @@ ${words.slice(best).join(" ")}`;
       for (const point of page.flowStartingPoints) {
         if (point.nodeId === first.id) continue;
         const node = await figma.getNodeByIdAsync(point.nodeId);
-        if (node) kept.push({ nodeId: point.nodeId, name: point.name });
+        if (skipMissingNode(point.nodeId, node ? { removed: node.removed } : null)) continue;
+        kept.push({ nodeId: point.nodeId, name: point.name });
       }
       page.flowStartingPoints = [{ nodeId: first.id, name: "AI-\u0440\u043E\u043B\u0438\u043A" }, ...kept];
       return null;
@@ -3929,6 +4839,7 @@ ${words.slice(best).join(" ")}`;
     const sized = root;
     const frame = typeof sized.width === "number" && typeof sized.height === "number" ? { w: sized.width, h: sized.height } : null;
     const visit = (node, depth) => {
+      if (node.removed) return;
       if (node !== root) {
         const role = roleOf(
           node.name,
@@ -3940,7 +4851,9 @@ ${words.slice(best).join(" ")}`;
         if (role && !found.has(role)) found.set(role, node);
       }
       if (depth >= 4 || !("children" in node)) return;
-      for (const child of node.children) visit(child, depth + 1);
+      for (const child of node.children) {
+        if (!child.removed) visit(child, depth + 1);
+      }
     };
     visit(root, 0);
     return found;
@@ -3951,15 +4864,16 @@ ${words.slice(best).join(" ")}`;
   }
   function describeSelection() {
     const page = figma.currentPage.name;
-    return figma.currentPage.selection.filter(isMasterNode).map((node) => describeMaster(node, page));
+    return figma.currentPage.selection.filter((node) => !node.removed && isMasterNode(node)).map((node) => describeMaster(node, page));
   }
   function describeMaster(node, page) {
     const slots = findSlots(node);
+    const seen = visualSize(node);
     return {
       id: node.id,
       name: node.name,
-      width: Math.round(node.width),
-      height: Math.round(node.height),
+      width: Math.round(seen.width > 0 ? seen.width : node.width),
+      height: Math.round(seen.height > 0 ? seen.height : node.height),
       mode: slotMode(slots),
       page,
       slots: ROLES.map((role) => {
@@ -3981,6 +4895,7 @@ ${words.slice(best).join(" ")}`;
       await page.loadAsync();
       const nodes = page.findAll((child) => isMasterNode(child));
       for (const node of nodes) {
+        if (node.removed || isPreviousPackNode(node)) continue;
         if (contractorMasterKind(node.name)) found.push(node);
       }
     }
@@ -4003,6 +4918,15 @@ ${words.slice(best).join(" ")}`;
     );
     const source = pageNote != null ? pageNote : picked.length === 0 ? DOCUMENT_MASTER_SOURCE : "";
     return { masters, source };
+  }
+  function isPreviousPackNode(node) {
+    let current = node;
+    while (current && current.type !== "PAGE" && current.type !== "DOCUMENT") {
+      if (current.removed) return true;
+      if ("getPluginData" in current && current.getPluginData("pack")) return true;
+      current = current.parent;
+    }
+    return false;
   }
   function pageOf(node) {
     let parent = node.parent;
@@ -4082,32 +5006,57 @@ ${words.slice(best).join(" ")}`;
     const contractor = request.contractor.trim();
     if (!campaign) throw new Error("\u041D\u0443\u0436\u043D\u043E \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435 \u043C\u0430\u043A\u0435\u0442\u0430");
     if (request.formats.length === 0) throw new Error("\u0412\u044B\u0431\u0435\u0440\u0438\u0442\u0435 \u0445\u043E\u0442\u044F \u0431\u044B \u043E\u0434\u0438\u043D \u0444\u043E\u0440\u043C\u0430\u0442");
-    const needsMaster = request.formats.some((format) => format.channel !== "ai");
+    const imageChoice = filmImageChoice(request.ai);
+    const layoutFilm = request.formats.some((format) => format.channel === "ai") && !imageChoice && (!request.ai.filmStills || request.ai.seedance);
+    const artMaster = request.formats.some((format) => format.channel !== "ai") || layoutFilm;
+    const needsMaster = artMaster || imageChoice !== null && request.formats.some((format) => format.channel === "ai");
     const masters = [];
     let source = "";
     if (needsMaster) {
       const selected = [];
+      const looked = /* @__PURE__ */ new Map();
+      const flags = /* @__PURE__ */ new Map();
       for (const id of request.masterIds) {
         const node = await figma.getNodeByIdAsync(id);
-        if (node && node.type !== "DOCUMENT" && node.type !== "PAGE" && isMasterNode(node)) selected.push(node);
+        if (!node || node.type === "DOCUMENT" || node.type === "PAGE" || !isMasterNode(node)) {
+          flags.set(id, null);
+          continue;
+        }
+        flags.set(id, node.removed ? { removed: true } : { removed: false, packed: isPreviousPackNode(node) });
+        if (!node.removed) looked.set(id, node);
+      }
+      for (const id of keepLiveIds(request.masterIds, flags)) {
+        const node = looked.get(id);
+        if (node && isMasterNode(node) && nodeIsLive(node)) selected.push(node);
       }
       const resolved = await resolveMasters(selected);
       masters.push(...resolved.masters);
       source = resolved.source;
-      if (masters.length === 0) throw new Error(NO_CONTRACTOR_MASTERS);
+      if (masters.length === 0 && artMaster) throw new Error(NO_CONTRACTOR_MASTERS);
     }
     if (request.formats.some((format) => format.channel === "digital") && !contractor) {
       throw new Error("\u0414\u043B\u044F digital \u043D\u0443\u0436\u043D\u043E \u0438\u043C\u044F \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A\u0430: \u043E\u043D\u043E \u0441\u0442\u0430\u043D\u043E\u0432\u0438\u0442\u0441\u044F \u043F\u0430\u043F\u043A\u043E\u0439 \u0438 \u043F\u0440\u0435\u0444\u0438\u043A\u0441\u043E\u043C \u0444\u0430\u0439\u043B\u0430");
     }
-    const named = masters.some((master) => master.children.some((child) => roleFromName(child.name)));
-    await loadTreeFonts(masters);
-    await loadBrandFonts();
     const page = await ensurePage();
     clearPack(page);
+    if (masters.length > 0) {
+      const kept = await dropStaleMasters(masters);
+      if (kept.length !== masters.length) {
+        const again = await resolveMasters(kept);
+        const fresh = again.masters.filter((node) => nodeIsLive(node) && !isPreviousPackNode(node));
+        masters.splice(0, masters.length, ...fresh);
+        if (again.source) source = again.source;
+      } else {
+        masters.splice(0, masters.length, ...kept);
+      }
+    }
+    const named = masters.some((master) => nodeIsLive(master) && master.children.some((child) => nodeIsLive(child) && roleFromName(child.name)));
+    await loadTreeFonts(masters.filter((node) => nodeIsLive(node)));
+    await loadBrandFonts();
     page.setPluginData("campaign", campaign);
     page.setPluginData("contractor", contractor);
     const warnings = [];
-    if (needsMaster && !named) {
+    if (masters.length > 0 && !named) {
       warnings.push("\u0421\u043B\u043E\u0438 \u043D\u0435 \u043D\u0430\u0437\u0432\u0430\u043D\u044B. \u041C\u0430\u0441\u0448\u0442\u0430\u0431 \u0438 \u0434\u043E\u0440\u0438\u0441\u043E\u0432\u043A\u0430 \u0441\u0440\u0430\u0431\u043E\u0442\u0430\u044E\u0442, \u043D\u043E \u043F\u0440\u043E\u0432\u0435\u0440\u043A\u0430 \u043D\u0435 \u043E\u0442\u043B\u0438\u0447\u0438\u0442 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u043E\u0442 \u0444\u043E\u043D\u0430. \u041D\u0430\u0437\u043E\u0432\u0438\u0442\u0435 \u0441\u043B\u043E\u0438 \u0438\u043B\u0438 \u043F\u043E\u043C\u0435\u0442\u044C\u0442\u0435 #bg \u0438 #fix.");
     }
     const grouped = /* @__PURE__ */ new Map();
@@ -4121,6 +5070,12 @@ ${words.slice(best).join(" ")}`;
     let filmMissingKey = false;
     let filmReadyShots = 0;
     let filmFailure = "";
+    let seedancePlayback = "";
+    let seedanceOnce = false;
+    let imagePlayback = "";
+    let imageOnce = false;
+    let imageOutcome = null;
+    let keptMasterAfterGenerator = null;
     let playback = "";
     let gesture = "";
     const filmRuns = [];
@@ -4138,7 +5093,8 @@ ${words.slice(best).join(" ")}`;
             warnings.push(`${label}: \u0432 \u0422\u0417 \u043A\u0430\u0434\u0440 1080\xD71920. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB \u0441\u043E\u0431\u0440\u0430\u043D \u0432 \u044D\u0442\u043E\u043C \u0440\u0430\u0437\u043C\u0435\u0440\u0435.`);
           }
         }
-        const stillRun = await loadFilmStills(request.ai, postLog, () => cancelled);
+        const useLayout = !imageChoice && (!request.ai.filmStills || request.ai.seedance);
+        const stillRun = imageChoice || request.ai.seedance ? { hashes: /* @__PURE__ */ new Map(), needKey: false, ready: 0, stopped: false, failure: "" } : requestsPaidStills(request.ai) || request.ai.filmStills ? await loadFilmStills(request.ai, postLog, () => cancelled) : { hashes: /* @__PURE__ */ new Map(), needKey: false, ready: 0, stopped: false, failure: "" };
         if (stillRun.needKey) filmMissingKey = true;
         if (!filmFailure && stillRun.failure) filmFailure = stillRun.failure;
         if (stillRun.needKey && !notedFilmKey) {
@@ -4147,13 +5103,69 @@ ${words.slice(best).join(" ")}`;
           if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
         }
         filmReadyShots = Math.max(filmReadyShots, stillRun.ready);
-        const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes, stillRun.needKey, stillRun.failure);
+        const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes, stillRun.needKey, stillRun.failure, useLayout);
         const stage = board.find((node) => node.getPluginData("pack") === "motion");
         const shots = (stage ? stage.children : board).filter(
-          (node) => node.type === "FRAME" && node.getPluginData("pack") === "frame"
+          (node) => nodeIsLive(node) && node.type === "FRAME" && node.getPluginData("pack") === "frame"
         );
+        let layoutMaster = "";
+        let placedPlate = false;
+        let filmMaster = null;
+        if (useLayout && masters.length > 0 && shots.length > 0) {
+          filmMaster = chooseFilmMaster(masters);
+          const master2 = filmMaster;
+          if (master2) {
+            layoutMaster = master2.name;
+            for (const shot of shots) {
+              if (!nodeIsLive(shot)) continue;
+              try {
+                placeKvMotion(shot, master2, Number(shot.getPluginData("shot")));
+                if (!nodeIsLive(shot)) continue;
+                shot.setPluginData("sourceMaster", master2.name);
+                shot.setPluginData("hasArt", "1");
+                placedPlate = true;
+              } catch (error) {
+                warnings.push(`\u041A\u0430\u0434\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0438\u0437 \xAB${master2.name}\xBB: ${error instanceof Error ? error.message : String(error)}`);
+              }
+            }
+          }
+        } else if (imageChoice && masters.length > 0) {
+          filmMaster = chooseFilmMaster(masters);
+        }
         const last = shots[shots.length - 1];
-        if (last) {
+        if (last && !placedPlate && !imageChoice) {
+          try {
+            const placed = await placeClosingLogo(last);
+            postLog(placed === "wordmark" ? "\u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430: \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430." : "\u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u0442\u043E\u0438\u0442 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430.");
+          } catch (error) {
+            warnings.push(`\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u0433\u043E \u043A\u0430\u0434\u0440\u0430: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+        if (!imageChoice && request.ai.seedance && !seedanceOnce) {
+          seedanceOnce = true;
+          seedancePlayback = await runSeedanceFilm(request.ai, stage, filmMaster, board, () => cancelled);
+        }
+        if (imageChoice && !imageOnce) {
+          imageOnce = true;
+          imageOutcome = await runFilmImages(request.ai, shots, filmMaster, board, () => cancelled);
+          imagePlayback = imageOutcome.text;
+        }
+        let restoredMaster = false;
+        if (!useLayout && imageOutcome && imageOutcome.failed && filmMaster && stage && masterMotionAfterGeneratorFailure(imageOutcome.text, imageOutcome.placed, AI_FILM.shots.length)) {
+          const restored = restoreMasterMotion(stage, shots, filmMaster, board, imageOutcome.label);
+          for (const error of restored.errors) warnings.push(`\u041A\u0430\u0434\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0438\u0437 \xAB${filmMaster.name}\xBB: ${error}`);
+          if (restored.filled > 0) {
+            restoredMaster = true;
+            keptMasterAfterGenerator = {
+              label: imageOutcome.label,
+              failure: imageOutcome.text,
+              placed: imageOutcome.placed,
+              total: AI_FILM.shots.length
+            };
+            postLog(`\u041A\u0430\u0434\u0440 \xAB${AI_MOTION_FRAME}\xBB \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \xAB${filmMaster.name}\xBB.`);
+          }
+        }
+        if (last && nodeIsLive(last) && !placedPlate && imageChoice && !restoredMaster) {
           try {
             const placed = await placeClosingLogo(last);
             postLog(placed === "wordmark" ? "\u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430: \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430." : "\u041D\u0430 \u043F\u043E\u0441\u043B\u0435\u0434\u043D\u0435\u043C \u043A\u0430\u0434\u0440\u0435 \u0441\u0442\u043E\u0438\u0442 \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0438\u0437 \u0444\u0430\u0439\u043B\u0430, \u043E\u0445\u0440\u0430\u043D\u043D\u043E\u0435 \u043F\u043E\u043B\u0435 \u0440\u0430\u0432\u043D\u043E \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430.");
@@ -4168,7 +5180,7 @@ ${words.slice(best).join(" ")}`;
         completed.push(spec.id);
         count += shots.length;
         figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
-        const stillNote = stillRun.ready > 0 ? `, \u0441\u043B\u043E\u0438 Nano Banana: ${stillRun.ready} \u0438\u0437 ${AI_FILM.shots.length} \u0448\u043E\u0442\u043E\u0432` : "";
+        const stillNote = imageChoice ? "" : stillRun.ready > 0 ? `, \u0441\u043B\u043E\u0438 Nano Banana: ${stillRun.ready} \u0438\u0437 ${AI_FILM.shots.length} \u0448\u043E\u0442\u043E\u0432` : useLayout ? `. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0438\u0437 \u043C\u0430\u043A\u0435\u0442\u0430${layoutMaster ? ` \xAB${layoutMaster}\xBB` : ""}, Nano Banana \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0430\u0441\u044C` : "";
         postLog(`${label}: \u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, ${shots.length} \u0448\u043E\u0442\u043E\u0432 \u0432 \u043A\u0430\u0434\u0440\u0435 \xAB${AI_MOTION_FRAME}\xBB${stillNote}.`);
         if (stillRun.stopped) {
           warnings.push("\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430.");
@@ -4177,6 +5189,10 @@ ${words.slice(best).join(" ")}`;
         continue;
       }
       const master = chooseMaster(masters, spec.widthPx, spec.heightPx);
+      if (!master) {
+        warnings.push(`${label}: ${NO_CONTRACTOR_MASTERS}`);
+        continue;
+      }
       const art = plateHasArt(master);
       const seen = visualSize(master);
       const plan = outpaintPlan(seen.width, seen.height, spec.widthPx, spec.heightPx, request.ai.model);
@@ -4261,10 +5277,22 @@ ${words.slice(best).join(" ")}`;
         ready: filmReadyShots,
         total: AI_FILM.shots.length,
         failure: filmFailure,
-        motionOk
+        motionOk,
+        layout: layoutFilm
       });
-      playback = film.playback;
-      gesture = film.gesture;
+      if (keptMasterAfterGenerator) {
+        playback = masterLayoutAfterGeneratorStatus(__spreadProps(__spreadValues({}, keptMasterAfterGenerator), { motionOk }));
+        gesture = film.gesture;
+      } else if (imagePlayback) {
+        playback = imagePlayback.includes(film.gesture) ? imagePlayback : `${imagePlayback} ${film.gesture}`;
+        gesture = film.gesture;
+      } else if (seedancePlayback) {
+        playback = seedancePlayback.includes(film.gesture) ? seedancePlayback : `${seedancePlayback} ${film.gesture}`;
+        gesture = film.gesture;
+      } else {
+        playback = film.playback;
+        gesture = film.gesture;
+      }
       if (motionOk) playHead = filmRuns[0].stage;
     }
     const doohFrames = (_d = grouped.get("dooh")) != null ? _d : [];
@@ -4290,11 +5318,44 @@ ${words.slice(best).join(" ")}`;
     return { count, warnings: countedRemarks(warnings), notes, painted, source, playback, gesture };
   }
   function chooseMaster(masters, width, height) {
-    const seen = masters.map((node) => __spreadValues({ node }, visualSize(node)));
+    const seen = masters.filter((node) => nodeIsLive(node) && !isPreviousPackNode(node)).map((node) => __spreadValues({ node }, visualSize(node))).filter((item) => item.width > 0 && item.height > 0);
+    if (seen.length === 0) return null;
     const composition = compositionOf(width, height);
     const wantPortrait = composition === "stack";
     const family = seen.filter((item) => item.height > item.width === wantPortrait);
     return pickMaster(family.length > 0 ? family : seen, width, height).node;
+  }
+  function chooseFilmMaster(masters) {
+    var _a;
+    const live = masters.filter((node) => nodeIsLive(node) && !isPreviousPackNode(node));
+    const index = filmMasterPick(live.map((node) => {
+      const seen = visualSize(node);
+      return { name: node.name, width: seen.width, height: seen.height };
+    }));
+    return index >= 0 ? (_a = live[index]) != null ? _a : null : null;
+  }
+  async function dropStaleMasters(list) {
+    const ids = [];
+    const looked = /* @__PURE__ */ new Map();
+    const flags = /* @__PURE__ */ new Map();
+    for (const node of list) {
+      if (!nodeIsLive(node)) continue;
+      const id = node.id;
+      ids.push(id);
+      const again = await figma.getNodeByIdAsync(id);
+      if (!again || again.type === "DOCUMENT" || again.type === "PAGE" || !isMasterNode(again)) {
+        flags.set(id, null);
+        continue;
+      }
+      flags.set(id, again.removed ? { removed: true } : { removed: false, packed: isPreviousPackNode(again) });
+      if (!again.removed) looked.set(id, again);
+    }
+    const kept = [];
+    for (const id of keepLiveIds(ids, flags)) {
+      const node = looked.get(id);
+      if (node && isMasterNode(node) && nodeIsLive(node)) kept.push(node);
+    }
+    return kept;
   }
   function withDisclaimer(format, overrides) {
     var _a;
@@ -4314,16 +5375,360 @@ ${words.slice(best).join(" ")}`;
       if (child.getPluginData("pack")) child.remove();
     }
   }
+  var KV_FALLBACK_ROLES = ["backdrop", "card", "coins", "spiral"];
+  function placeKvMotion(shot, master, shotIndex) {
+    if (!nodeIsLive(shot) || !nodeIsLive(master)) return;
+    const plate = prepareFilmPlate(master);
+    if (!nodeIsLive(plate) || !nodeIsLive(shot)) {
+      if (nodeIsLive(plate)) plate.remove();
+      return;
+    }
+    const clip = shot.clipsContent;
+    shot.clipsContent = false;
+    shot.appendChild(plate);
+    fitFilmPlate(plate, shot);
+    plate.name = master.name;
+    if (!nodeIsLive(plate) || !nodeIsLive(shot)) {
+      shot.clipsContent = clip;
+      return;
+    }
+    shot.insertChild(0, plate);
+    const found = collectKvLayers(plate);
+    if (found.length === 0) {
+      if (nodeIsLive(plate)) plate.setPluginData("anim", `kv-${shotIndex}-poster`);
+      fadeHeadlineOnEntrance(shot, shotIndex);
+      fitFilmPlate(plate, shot);
+      shot.clipsContent = clip;
+      return;
+    }
+    const used = /* @__PURE__ */ new Set();
+    for (const item of found) {
+      if (!nodeIsLive(item.node) || !nodeIsLive(shot)) continue;
+      try {
+        shot.appendChild(item.node);
+        applyKvPose(item.node, shot, kvMotionPlace(shotIndex, item.role));
+        if (!nodeIsLive(item.node)) continue;
+        item.node.setPluginData("anim", `kv-${shotIndex}-${item.role}`);
+        used.add(item.role);
+      } catch (e) {
+      }
+    }
+    if (!used.has("backdrop") && nodeIsLive(plate) && nodeIsLive(shot)) {
+      if (nodeIsLive(plate)) plate.setPluginData("anim", `kv-${shotIndex}-poster`);
+    }
+    fadeHeadlineOnEntrance(shot, shotIndex);
+    fitFilmPlate(plate, shot);
+    if (nodeIsLive(shot)) shot.clipsContent = clip;
+  }
+  function prepareFilmPlate(master) {
+    const raw = duplicate(master);
+    if (!nodeIsLive(raw)) throw new Error("\u041C\u0430\u0441\u0442\u0435\u0440 \u0443\u0436\u0435 \u0441\u043D\u044F\u0442");
+    figma.currentPage.appendChild(raw);
+    const total = canvasRotation(master);
+    let own = 0;
+    try {
+      if ("rotation" in raw && nodeIsLive(raw)) own = raw.rotation;
+    } catch (e) {
+      own = 0;
+    }
+    if (nodeIsLive(raw) && Math.abs(total) >= 0.01 && Math.abs(total - own) > 0.5) {
+      try {
+        raw.rotation = total;
+      } catch (e) {
+      }
+    }
+    return prepareCopy(raw);
+  }
+  function fitFilmPlate(plate, shot) {
+    if (!nodeIsLive(plate) || !nodeIsLive(shot)) return;
+    const seen = visualSize(plate);
+    const width = seen.width > 0 ? seen.width : plate.width;
+    const height = seen.height > 0 ? seen.height : plate.height;
+    const placed = placeFilmPlate(width, height, shot.width, shot.height);
+    if (placed.k > 0 && Number.isFinite(placed.k) && Math.abs(placed.k - 1) > 5e-4) plate.rescale(placed.k);
+    if (!nodeIsLive(plate) || !nodeIsLive(shot)) return;
+    moveBoxTo(plate, shot, placed.x, placed.y);
+  }
+  function fadeHeadlineOnEntrance(shot, shotIndex) {
+    if (shotIndex !== 1 || !nodeIsLive(shot)) return;
+    const texts = shot.findAll((node) => nodeIsLive(node) && node.type === "TEXT" && roleFromName(node.name) === "headline");
+    for (const node of texts) {
+      if (!nodeIsLive(node) || !("opacity" in node)) continue;
+      node.opacity = 0;
+      node.setPluginData("anim", "kv-1-headline");
+    }
+  }
+  function collectKvLayers(root) {
+    const named = [];
+    const walk2 = (node, isRoot) => {
+      if (!nodeIsLive(node)) return;
+      const kids2 = "children" in node ? [...node.children] : null;
+      if (!kids2) {
+        const role2 = isRoot ? null : kvLayerRole(node.name);
+        if (role2) named.push({ role: role2, node });
+        return;
+      }
+      const role = isRoot ? null : kvLayerRole(node.name);
+      const childHasRole = kids2.some((child) => nodeIsLive(child) && kvLayerRole(child.name));
+      if (role && !childHasRole) {
+        named.push({ role, node });
+        return;
+      }
+      for (const child of kids2) {
+        if (!nodeIsLive(child)) continue;
+        walk2(child, false);
+      }
+    };
+    walk2(root, true);
+    if (named.length > 0) return named.filter((item) => nodeIsLive(item.node));
+    const kids = root.children.filter((child) => nodeIsLive(child) && child.visible && child.type !== "TEXT" && roleFromName(child.name) !== "logo" && roleFromName(child.name) !== "headline" && roleFromName(child.name) !== "disclaimer");
+    const sorted = [...kids].sort((a, b) => b.width * b.height - a.width * a.height);
+    return sorted.slice(0, KV_FALLBACK_ROLES.length).map((node, index) => ({
+      role: KV_FALLBACK_ROLES[index],
+      node
+    }));
+  }
+  function applyKvPose(node, shot, pose) {
+    if (!nodeIsLive(node) || !nodeIsLive(shot)) return;
+    try {
+      if (pose.scale > 0 && Math.abs(pose.scale - 1) > 0.015) scaleLayer(node, pose.scale);
+      if (!nodeIsLive(node) || !nodeIsLive(shot)) return;
+      const box = boxOf(node, shot);
+      moveBoxTo(node, shot, pose.cx * shot.width - box.w / 2, pose.cy * shot.height - box.h / 2);
+      if (!nodeIsLive(node)) return;
+      node.setPluginData("kvScale", String(pose.scale));
+      node.setPluginData("kvCx", String(pose.cx));
+      node.setPluginData("kvCy", String(pose.cy));
+    } catch (e) {
+    }
+  }
+  async function runFilmImages(settings, shots, master, board, isCancelled) {
+    const choice = filmImageChoice(settings);
+    if (!choice) return { text: "", placed: 0, failed: false, label: "" };
+    const spec = FILM_IMAGE_MODELS[choice];
+    const stop = (text) => ({ text, placed: 0, failed: true, label: spec.label });
+    if (!settings.apiKey.trim()) {
+      return stop(`${spec.label} \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0441\u044F: \u043A\u043B\u044E\u0447 \u043F\u0443\u0441\u0442\u043E\u0439. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D. Nano Banana \u0438 Seedance \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0438\u0441\u044C.`);
+    }
+    if (!seedanceApiRoot(settings)) {
+      return stop(`${spec.label} \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 OpenRouter. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai (\u043E\u043D \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 sk-or-) \u0432 \u043F\u043E\u043B\u0435 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D. Nano Banana \u0438 Seedance \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0438\u0441\u044C.`);
+    }
+    let referenced = false;
+    let imageBase64 = "";
+    if (spec.reference && master && !isCancelled()) {
+      try {
+        const still = await exportMasterStill(master);
+        if (still.length > 0) {
+          imageBase64 = figma.base64Encode(still);
+          referenced = true;
+        }
+      } catch (error) {
+        postLog(`${spec.label}: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u0438\u043B\u043E\u0436\u0438\u0442\u044C (${describeThrown(error)}). \u0423\u0439\u0434\u0451\u0442 \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u043E\u043C\u043F\u0442 \u0448\u043E\u0442\u0430.`);
+      }
+    }
+    if (!spec.reference) {
+      postLog(`${spec.label}: \u0443 \u043C\u043E\u0434\u0435\u043B\u0438 \u043D\u0430 OpenRouter \u043D\u0435\u0442 \u0432\u0445\u043E\u0434\u0430 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0438, \u0440\u0435\u0444\u0435\u0440\u0435\u043D\u0441 KV \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u044F\u0435\u0442\u0441\u044F.`);
+    } else if (!referenced) {
+      postLog(`${spec.label}: \u0440\u0435\u0444\u0435\u0440\u0435\u043D\u0441 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D, \u0443\u0448\u0451\u043B \u0442\u043E\u043B\u044C\u043A\u043E \u043F\u0440\u043E\u043C\u043F\u0442 \u0448\u043E\u0442\u0430.`);
+    }
+    const total = AI_FILM.shots.length;
+    const sent = filmImageSentStatus(choice, referenced);
+    postLog(sent);
+    let ready = 0;
+    let failure = "";
+    for (const shot of AI_FILM.shots) {
+      if (isCancelled()) {
+        failure = "\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u041E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u043E\u0448\u0435\u043D\u044B.";
+        break;
+      }
+      const frame = shots.find((node) => node.getPluginData("shot") === String(shot.index));
+      if (!frame) continue;
+      postLog(`${spec.label}: \u0448\u043E\u0442 ${shot.index} \u0438\u0437 ${total}.`);
+      try {
+        const bytes = await fetchFilmImage(settings, fullPrompt(shot), imageBase64, postLog, isCancelled);
+        placeFilmImage(frame, bytes, spec.label);
+        ready += 1;
+      } catch (error) {
+        failure = describeThrown(error);
+        break;
+      }
+    }
+    if (ready > 0) noteFilmImagesOnList(board, `${sent} \u041A\u0430\u0434\u0440\u043E\u0432 ${ready} \u0438\u0437 ${total}.`);
+    if (failure) return { text: failure, placed: ready, failed: true, label: spec.label };
+    return {
+      text: `${sent} \u041A\u0430\u0434\u0440\u043E\u0432 ${ready} \u0438\u0437 ${total}. Nano Banana \u0438 Seedance \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0438\u0441\u044C.`,
+      placed: ready,
+      failed: false,
+      label: spec.label
+    };
+  }
+  function restoreMasterMotion(stage, shots, master, board, generatorLabel) {
+    const errors = [];
+    const live = shots.filter((shot) => nodeIsLive(shot));
+    const open = live.filter((shot) => !shotHasGeneratorImage(shot, generatorLabel));
+    if (open.length === 0 || !nodeIsLive(master) || !nodeIsLive(stage)) return { filled: 0, errors };
+    if (open.length === live.length) clearStageCues(stage);
+    let filled = 0;
+    for (const shot of open) {
+      if (!nodeIsLive(shot) || !nodeIsLive(master)) continue;
+      try {
+        clearFallbackChrome(shot);
+        placeKvMotion(shot, master, Number(shot.getPluginData("shot")));
+        if (!nodeIsLive(shot)) continue;
+        const landed = shot.children.some((child) => nodeIsLive(child) && (child.name === master.name || child.getPluginData("anim").startsWith("kv-")));
+        if (!landed) continue;
+        shot.setPluginData("sourceMaster", master.name);
+        shot.setPluginData("hasArt", "1");
+        filled += 1;
+      } catch (error) {
+        errors.push(error instanceof Error ? error.message : String(error));
+      }
+    }
+    if (filled > 0 && open.length === live.length) rewriteShotListAsMaster(board);
+    else if (filled > 0) appendShotList(board, "\u041F\u0443\u0441\u0442\u044B\u0435 \u0448\u043E\u0442\u044B \u0441\u043E\u0431\u0440\u0430\u043D\u044B \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0430.");
+    return { filled, errors };
+  }
+  function shotHasGeneratorImage(shot, label) {
+    if (!label || !nodeIsLive(shot)) return false;
+    if (shot.getPluginData("sourceMaster") === label) return true;
+    return shot.children.some((child) => nodeIsLive(child) && child.name === label);
+  }
+  function clearFallbackChrome(shot) {
+    for (const child of [...shot.children]) {
+      if (!nodeIsLive(child)) continue;
+      const anim = child.getPluginData("anim");
+      if (child.name === "still-status" || child.name === "\u043B\u043E\u0433\u043E\u0442\u0438\u043F" || child.name === AI_WORDMARK || anim === "logo") child.remove();
+    }
+    if (shot.getPluginData("logo")) shot.setPluginData("logo", "");
+  }
+  function clearStageCues(stage) {
+    for (const child of [...stage.children]) {
+      if (!nodeIsLive(child)) continue;
+      const anim = child.getPluginData("anim");
+      if (child.name === "subtitle-bar" || anim.startsWith("cue-")) child.remove();
+    }
+  }
+  function rewriteShotListAsMaster(board) {
+    const list = board.find((node) => node.getPluginData("pack") === "shotlist");
+    if (!list) return;
+    const text = list.findOne((node) => node.type === "TEXT" && node.name === "shot-list");
+    if (!text || text.type !== "TEXT") return;
+    const file = list.getPluginData("deliveryFile") || "1080x1920_\u0440\u043E\u043B\u0438\u043A.mp4";
+    try {
+      text.characters = shotListText(file, AI_FILM, false, true);
+    } catch (e) {
+    }
+  }
+  function appendShotList(board, line) {
+    const list = board.find((node) => node.getPluginData("pack") === "shotlist");
+    if (!list) return;
+    const text = list.findOne((node) => node.type === "TEXT" && node.name === "shot-list");
+    if (!text || text.type !== "TEXT") return;
+    try {
+      text.characters = `${text.characters}
+${line}`;
+    } catch (e) {
+    }
+  }
+  function placeFilmImage(shot, bytes, label) {
+    const hash = figma.createImage(bytes).hash;
+    const rect = figma.createRectangle();
+    rect.name = label;
+    rect.resize(shot.width, shot.height);
+    rect.fills = [{ type: "IMAGE", imageHash: hash, scaleMode: "FIT" }];
+    shot.insertChild(0, rect);
+    rect.x = 0;
+    rect.y = 0;
+    const note = shot.findOne((node) => node.name === "still-status");
+    if (note) note.remove();
+    shot.setPluginData("hasArt", "1");
+    shot.setPluginData("sourceMaster", label);
+  }
+  function noteFilmImagesOnList(board, line) {
+    const list = board.find((node) => node.getPluginData("pack") === "shotlist");
+    if (!list) return;
+    const text = list.findOne((node) => node.type === "TEXT" && node.name === "shot-list");
+    if (!text || text.type !== "TEXT") return;
+    try {
+      text.characters = `${text.characters}
+${line} Nano Banana \u0438 Seedance \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0438\u0441\u044C.`;
+    } catch (e) {
+    }
+  }
+  async function runSeedanceFilm(settings, stage, master, board, isCancelled) {
+    if (!stage) return "Seedance \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0441\u044F: \u043A\u0430\u0434\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u043D\u0435 \u0441\u043E\u0431\u0440\u0430\u043D. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.";
+    if (!requestsSeedance(settings)) {
+      return "\u0413\u0430\u043B\u043A\u0430 \xAB\u0421\u043E\u0431\u0440\u0430\u0442\u044C \u0440\u043E\u043B\u0438\u043A \u0432 Seedance\xBB \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u043D\u043E \u043A\u043B\u044E\u0447 \u043F\u0443\u0441\u0442\u043E\u0439. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D. \u0420\u043E\u043B\u0438\u043A \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u043C\u0430\u043A\u0435\u0442\u0430, Nano Banana \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0430\u0441\u044C.";
+    }
+    if (!seedanceApiRoot(settings)) {
+      return "Seedance \u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D \u043D\u0430 OpenRouter. \u0412\u0441\u0442\u0430\u0432\u044C\u0442\u0435 \u043A\u043B\u044E\u0447 \u0441 openrouter.ai (\u043E\u043D \u043D\u0430\u0447\u0438\u043D\u0430\u0435\u0442\u0441\u044F \u0441 sk-or-) \u0432 \u043F\u043E\u043B\u0435 \xAB\u041A\u043B\u044E\u0447 Gemini\xBB. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.";
+    }
+    if (!master) return "Seedance \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0441\u044F: \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail1. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.";
+    if (isCancelled()) return "\u0421\u0431\u043E\u0440\u043A\u0430 \u043E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u0430. \u0417\u0430\u043F\u0440\u043E\u0441 \u0432 Seedance \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.";
+    try {
+      const still = await exportMasterStill(master);
+      if (still.length === 0) return "Seedance \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0441\u044F: \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043F\u0443\u0441\u0442\u0430\u044F. \u0417\u0430\u043F\u0440\u043E\u0441 \u043D\u0435 \u043E\u0442\u043F\u0440\u0430\u0432\u043B\u0435\u043D.";
+      const bytes = await fetchSeedanceVideo(settings, figma.base64Encode(still), postLog, isCancelled);
+      const problem = await placeSeedanceVideo(stage, bytes);
+      if (problem) return seedanceNotInsertedStatus(problem);
+      noteSeedanceOnList(board);
+      return seedancePlacedStatus();
+    } catch (error) {
+      return describeThrown(error);
+    }
+  }
+  async function placeSeedanceVideo(stage, bytes) {
+    if (!isMp42(bytes)) return "\u043E\u0442\u0432\u0435\u0442 \u043F\u0440\u0438\u0448\u0451\u043B \u0431\u0435\u0437 \u0444\u0430\u0439\u043B\u0430 MP4";
+    let video;
+    try {
+      video = await figma.createVideoAsync(bytes);
+    } catch (error) {
+      return describeThrown(error) || "Figma \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B\u0430 \u0432\u0438\u0434\u0435\u043E";
+    }
+    const rect = figma.createRectangle();
+    try {
+      rect.name = "Seedance";
+      rect.resize(stage.width, stage.height);
+      rect.fills = [{ type: "VIDEO", scaleMode: "FIT", videoHash: video.hash }];
+      rect.setPluginData("pack", "seedance");
+      const bars = stage.children.filter((child) => child.name === "subtitle-bar");
+      const index = bars.length > 0 ? stage.children.indexOf(bars[0]) : stage.children.length;
+      stage.insertChild(Math.max(0, index), rect);
+      rect.x = 0;
+      rect.y = 0;
+      stage.setPluginData("seedance", "1");
+    } catch (error) {
+      if (!rect.removed) rect.remove();
+      return describeThrown(error) || "Figma \u043D\u0435 \u043F\u0440\u0438\u043D\u044F\u043B\u0430 \u0437\u0430\u043B\u0438\u0432\u043A\u0443 \u0432\u0438\u0434\u0435\u043E";
+    }
+    return "";
+  }
+  function isMp42(bytes) {
+    return bytes.length >= 12 && bytes[4] === 102 && bytes[5] === 116 && bytes[6] === 121 && bytes[7] === 112;
+  }
+  function noteSeedanceOnList(board) {
+    const list = board.find((node) => node.getPluginData("pack") === "shotlist");
+    if (!list) return;
+    const text = list.findOne((node) => node.type === "TEXT" && node.name === "shot-list");
+    if (!text || text.type !== "TEXT") return;
+    try {
+      text.characters = `${text.characters}
+Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0438\u0432\u043A\u0430 Video \u0432 \u043A\u0430\u0434\u0440\u0435, \u043D\u0435 \u0444\u0430\u0439\u043B MP4. Nano Banana \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0430\u0441\u044C.`;
+    } catch (e) {
+    }
+  }
   function duplicate(master) {
+    if (!nodeIsLive(master)) throw new Error("\u041C\u0430\u0441\u0442\u0435\u0440 \u0443\u0436\u0435 \u0441\u043D\u044F\u0442");
     if (master.type === "COMPONENT") return master.createInstance().detachInstance();
     if (master.type === "INSTANCE") return master.clone().detachInstance();
     return master.clone();
   }
   function hasImage(node) {
+    if (!nodeIsLive(node)) return false;
     if ("fills" in node && Array.isArray(node.fills)) {
       if (node.fills.some((paint) => paint.type === "IMAGE" && paint.visible !== false)) return true;
     }
-    if ("children" in node) return node.children.some((child) => hasImage(child));
+    if ("children" in node) return node.children.some((child) => nodeIsLive(child) && hasImage(child));
     return false;
   }
   function facts(node, masterW, masterH) {
@@ -4341,6 +5746,7 @@ ${words.slice(best).join(" ")}`;
   }
   function carriesOfferImage(master) {
     const visit = (node) => {
+      if (!nodeIsLive(node)) return false;
       if (isProtectedVisual(node.name) && hasImage(node)) return true;
       if ("children" in node) return node.children.some((child) => visit(child));
       return false;
@@ -4348,19 +5754,43 @@ ${words.slice(best).join(" ")}`;
     return visit(master);
   }
   function plateHasArt(master) {
+    if (!nodeIsLive(master)) return false;
     if ("fills" in master && Array.isArray(master.fills)) {
       if (master.fills.some((paint) => paint.type === "IMAGE" && paint.visible !== false)) return true;
     }
-    return master.children.some((child) => isPlate(facts(child, master.width, master.height)) && hasImage(child));
+    return master.children.some((child) => nodeIsLive(child) && isPlate(facts(child, master.width, master.height)) && hasImage(child));
   }
-  async function exportPlate(master) {
+  async function exportMasterStill(master) {
+    if (!nodeIsLive(master)) return new Uint8Array();
     const raw = duplicate(master);
     figma.currentPage.appendChild(raw);
     raw.x = -2e5;
     raw.y = -2e5;
     const copy = prepareCopy(raw);
+    if (!nodeIsLive(copy)) return new Uint8Array();
+    try {
+      const long = Math.max(copy.width, copy.height);
+      const edge = Math.max(1, Math.min(1280, Math.round(long)));
+      const wide = copy.width >= copy.height;
+      return await copy.exportAsync({
+        format: "JPG",
+        constraint: { type: wide ? "WIDTH" : "HEIGHT", value: edge }
+      });
+    } finally {
+      if (nodeIsLive(copy)) copy.remove();
+    }
+  }
+  async function exportPlate(master) {
+    if (!nodeIsLive(master)) return new Uint8Array();
+    const raw = duplicate(master);
+    figma.currentPage.appendChild(raw);
+    raw.x = -2e5;
+    raw.y = -2e5;
+    const copy = prepareCopy(raw);
+    if (!nodeIsLive(copy)) return new Uint8Array();
     try {
       for (const child of [...copy.children]) {
+        if (!nodeIsLive(child)) continue;
         if (!isPlate(facts(child, copy.width, copy.height))) child.remove();
       }
       stripProtected(copy);
@@ -4371,12 +5801,13 @@ ${words.slice(best).join(" ")}`;
         constraint: { type: wide ? "WIDTH" : "HEIGHT", value: edge }
       });
     } finally {
-      copy.remove();
+      if (nodeIsLive(copy)) copy.remove();
     }
   }
   function buildFrame(master, format, campaign, contractor, imageHash, art, warnings) {
     var _a;
     const files = filesFor(format, campaign, contractor);
+    if (!nodeIsLive(master)) throw new Error("\u041C\u0430\u0441\u0442\u0435\u0440 \u0443\u0436\u0435 \u0441\u043D\u044F\u0442");
     const raw = duplicate(master);
     figma.currentPage.appendChild(raw);
     const frame = prepareCopy(raw);
@@ -4385,7 +5816,7 @@ ${words.slice(best).join(" ")}`;
       collapseDoubleSpaces(frame);
       const masterW = frame.width;
       const masterH = frame.height;
-      const items = frame.children.map((child) => {
+      const items = frame.children.filter((child) => nodeIsLive(child)).map((child) => {
         const box = boxOf(child, frame);
         const layer = __spreadProps(__spreadValues({}, facts(child, masterW, masterH)), { x: box.x, y: box.y, w: box.w, h: box.h });
         return {
@@ -4479,12 +5910,16 @@ ${words.slice(best).join(" ")}`;
     const logos = pending2.filter((item) => item.role === "logo" && !isLogoMark(item.node.name));
     const marks = pending2.filter((item) => item.role === "logo" && isLogoMark(item.node.name));
     const logoBlock = logos.length > 0 ? unionBox(logos.map((item) => item.box)) : null;
+    const logoAspect = logoBlock ? logoBlock.w / logoBlock.h : 4;
+    const logoStacked = largestIsStacked(logos.map((item) => item.box));
+    frame.setPluginData("logoAspect", String(logoAspect));
+    frame.setPluginData("logoStacked", logoStacked ? "1" : "0");
     const plan = planFrame({
       width: W,
       height: H,
       safePx: format.safePx,
-      logoAspect: logoBlock ? logoBlock.w / logoBlock.h : 4,
-      stackedLogo: largestIsStacked(logos.map((item) => item.box)),
+      logoAspect,
+      stackedLogo: logoStacked,
       ageW: (_a = age == null ? void 0 : age.width) != null ? _a : 0,
       ageH: (_b = age == null ? void 0 : age.height) != null ? _b : 0,
       legal: format.disclaimer === "required",
@@ -4500,7 +5935,7 @@ ${words.slice(best).join(" ")}`;
       warnings.push(`${format.title}: \u0441\u043B\u043E\u0439 \xAB${item.node.name}\xBB \u043D\u0435 \u0441\u0434\u0432\u0438\u043D\u0443\u043B\u0441\u044F (${error instanceof Error ? error.message : String(error)})`);
     };
     if (logos.length > 0) {
-      const fitted = fitCluster(logos.map((item) => item.box), plan.logo, "start");
+      const fitted = placeLogoCluster(logos.map((item) => item.box), plan.logo, W);
       logos.forEach((item, index) => {
         try {
           placeScaled(item, frame, fitted[index]);
@@ -4515,6 +5950,11 @@ ${words.slice(best).join(" ")}`;
     let cursorRight = W - plan.marginRight;
     for (const item of marks) {
       try {
+        if (plan.composition !== "row") {
+          item.node.visible = false;
+          settled.add(item.node);
+          continue;
+        }
         const size = plan.logo.h * 0.85;
         const k = size / Math.max(1, Math.max(item.box.w, item.box.h));
         scaleLayer(item.node, k);
@@ -4529,18 +5969,15 @@ ${words.slice(best).join(" ")}`;
     }
     if (age) {
       frame.appendChild(age);
-      if (marks.length > 0) {
-        age.x = cursorRight - age.width;
-        age.y = lineY - age.height / 2;
-      } else if (plan.composition === "split") {
-        age.x = W - plan.marginRight - age.width;
-        age.y = H - plan.marginBottom - age.height;
-      } else {
+      if (plan.composition === "row") {
         age.x = plan.age.x;
-        age.y = plan.composition === "row" ? plan.age.y : Math.max(plan.age.y, lineY - age.height / 2);
+        age.y = plan.age.y;
+      } else {
+        age.x = W - plan.marginRight - age.width;
+        age.y = lineY - age.height / 2;
       }
     }
-    const ageOnTop = age != null && !(plan.composition === "split" && marks.length === 0);
+    const ageOnTop = age != null && plan.composition !== "row";
     const legalZone = plan.legal && age && !ageOnTop && plan.legal.w > plan.text.w * 1.5 ? __spreadProps(__spreadValues({}, plan.legal), { w: Math.max(4, plan.legal.w - age.width - plan.gap) }) : plan.legal;
     const text = placeTexts(pending2, plan.text, limits, false, settled, format, warnings);
     let legal = null;
@@ -4674,7 +6111,8 @@ ${words.slice(best).join(" ")}`;
           if (item.node.type === "TEXT") {
             const lim = limits[role];
             const cap = role === "headline" || headlineSize <= 0 ? lim.max : Math.min(lim.max, Math.floor(headlineSize * 0.7));
-            const size = fitKeepingStyle(item.node, zone.w, budget, cap, Math.min(lim.min, cap));
+            const wordFit = item.node.type === "TEXT" ? headlineColumnFont(item.node.characters, zone.w, 1, cap) : cap;
+            const size = fitKeepingStyle(item.node, zone.w, budget, Math.min(cap, wordFit), 1);
             if (role === "headline") headlineSize = Math.max(headlineSize, size);
             item.node.x = zone.x;
             item.node.y = cursor;
@@ -4832,7 +6270,7 @@ ${words.slice(best).join(" ")}`;
     return "PNG";
   }
   function createDisclaimer(zone, format, limit, headlineSize, photo) {
-    var _a, _b;
+    var _a, _b, _c;
     const pad = photo ? Math.max(2, Math.round(limit.min * 0.6)) : 0;
     const wrap = figma.createFrame();
     wrap.name = "disclaimer";
@@ -4842,29 +6280,32 @@ ${words.slice(best).join(" ")}`;
     text.name = "disclaimer-text";
     text.fontName = uiFont("Regular");
     text.characters = disclaimerText(format.channel);
-    text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+    text.fills = [{ type: "SOLID", color: hexColor2(LEGAL_INK) }];
     text.textAlignHorizontal = "LEFT";
-    text.textAlignVertical = "TOP";
+    text.textAlignVertical = DISCLAIMER_TEXT_ALIGN;
     wrap.appendChild(text);
     const innerW = Math.max(4, zone.w - pad * 2);
+    const hardCap = zone.fixedH != null && zone.maxH <= zone.fixedH + 0.5;
     const max = Math.max(limit.min, headlineSize > 0 ? Math.min(limit.max, Math.floor(headlineSize * 0.45)) : limit.max);
     const floor = ((_a = zone.fixedH) != null ? _a : zone.minH) - pad * 2;
-    let size = fitText(text, innerW, Math.max(4, floor), max, limit.min);
+    const minPx = hardCap ? 4 : limit.min;
+    let size = fitText(text, innerW, Math.max(4, floor), max, minPx);
     if (text.height > floor + 0.5 && zone.fixedH == null) {
-      size = fitText(text, innerW, Math.max(4, zone.maxH - pad * 2), max, limit.min);
+      size = fitText(text, innerW, Math.max(4, zone.maxH - pad * 2), max, minPx);
     }
     const bold = uiFont("Bold");
     for (const range of legalBoldRanges(text.characters)) {
       if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
     }
     const room = zone.fixedH != null ? zone.fixedH - pad * 2 : Math.max(floor, Math.min(zone.maxH - pad * 2, text.height));
-    const ttFloor = Math.max(4, legalFloorOf(format));
+    const ttFloor = hardCap ? minPx : Math.max(4, legalFloorOf(format));
     while (text.height > room + 0.5 && size > ttFloor) {
       size = Math.max(ttFloor, size - 0.5);
       text.fontSize = size;
     }
     const fitted = (_b = zone.fixedH) != null ? _b : Math.max(zone.minH, Math.min(zone.maxH, text.height + pad * 2));
-    const band = Math.max(fitted, text.height + pad * 2, 4);
+    const band = hardCap ? (_c = zone.fixedH) != null ? _c : fitted : Math.max(fitted, text.height + pad * 2, 4);
+    if (hardCap) wrap.setPluginData("legalCap", "1");
     wrap.resize(Math.max(4, zone.w), band);
     text.x = pad;
     text.y = pad;
@@ -4891,7 +6332,9 @@ ${words.slice(best).join(" ")}`;
     addAdLabel(frame, format);
     keepBadgesClear(frame);
     seatAgeOnLegal(frame);
-    containCropInCell(frame);
+    containCropInCell(frame, format);
+    keepFrameLegal(frame, format);
+    pinDisclaimerText(frame);
   }
   function storedComposition(frame) {
     const stored = frame.getPluginData("composition");
@@ -4903,10 +6346,151 @@ ${words.slice(best).join(" ")}`;
     const legal = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
     if (!age || !legal) return;
     const composition = storedComposition(frame);
-    const spot = ageSeat(composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, frame.width, legal.y, 8, frame.height);
-    moveBoxTo(age, frame, spot.x, spot.y);
+    if (composition === "row") {
+      const spot = ageSeat(composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, frame.width, legal.y, 8, frame.height);
+      moveBoxTo(age, frame, spot.x, spot.y);
+      return;
+    }
+    const logo = frame.children.find((child) => child.getPluginData("slot") === "logo");
+    const margin = Math.max(8, Math.round(frame.width * 0.03));
+    const y = logo ? logo.y + (logo.height - age.height) / 2 : Math.max(8, Math.round(frame.height * 0.045));
+    moveBoxTo(age, frame, Math.max(0, frame.width - margin - age.width), Math.max(0, y));
   }
-  function containCropInCell(frame) {
+  function holdCardToCeiling(frame, format) {
+    var _a, _b, _c, _d;
+    const crop = frame.children.find((child) => child.name === "KV-crop" && child.type === "FRAME");
+    if (!crop) return;
+    const masterW = Number(crop.getPluginData("masterW"));
+    const masterH = Number(crop.getPluginData("masterH"));
+    if (!(masterW > 0) || !(masterH > 0)) return;
+    const now = placeKv(masterW, masterH, brandKvCell(frame.width, frame.height, kvBlocks(frame, null), storedComposition(frame)), frame.width, frame.height);
+    const share = now.content.w * now.content.h / Math.max(1, frame.width * frame.height);
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], frame.width, frame.height);
+    const age = frame.children.find((child) => child.visible && (child.getPluginData("slot") === "age" || child.name === "age-mark"));
+    const short = Math.min(frame.width, frame.height);
+    const composition = storedComposition(frame);
+    const storedAspect = Number(frame.getPluginData("logoAspect"));
+    const storedStacked = frame.getPluginData("logoStacked");
+    const input = {
+      width: frame.width,
+      height: frame.height,
+      safePx: format.safePx,
+      logoAspect: storedAspect > 0.2 ? storedAspect : master.height > master.width ? 0.4 : 6.5,
+      stackedLogo: storedStacked === "1" ? true : storedStacked === "0" ? false : master.height > master.width,
+      ageW: (_a = age == null ? void 0 : age.width) != null ? _a : Math.round(short * 0.05),
+      ageH: (_b = age == null ? void 0 : age.height) != null ? _b : Math.round(short * 0.04),
+      legal: format.disclaimer === "required",
+      textShare: format.maxTextShare,
+      insets: customInsets(format),
+      legalFontPx: Math.max(legalFloorOf(format), typeLimits(frame.width, frame.height, composition).disclaimer.min),
+      legalChars: format.disclaimer === "required" ? disclaimerText(format.channel).length : 0
+    };
+    const ceiling = achievableCard(input, (_c = format.disclaimerMinPx) != null ? _c : 0);
+    if (!cardMissesRoom(share, ceiling.share)) return;
+    const plan = planFrame(input, (_d = format.disclaimerMinPx) != null ? _d : 0);
+    frame.setPluginData("composition", plan.composition);
+    const logos = frame.children.filter((child) => child.visible && child.getPluginData("slot") === "logo" && !isLogoMark(child.name));
+    if (logos.length > 0) {
+      const fitted = placeLogoCluster(logos.map((node) => boxOf(node, frame)), plan.logo, frame.width);
+      logos.forEach((node, index) => {
+        scaleLayer(node, fitted[index].k);
+        moveBoxTo(node, frame, fitted[index].x, fitted[index].y);
+        tag(node, "logo", node.width, node.height);
+      });
+    }
+    const copy = frame.children.filter((child) => {
+      const slot = child.getPluginData("slot");
+      return child.visible && (slot === "headline" || slot === "subhead" || slot === "cta");
+    });
+    if (copy.length > 0) {
+      const limits = typeLimits(frame.width, frame.height, plan.composition);
+      const rank = { headline: 0, subhead: 1, cta: 2 };
+      copy.sort((a, b) => {
+        var _a2, _b2;
+        return ((_a2 = rank[a.getPluginData("slot")]) != null ? _a2 : 9) - ((_b2 = rank[b.getPluginData("slot")]) != null ? _b2 : 9);
+      });
+      const present = new Set(copy.map((node) => node.getPluginData("slot")));
+      const portionOf = (slot) => {
+        if (present.size <= 1) return 1;
+        if (present.size >= 3) {
+          if (slot === "headline") return 0.55;
+          if (slot === "subhead") return 0.25;
+          return 0.2;
+        }
+        return slot === "headline" ? 0.64 : 0.36;
+      };
+      let cursor = plan.text.y;
+      const zoneBottom = plan.text.y + plan.text.h;
+      for (const node of copy) {
+        const slot = node.getPluginData("slot");
+        const budget = Math.max(4, Math.min(plan.text.h * portionOf(slot), zoneBottom - cursor));
+        const lim = slot === "subhead" || slot === "cta" ? limits[slot] : limits.headline;
+        if (node.type === "TEXT") {
+          try {
+            fitKeepingStyle(node, plan.text.w, budget, lim.max, Math.min(lim.min, lim.max));
+          } catch (e) {
+          }
+          node.textAutoResize = "HEIGHT";
+          node.resize(Math.max(4, plan.text.w), Math.max(1, node.height));
+          let guard = 0;
+          while (node.height > budget + 0.5 && guard < 48) {
+            guard += 1;
+            if (node.fontSize === figma.mixed) break;
+            const next = Math.max(4, node.fontSize - 1);
+            if (next >= node.fontSize) break;
+            node.fontSize = next;
+          }
+          const fits = node.height <= budget + 1;
+          tag(node, slot || "headline", Math.max(4, plan.text.w), fits ? Math.max(node.height, budget) : budget);
+        } else {
+          const fitted = fitCluster([boxOf(node, frame)], { x: plan.text.x, y: cursor, w: plan.text.w, h: budget }, "start");
+          scaleLayer(node, fitted[0].k);
+          if (slot) {
+            const fits = node.height <= budget + 1;
+            tag(node, slot, node.width, fits ? Math.max(node.height, budget) : budget);
+          }
+        }
+        node.x = plan.text.x;
+        node.y = cursor;
+        cursor += Math.max(node.height, 4) + 2;
+      }
+    }
+    if (plan.legal) {
+      const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
+      if (wrap) {
+        const packed = packedDisclaimerBox(frame, wrap, plan.legal);
+        wrap.resize(Math.max(4, packed.w), Math.max(4, packed.h));
+        wrap.x = packed.x;
+        wrap.y = Math.max(0, packed.y);
+        packLegalBand(wrap, format);
+        tag(wrap, "disclaimer", wrap.width, wrap.height);
+      }
+    }
+  }
+  function packLegalBand(wrap, format) {
+    var _a;
+    const texts = wrap.findAll((node) => node.type === "TEXT");
+    const legal = (_a = texts.find((node) => node.name === "disclaimer-text")) != null ? _a : texts[0];
+    const label = texts.find((node) => node.name === "ad-label");
+    if (!legal) return;
+    const innerW = Math.max(4, wrap.width);
+    const innerH = Math.max(4, wrap.height);
+    const floor = Math.max(4, legalFloorOf(format));
+    if (label) {
+      fitText(label, innerW, Math.max(8, Math.round(innerH * 0.3)), 12, 5);
+      fitText(legal, innerW, Math.max(4, innerH - label.height - 2), Math.max(floor, 14), floor);
+      legal.x = 0;
+      legal.y = 0;
+      label.x = 0;
+      label.y = Math.min(Math.max(0, innerH - label.height), legal.height + 1);
+      return;
+    }
+    fitText(legal, innerW, innerH, Math.max(floor, 14), floor);
+    legal.x = 0;
+    legal.y = 0;
+  }
+  function containCropInCell(frame, format) {
+    holdCardToCeiling(frame, format);
     const crop = frame.children.find((child) => child.name === "KV-crop" && child.type === "FRAME");
     if (!crop || crop.width < 1 || crop.height < 1) return;
     const masterW = Number(crop.getPluginData("masterW"));
@@ -4929,19 +6513,128 @@ ${words.slice(best).join(" ")}`;
     crop.setPluginData("kvK", String(placed.k));
     tag(crop, "visual", crop.width, crop.height);
   }
+  function keepFrameLegal(frame, format) {
+    if (format.disclaimer !== "required") return;
+    const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
+    if (!wrap) return;
+    if (wrap.x < 0) wrap.x = 0;
+    if (wrap.x + wrap.width > frame.width + 0.5) wrap.resize(Math.max(4, frame.width - Math.max(0, wrap.x)), wrap.height);
+    if (wrap.y < 0) wrap.y = 0;
+    if (wrap.y + wrap.height > frame.height + 0.5) {
+      const nextH = Math.max(4, frame.height - Math.max(0, wrap.y));
+      wrap.resize(wrap.width, nextH);
+      wrap.y = Math.max(0, frame.height - wrap.height);
+    }
+    const text = wrap.findOne((node) => node.type === "TEXT" && node.name === "disclaimer-text");
+    if (text) {
+      const pad = Math.max(0, text.x);
+      const size = text.fontSize === figma.mixed ? 12 : text.fontSize;
+      fitText(text, Math.max(4, wrap.width - pad * 2), Math.max(4, wrap.height - pad), size, 4);
+      text.x = pad;
+      text.y = pad;
+    }
+    const bandTop = wrap.y;
+    for (const slot of ["logo", "headline"]) {
+      const node = frame.children.find((child) => child.visible && child.getPluginData("slot") === slot);
+      if (!node) continue;
+      const box = boxOf(node, frame);
+      const overlapW = Math.min(box.x + box.w, wrap.x + wrap.width) - Math.max(box.x, wrap.x);
+      const overlapH = Math.min(box.y + box.h, wrap.y + wrap.height) - Math.max(box.y, wrap.y);
+      if (!(overlapW > 1 && overlapH > 1) || box.y >= bandTop) continue;
+      const room = Math.max(4, bandTop - 4);
+      if (box.y + box.h > bandTop - 1 && box.h > room) scaleLayer(node, room / Math.max(1, box.h));
+      const next = boxOf(node, frame);
+      moveBoxTo(node, frame, Math.max(0, next.x), Math.max(0, bandTop - 4 - next.h));
+      tag(node, slot, node.width, node.height);
+    }
+    tag(wrap, "disclaimer", wrap.width, wrap.height);
+  }
+  function packedDisclaimerBox(frame, wrap, legal) {
+    var _a, _b;
+    const plannedH = (_a = legal.fixedH) != null ? _a : legal.minH;
+    const plannedY = (_b = legal.fixedY) != null ? _b : Math.max(0, legal.bottom - plannedH);
+    const planned = {
+      x: legal.x,
+      y: plannedY,
+      w: Math.max(4, legal.w),
+      h: Math.max(4, plannedH)
+    };
+    const capped = wrap.getPluginData("legalCap") === "1" || legal.fixedH != null;
+    if (capped) return planned;
+    const text = wrap.findOne((node) => node.type === "TEXT" && node.name === "disclaimer-text");
+    if (!text || !(text.height > 0)) return planned;
+    return growDisclaimerBox(frame.width, frame.height, planned, text.height, 0);
+  }
+  function pinDisclaimerText(frame) {
+    const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
+    if (!wrap) return;
+    const text = wrap.findOne((node) => node.type === "TEXT" && node.name === "disclaimer-text");
+    if (!text) return;
+    const label = wrap.findOne((node) => node.type === "TEXT" && node.name === "ad-label");
+    text.textAlignHorizontal = "LEFT";
+    text.textAlignVertical = DISCLAIMER_TEXT_ALIGN;
+    const innerW = Math.max(4, wrap.width);
+    text.textAutoResize = "HEIGHT";
+    text.resize(innerW, Math.max(1, text.height));
+    let contentH = text.height;
+    const capped = wrap.getPluginData("legalCap") === "1";
+    if (!capped && contentH > wrap.height + 0.5) {
+      const grown = growDisclaimerBox(frame.width, frame.height, { x: wrap.x, y: wrap.y, w: wrap.width, h: wrap.height }, contentH, 0);
+      wrap.resize(Math.max(4, grown.w), Math.max(4, grown.h));
+      wrap.x = grown.x;
+      wrap.y = Math.max(0, grown.y);
+      text.resize(innerW, Math.max(1, text.height));
+      contentH = text.height;
+    }
+    const labelH = label ? label.height : 0;
+    const gap = label && text.fontSize !== figma.mixed ? Math.max(1, Math.round(text.fontSize * 0.3)) : 0;
+    const room = Math.max(4, wrap.height - labelH - gap);
+    if (contentH <= room + 0.5) {
+      text.textAutoResize = "NONE";
+      text.resize(innerW, room);
+      text.x = 0;
+      text.y = 0;
+    } else {
+      text.textAutoResize = "HEIGHT";
+      text.x = 0;
+      text.y = Math.max(0, room - contentH);
+    }
+    if (label) {
+      label.textAlignHorizontal = "LEFT";
+      label.x = 0;
+      label.y = Math.max(0, wrap.height - label.height);
+    }
+    tag(wrap, "disclaimer", wrap.width, wrap.height);
+  }
   function polishLegal(frame, format) {
     if (format.disclaimer !== "required") return;
     const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
     if (!wrap) return;
     const text = wrap.findOne((node) => node.type === "TEXT");
     const pad = text ? Math.max(0, text.x) : 0;
-    const ttFloor = Math.max(4, legalFloorOf(format));
+    const capped = wrap.getPluginData("legalCap") === "1";
+    const ttFloor = capped ? 4 : Math.max(4, legalFloorOf(format));
     if (text && text.fontSize !== figma.mixed) {
       let size = text.fontSize;
-      while (text.height > frame.height * 0.5 && size > ttFloor) {
+      const limit = capped ? wrap.height - pad : frame.height * 0.5;
+      while (text.height > limit + 0.5 && size > ttFloor) {
         size = Math.max(ttFloor, size - 0.5);
         text.fontSize = size;
       }
+    }
+    if (capped) {
+      tag(wrap, "disclaimer", wrap.width, wrap.height);
+      if (text) {
+        text.textAlignHorizontal = "LEFT";
+        text.textAlignVertical = DISCLAIMER_TEXT_ALIGN;
+        text.x = pad;
+        text.y = Math.max(0, wrap.height - pad - text.height);
+        const bold = uiFont("Bold");
+        for (const range of legalBoldRanges(text.characters)) {
+          if (range.end > range.start) text.setRangeFontName(range.start, range.end, bold);
+        }
+      }
+      return;
     }
     const grown = growDisclaimerBox(
       frame.width,
@@ -4967,6 +6660,8 @@ ${words.slice(best).join(" ")}`;
       wrap.y = extra.y;
     }
     if (text) {
+      text.textAlignHorizontal = "LEFT";
+      text.textAlignVertical = DISCLAIMER_TEXT_ALIGN;
       text.x = pad;
       text.y = Math.max(0, wrap.height - pad - text.height);
       const bold = uiFont("Bold");
@@ -4984,18 +6679,24 @@ ${words.slice(best).join(" ")}`;
     }
   }
   function uniformLogoScale(frame) {
+    if (!nodeIsLive(frame)) return;
     for (const node of frame.children) {
+      if (!nodeIsLive(node)) continue;
       if (node.getPluginData("slot") !== "logo" || !("relativeTransform" in node)) continue;
-      const transform = node.relativeTransform;
-      const sx = Math.hypot(transform[0][0], transform[1][0]);
-      const sy = Math.hypot(transform[0][1], transform[1][1]);
-      if (sx <= 1e-3 || sy <= 1e-3) continue;
-      if (Math.abs(sx - sy) / Math.max(sx, sy) <= 0.08) continue;
-      const k = sy / sx;
-      node.relativeTransform = [
-        [transform[0][0] * k, transform[0][1], transform[0][2]],
-        [transform[1][0] * k, transform[1][1], transform[1][2]]
-      ];
+      try {
+        const transform = node.relativeTransform;
+        const sx = Math.hypot(transform[0][0], transform[1][0]);
+        const sy = Math.hypot(transform[0][1], transform[1][1]);
+        if (sx <= 1e-3 || sy <= 1e-3) continue;
+        if (Math.abs(sx - sy) / Math.max(sx, sy) <= 0.08) continue;
+        if (!nodeIsLive(node)) continue;
+        const k = sy / sx;
+        node.relativeTransform = [
+          [transform[0][0] * k, transform[0][1], transform[0][2]],
+          [transform[1][0] * k, transform[1][1], transform[1][2]]
+        ];
+      } catch (e) {
+      }
     }
   }
   function ensureAge(frame, format) {
@@ -5110,7 +6811,7 @@ ${words.slice(best).join(" ")}`;
     text.name = "ad-label";
     text.fontName = uiFont("Regular");
     text.characters = label;
-    text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+    text.fills = [{ type: "SOLID", color: hexColor2(LEGAL_INK) }];
     text.textAlignHorizontal = "LEFT";
     text.lineHeight = { unit: "PERCENT", value: 110 };
     const wrap = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
@@ -5152,7 +6853,7 @@ ${words.slice(best).join(" ")}`;
     text.fontName = uiFont("Bold");
     text.characters = AGE_MARK;
     text.fontSize = Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03), ageFloorOf(format));
-    text.fills = [{ type: "SOLID", color: { r: 1, g: 1, b: 1 } }];
+    text.fills = [{ type: "SOLID", color: hexColor2(LEGAL_INK) }];
     text.textAutoResize = "WIDTH_AND_HEIGHT";
     const pad = photo ? Math.max(3, Math.round(text.fontSize * 0.4)) : 0;
     const badge = figma.createFrame();
@@ -5279,7 +6980,8 @@ ${words.slice(best).join(" ")}`;
     for (const guide of page.findAll((node) => node.name === "_safe")) guide.visible = visible;
   }
   function auditFrame(frame, spec) {
-    var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+    var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+    if (!nodeIsLive(frame)) return [];
     const issues = [];
     const fail = (text, node = frame) => issues.push(issue("error", spec, node, text));
     const warn = (text, node = frame) => issues.push(issue("warn", spec, node, text));
@@ -5290,6 +6992,7 @@ ${words.slice(best).join(" ")}`;
     if (expectedName && frame.name !== expectedName) fail("\u0418\u043C\u044F \u0441\u043B\u043E\u044F \u0440\u0430\u0437\u043E\u0448\u043B\u043E\u0441\u044C \u0441 \u043F\u0440\u0430\u0432\u0438\u043B\u043E\u043C \u043D\u0430\u0437\u0432\u0430\u043D\u0438\u044F \u0444\u0430\u0439\u043B\u043E\u0432");
     const pad = insetsOf(spec);
     for (const child of frame.children) {
+      if (!nodeIsLive(child)) continue;
       const slot = child.getPluginData("slot");
       if (!SAFE_SLOTS.has(slot)) continue;
       const box = { x: child.x, y: child.y, w: child.width, h: child.height };
@@ -5319,17 +7022,48 @@ ${words.slice(best).join(" ")}`;
         fail("\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0437\u0430\u043D\u0438\u043C\u0430\u0435\u0442 \u043C\u0435\u043D\u044C\u0448\u0435 5% \u043F\u043B\u043E\u0449\u0430\u0434\u0438 \u043A\u0430\u0434\u0440\u0430", bar);
       }
     }
+    const compositionNow = (() => {
+      const stored = frame.getPluginData("composition");
+      if (stored === "stack" || stored === "split" || stored === "row") return stored;
+      return compositionOf(frame.width, frame.height);
+    })();
+    let shortWideLetter = null;
     if (legalText && spec.legalLetterPx) {
       const letter = smallestGlyph(legalText, "\u043D");
       if (letter > 0 && letter < spec.legalLetterPx - 0.5) {
-        fail(`\u0421\u0442\u0440\u043E\u0447\u043D\u0430\u044F \u0431\u0443\u043A\u0432\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 ${Math.round(letter)} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${spec.legalLetterPx} px`, legalText);
+        if (compositionNow === "split") {
+          const bar = (_c = childBySlot(frame, "disclaimer")) != null ? _c : legalNodes[0];
+          const fontPx = legalText.fontSize === figma.mixed ? 0 : legalText.fontSize;
+          const ttFont = legalFontFloor(spec.legalLetterPx, 0.5);
+          const ttNeed = legalTextHeight(disclaimerText(spec.channel).length, ttFont, Math.max(1, (_d = bar == null ? void 0 : bar.width) != null ? _d : frame.width));
+          shortWideLetter = {
+            letter,
+            tt: spec.legalLetterPx,
+            packed: bar ? disclaimerBandPacked(legalText.height, legalText.y, bar.height, fontPx) : false,
+            ttFits: bar ? ttNeed <= bar.height + 1 : false
+          };
+        } else {
+          fail(`\u0421\u0442\u0440\u043E\u0447\u043D\u0430\u044F \u0431\u0443\u043A\u0432\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 ${Math.round(letter)} px, \u043F\u043E \u0422\u0422 \u043D\u0435 \u043C\u0435\u043D\u044C\u0448\u0435 ${spec.legalLetterPx} px`, legalText);
+        }
       }
     }
     const ageTextNode = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark");
     const ageBadge = frame.children.find((child) => child.getPluginData("slot") === "age" || child.name === "age-mark");
-    const legalBar = (_c = childBySlot(frame, "disclaimer")) != null ? _c : legalNodes[0];
-    if (ageBadge && legalBar && !ageSitsOnLegal(ageBadge.y, ageBadge.height, legalBar.y)) {
-      fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430", ageBadge);
+    const legalBar = (_e = childBySlot(frame, "disclaimer")) != null ? _e : legalNodes[0];
+    if (ageBadge && legalBar && compositionNow === "row") {
+      const beside = legalBar.x + legalBar.width + 8 + ageBadge.width <= frame.width - 2;
+      if (beside && !ageSitsOnLegal(ageBadge.y, ageBadge.height, legalBar.y)) {
+        fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430", ageBadge);
+      }
+      if (!beside && ageBadge.x + ageBadge.width < frame.width * 0.75) {
+        fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u0441\u043F\u0440\u0430\u0432\u0430 \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0435\u0439 \u0441\u0442\u0440\u043E\u043A\u0435", ageBadge);
+      }
+    }
+    if (ageBadge && compositionNow !== "row") {
+      const logo2 = childBySlot(frame, "logo");
+      const topLimit = logo2 ? logo2.y + logo2.height + ageBadge.height : frame.height * 0.22;
+      if (ageBadge.y > topLimit) fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0435\u0439 \u0441\u0442\u0440\u043E\u043A\u0435 \u0441 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u043E\u043C", ageBadge);
+      if (ageBadge.x + ageBadge.width < frame.width * 0.75) fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u0441\u043F\u0440\u0430\u0432\u0430 \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0435\u0439 \u0441\u0442\u0440\u043E\u043A\u0435", ageBadge);
     }
     if (spec.disclaimer === "required" && legalBar) {
       const leftLimit = Math.max(pad.left + 16, frame.width * 0.16);
@@ -5397,7 +7131,7 @@ ${words.slice(best).join(" ")}`;
         let artBottom = content.y + content.h;
         const layers = "children" in visual ? visual.children : [visual];
         for (const child of layers) {
-          if (!child.visible) continue;
+          if (!nodeIsLive(child) || !child.visible) continue;
           const cut = kvWindowIssue(frame.width, frame.height, boxOf(child, frame), renderBoxOf(child, frame));
           if (cut) fail(cut, child);
           const visible = renderBoxOf(child, frame);
@@ -5411,29 +7145,40 @@ ${words.slice(best).join(" ")}`;
         const age = frame.children.find((child) => child.getPluginData("slot") === "age");
         const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], frame.width, frame.height);
         const short = Math.min(frame.width, frame.height);
+        const storedAspect = Number(frame.getPluginData("logoAspect"));
+        const storedStacked = frame.getPluginData("logoStacked");
         const ceiling = achievableCard({
           width: frame.width,
           height: frame.height,
           safePx: spec.safePx,
-          logoAspect: master.height > master.width ? 0.4 : 6.5,
-          stackedLogo: master.height > master.width,
-          ageW: (_d = age == null ? void 0 : age.width) != null ? _d : Math.round(short * 0.05),
-          ageH: (_e = age == null ? void 0 : age.height) != null ? _e : Math.round(short * 0.04),
+          logoAspect: storedAspect > 0.2 ? storedAspect : master.height > master.width ? 0.4 : 6.5,
+          stackedLogo: storedStacked === "1" ? true : storedStacked === "0" ? false : master.height > master.width,
+          ageW: (_f = age == null ? void 0 : age.width) != null ? _f : Math.round(short * 0.05),
+          ageH: (_g = age == null ? void 0 : age.height) != null ? _g : Math.round(short * 0.04),
           legal: spec.disclaimer === "required",
           insets: spec.safeTop != null ? {
             top: spec.safeTop,
-            right: (_f = spec.safeRight) != null ? _f : spec.safePx,
-            bottom: (_g = spec.safeBottom) != null ? _g : spec.safePx,
-            left: (_h = spec.safeLeft) != null ? _h : spec.safePx
+            right: (_h = spec.safeRight) != null ? _h : spec.safePx,
+            bottom: (_i = spec.safeBottom) != null ? _i : spec.safePx,
+            left: (_j = spec.safeLeft) != null ? _j : spec.safePx
           } : void 0,
           legalFontPx: Math.max(legalFontFloor(spec.legalLetterPx, 0.5), typeLimits(frame.width, frame.height, composition).disclaimer.min),
           legalChars: spec.disclaimer === "required" ? disclaimerText(spec.channel).length : 0
         });
         const share = kvShareIssue(content, cell, frame.width, frame.height, ceiling);
-        if (share) {
+        if (share && shortWideLetter && share.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443")) {
+          const judged = wideLetterCeiling(share, shortWideLetter.letter, shortWideLetter.tt, shortWideLetter.packed, shortWideLetter.ttFits);
+          if (judged.line) warn(judged.line, visual);
+          if (judged.remark && legalText) warn(judged.remark, legalText);
+          shortWideLetter = null;
+        } else if (share) {
           if (share.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443") || share.includes("\u043D\u0435 \u043E\u0441\u0442\u0430\u0432\u043B\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u0430")) warn(share, visual);
           else fail(share, visual);
         }
+        const ratio = frame.width / Math.max(1, frame.height);
+        const cardShare = content.w * content.h / Math.max(1, frame.width * frame.height);
+        const stamp = wideStampIssue(cardShare, ceiling.share, composition, ratio);
+        if (stamp) fail(stamp, visual);
         for (const other of frame.children) {
           if (other === visual || !other.visible) continue;
           const slot = other.getPluginData("slot");
@@ -5441,10 +7186,14 @@ ${words.slice(best).join(" ")}`;
           const overlapW = Math.min(content.x + content.w, other.x + other.width) - Math.max(content.x, other.x);
           const overlapH = Math.min(content.y + content.h, other.y + other.height) - Math.max(content.y, other.y);
           if (overlapW > 1 && overlapH > 1) {
-            fail(`\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043D\u0430\u0435\u0437\u0436\u0430\u0435\u0442 \u043D\u0430 \xAB${slot === "age" ? "18+" : (_i = ROLE_LABEL[slot]) != null ? _i : slot}\xBB`, visual);
+            fail(`\u041A\u043B\u044E\u0447\u0435\u0432\u043E\u0439 \u0432\u0438\u0437\u0443\u0430\u043B \u043D\u0430\u0435\u0437\u0436\u0430\u0435\u0442 \u043D\u0430 \xAB${slot === "age" ? "18+" : (_k = ROLE_LABEL[slot]) != null ? _k : slot}\xBB`, visual);
           }
         }
       }
+    }
+    if (shortWideLetter && legalText) {
+      const judged = wideLetterCeiling(null, shortWideLetter.letter, shortWideLetter.tt, shortWideLetter.packed, shortWideLetter.ttFits);
+      if (judged.remark) warn(judged.remark, legalText);
     }
     if (logo && distorted(logo)) warn("\u0424\u043E\u0440\u043C\u0430 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430 \u0438\u0441\u043A\u0430\u0436\u0435\u043D\u0430: \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043F\u043E \u043E\u0441\u044F\u043C \u0440\u0430\u0437\u043D\u044B\u0439", logo);
     if (logo && "effects" in logo && Array.isArray(logo.effects)) {
@@ -5480,7 +7229,7 @@ ${words.slice(best).join(" ")}`;
   function overlaps(frame) {
     var _a, _b;
     const full = frame.width * frame.height * 0.8;
-    const blocks = frame.children.filter((child) => child.visible && OVERLAP_SLOTS2.includes(child.getPluginData("slot")) && child.getPluginData("plate") !== "1" && child.width * child.height < full);
+    const blocks = frame.children.filter((child) => nodeIsLive(child) && child.visible && OVERLAP_SLOTS2.includes(child.getPluginData("slot")) && child.getPluginData("plate") !== "1" && child.width * child.height < full);
     const found = [];
     for (let i = 0; i < blocks.length; i += 1) {
       for (let j = i + 1; j < blocks.length; j += 1) {
@@ -5499,12 +7248,16 @@ ${words.slice(best).join(" ")}`;
     return found;
   }
   function distorted(node) {
-    if (!("relativeTransform" in node)) return false;
-    const transform = node.relativeTransform;
-    const sx = Math.hypot(transform[0][0], transform[1][0]);
-    const sy = Math.hypot(transform[0][1], transform[1][1]);
-    if (sx <= 1e-3 || sy <= 1e-3) return false;
-    return Math.abs(sx - sy) / Math.max(sx, sy) > 0.08;
+    if (!nodeIsLive(node) || !("relativeTransform" in node)) return false;
+    try {
+      const transform = node.relativeTransform;
+      const sx = Math.hypot(transform[0][0], transform[1][0]);
+      const sy = Math.hypot(transform[0][1], transform[1][1]);
+      if (sx <= 1e-3 || sy <= 1e-3) return false;
+      return Math.abs(sx - sy) / Math.max(sx, sy) > 0.08;
+    } catch (e) {
+      return false;
+    }
   }
   function findLegalText(frame) {
     const slot = childBySlot(frame, "disclaimer");
@@ -5614,6 +7367,9 @@ ${words.slice(best).join(" ")}`;
     return image && image.type === "IMAGE" ? image.scaleMode : void 0;
   }
   function walk(node, frame, depth) {
+    if (!nodeIsLive(node) || !nodeIsLive(frame)) {
+      return { name: "\u0441\u043D\u044F\u0442", type: "removed", x: 0, y: 0, w: 0, h: 0 };
+    }
     const box = boxOf(node, frame);
     const drawn = renderBoxOf(node, frame);
     const item = {
@@ -5624,7 +7380,12 @@ ${words.slice(best).join(" ")}`;
       w: ROUND(box.w),
       h: ROUND(box.h)
     };
-    if ("rotation" in node && Math.abs(node.rotation) > 0.05) item.rot = ROUND(node.rotation);
+    try {
+      if ("rotation" in node && Math.abs(node.rotation) > 0.05) item.rot = ROUND(node.rotation);
+    } catch (e) {
+      return item;
+    }
+    if (!nodeIsLive(node)) return item;
     if (!node.visible) item.vis = false;
     if ("clipsContent" in node && node.clipsContent) item.clips = true;
     if (Math.abs(drawn.x - box.x) > 0.5 || Math.abs(drawn.y - box.y) > 0.5 || Math.abs(drawn.w - box.w) > 0.5 || Math.abs(drawn.h - box.h) > 0.5) {
@@ -5645,22 +7406,31 @@ ${words.slice(best).join(" ")}`;
       if (slot === "disclaimer" || node.name === "disclaimer-text") item.glyph = ROUND(smallestGlyph(node, "\u043D"));
       if (node.name === "age-mark") item.glyph = ROUND(smallestGlyph(node, "18"));
     }
-    if (depth > 0 && "children" in node && node.children.length > 0) {
-      item.children = node.children.map((child) => walk(child, frame, depth - 1));
-    } else if ("children" in node && node.children.length > 0) {
-      item.children = [{ name: `\u2026${node.children.length}`, type: "omitted", x: 0, y: 0, w: 0, h: 0 }];
+    if (!nodeIsLive(node)) return item;
+    const children = "children" in node ? node.children.filter((child) => nodeIsLive(child)) : [];
+    if (depth > 0 && children.length > 0) {
+      item.children = children.map((child) => walk(child, frame, depth - 1));
+    } else if (children.length > 0) {
+      item.children = [{ name: `\u2026${children.length}`, type: "omitted", x: 0, y: 0, w: 0, h: 0 }];
     }
     return item;
   }
   function frameOf(node, id) {
+    if (!nodeIsLive(node)) return { id, name: "\u0441\u043D\u044F\u0442", w: 0, h: 0, layers: [] };
+    let rot;
+    try {
+      rot = Math.abs(node.rotation) > 0.05 ? ROUND(node.rotation) : void 0;
+    } catch (e) {
+      rot = void 0;
+    }
     return {
       id,
       name: node.name,
       w: ROUND(node.width),
       h: ROUND(node.height),
-      rot: Math.abs(node.rotation) > 0.05 ? ROUND(node.rotation) : void 0,
+      rot,
       clips: node.clipsContent,
-      layers: node.children.map((child) => walk(child, node, 5))
+      layers: node.children.filter((child) => nodeIsLive(child)).map((child) => walk(child, node, 5))
     };
   }
   async function collectGeometry() {
@@ -5841,7 +7611,8 @@ ${words.slice(best).join(" ")}`;
   async function focusNode(nodeId) {
     if (!nodeId) return;
     const node = await figma.getNodeByIdAsync(nodeId);
-    if (!node || node.type === "DOCUMENT" || node.type === "PAGE") return;
+    if (!node || skipMissingNode(nodeId, { removed: node.removed })) return;
+    if (node.type === "DOCUMENT" || node.type === "PAGE") return;
     let parent = node.parent;
     while (parent && parent.type !== "PAGE") parent = parent.parent;
     if ((parent == null ? void 0 : parent.type) === "PAGE") await figma.setCurrentPageAsync(parent);

@@ -1,35 +1,38 @@
 /**
- * Сценарий AI-ролика из ТЗ (лист «AI Ролик»): страховка от мошенничества в приложении, не оффер «140 дней».
+ * Сценарий AI-ролика снят с ролика заказчика Master_KK-140day_1080х1920 (5.00 с, 25 к/с, без звука).
+ * Платные кадры Nano Banana выключены. Движение — слои мастера (карточка, монеты, фон, спираль).
  * Строка AI_FILM_JSON — единственный источник сценария. Плагин собирает ролик на странице «Ресайзы»
- * одним кадром «AI-ролик · Motion»: пять шотов 9:16 от Nano Banana на общем таймлайне Figma Motion.
- * Картинки не рисуются вектором. Склейка — короткий наплыв.
+ * одним кадром «AI-ролик · Motion»: три шота на общем таймлайне Figma Motion, вместе ровно 5 с.
+ * Картинка по умолчанию — мастер KV_Trail / KV_Trail1 из файла. Nano Banana выключена и ничего не запрашивает,
+ * пока в панели не включена галка «Рисовать кадры Nano Banana».
+ * Картинки не рисуются вектором. Склейка — короткий наплыв. Карточка в каждом шоте остаётся целиком.
  * Внутри шота — 2.5D как в banana3-25d-parallax: общий кадр режется на непрозрачный фон
  * и прозрачные планы, камера medium двигает ближний план сильнее дальнего.
- * Субтитры — белый текст на синей плашке #005AFF, по ширине строки, не на всю ширину кадра. Это текст, не часть картинки.
- * Логотип на последнем кадре — отдельный слой поверх планов, модель его не рисует.
- * Смотреть: выделить этот кадр и нажать Play на таймлайне Motion. В API нет play(). Видеослой плагин не пишет.
+ * Текст на экране — тот, что уже в мастере: логотип с первого кадра, заголовок «Кредитная карта»,
+ * на карточке «до 140 дней», дисклеймер мастера не заменяется плашкой.
+ * Плашка субтитров остаётся только у платного кадра, где модель текст не рисует.
+ * Смотреть: выделить этот кадр и нажать Play на таймлайне Motion. В API нет play(). По умолчанию видеослой плагин не пишет.
+ * Галка «Собрать ролик в Seedance» выключена: один платный клип OpenRouter, не двадцать стиллов, и не файл MP4 на диске.
  * scripts/assemble-ai-film.mjs читает тот же сценарий, если нужен файл MP4 на диске.
  *
  * Как устроено:
- * - shots — что видно в кадре. Пять шотов, у каждого свой план и ракурс.
+ * - shots — что видно в кадре. Три шота: вход, карточка с «до 140 дней», удержание до 5 с.
  *   prompt — описание целого кадра для Nano Banana, по-английски. fullPrompt добавляет character, style и negative.
- *   depthLayers — планы этого кадра. layerPrompt просит у модели непрозрачный фон или честный RGBA,
- *   как в prompting-and-depth-guide этого репозитория. На картинке промпта нет: он лежит в шоплисте рядом.
- * - cues — голос за кадром и субтитры. Голос идёт поверх монтажа и не обязан начинаться на склейке.
- *   Полный текст ТЗ уложен в 10 с, темп реплик не быстрее 4 слов в секунду.
- * - Героиня одна: молодая женщина в объёмном свитере #005AFF. Её рисует модель, не плагин.
- * - Логотип не рисуется заново. На последнем кадре плагин ставит картинку знака из файла
- *   с охранным полем в высоту знака, в свободном поле слева снизу. Если знака нет — слово «Ozon Банк»,
- *   без нового знака.
+ *   depthLayers — планы этого кадра. layerPrompt просит у модели непрозрачный фон или честный RGBA.
+ *   На картинке промпта нет: он лежит в шоплисте рядом.
+ * - cues — строки, которые появляются на экране. Темп не быстрее 4 слов в секунду.
+ * - Логотип не рисуется заново и не выходит в конце: в мастере он уже стоит с первого кадра.
+ *   Если знака в файле нет и кадр собирается без мастера — слово «Ozon Банк», без нового знака.
  * - Без ключа Gemini кадр остаётся тёплым, с субтитром и строкой, что коммерческие кадры нужны от Gemini.
  */
 
-import { edgeMarginPx } from "./layout";
+import { edgeMarginPx, masterKvFractions } from "./layout";
+import { contractorMasterKind } from "./masters";
 
 /** Секция на странице «Ресайзы», в которой лежит ролик. */
 export const AI_FILM_SECTION = "AI-ролик · играть";
 
-/** Верхний кадр, на таймлайне которого играют пять шотов. */
+/** Верхний кадр, на таймлайне которого играют шоты ролика. */
 export const AI_MOTION_FRAME = "AI-ролик · Motion";
 
 /** Один жест после сборки. В API нет метода play: включение — кнопка Play таймлайна Motion. */
@@ -153,8 +156,14 @@ export function filmStatus(input: {
   total: number;
   failure: string;
   motionOk: boolean;
+  /** Картинка из макета, Nano Banana не вызывалась. */
+  layout?: boolean;
 }): { playback: string; gesture: string } {
   const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+  if (input.layout) {
+    const playback = input.motionOk ? AI_LAYOUT_PLAYBACK : AI_LAYOUT_PLAYBACK.replace(AI_PLAY_GESTURE, gesture);
+    return { playback, gesture };
+  }
   const place = `AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}».`;
   const reason = input.failure.replace(/\s+/g, " ").trim();
   if (input.ready > 0 && !reason) {
@@ -170,8 +179,59 @@ export function filmStatus(input: {
   return { playback: `${gap} ${place} ${gesture}`, gesture };
 }
 
+/**
+ * Сбой генератора не оставляет кадр ролика пустым.
+ * Пока картинки не закрыли все шоты, на таймлайне собирается ролик из слоёв мастера.
+ * Пустая ошибка и полный комплект картинок мастер поверх не кладут.
+ */
+export function masterMotionAfterGeneratorFailure(failure: string, placed: number, total: number): boolean {
+  const text = failure.replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  const count = Number.isFinite(total) && total > 0 ? Math.floor(total) : 0;
+  const done = Number.isFinite(placed) && placed > 0 ? Math.floor(placed) : 0;
+  if (count > 0 && done >= count) return false;
+  return true;
+}
+
+/**
+ * Статус после сбоя картинки или видео. Кредиты на видео не списаны: этот прогон ролик не заказывает.
+ * Жест Play ведёт на кадр, в котором уже лежат слои мастера.
+ */
+export function masterLayoutAfterGeneratorStatus(input: {
+  label: string;
+  failure: string;
+  placed: number;
+  total: number;
+  motionOk: boolean;
+}): string {
+  const gesture = input.motionOk ? AI_PLAY_GESTURE : AI_PROTOTYPE_GESTURE;
+  const label = input.label.replace(/\s+/g, " ").trim() || "Генератор";
+  const failure = input.failure.replace(/\s+/g, " ").trim();
+  const blocked = /content moderation|модерац|blocked this request/i.test(failure);
+  const http = /HTTP\s+\d{3}/.exec(failure);
+  const done = Number.isFinite(input.placed) && input.placed > 0 ? Math.floor(input.placed) : 0;
+  const total = Number.isFinite(input.total) && input.total > 0 ? Math.floor(input.total) : 0;
+  const head = done > 0 && total > 0
+    ? `${label}: готово ${done} из ${total}, остальные шоты собраны из мастера${blocked ? ", запрос заблокирован модерацией провайдера" : ""}.`
+    : blocked
+      ? `${label} заблокирован модерацией провайдера${http ? ` (${http[0]})` : ""}.`
+      : `${label} не поставил кадры.`;
+  const video = "Кредиты на видео не списаны: ролик не заказывался.";
+  const film = "На таймлайне Motion — ролик из слоёв мастера KV_Trail1: логотип и дисклеймер уже в кадре, заголовок «Кредитная карта» проявляется, карточка целиком вырастает с «до 140 дней», дальше удержание.";
+  const detail = blocked || done > 0 ? "" : failure;
+  const tail = `${film} ${gesture}`;
+  const body = [head, video, detail].filter(Boolean).join(" ");
+  const room = 760 - tail.length - 1;
+  const clipped = room > 40 && body.length > room ? `${body.slice(0, room - 1)}…` : body;
+  return `${clipped} ${tail}`.replace(/\s+/g, " ").trim();
+}
+
 export const AI_PLAYBACK =
   `Кадры ролика — слои глубины Nano Banana, параллакс 2.5D. AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE} Сборка слоёв может занять время. Субтитры совпадают с репликами. Видеослой в файл не вставлен.`;
+
+/** Статус, когда галка Nano Banana выключена: ролик собран из макета, платные кадры не запрашивались. */
+export const AI_LAYOUT_PLAYBACK =
+  `Ролик собран из слоёв макета KV_Trail / KV_Trail1 по Master_KK-140day: 5 с, логотип уже в кадре, заголовок «Кредитная карта» проявляется, карточка целиком вырастает с «до 140 дней», монеты, подложка и спираль меняют место и масштаб, дальше удержание. Nano Banana выключена: платные кадры не запрашиваются, пока не включена галка «Рисовать кадры Nano Banana». AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE} Видеослой в файл не вставлен.`;
 
 export interface AiShot {
   index: number;
@@ -210,58 +270,221 @@ export const AI_FILM_JSON = `
   "height": 1920,
   "maxSec": 10,
   "maxMb": 50,
-  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
-  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF and deep blue #001EBE with sparing pink #FF0078 and lime #9BF050",
-  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
-  "logoFromSec": 8.7,
+  "character": "the same whole Ozon Bank credit card, uncropped, with two ruble coins and a blue spiral",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, vertical 9:16, blue and purple gradient, Ozon Bank blue #005AFF and deep blue #001EBE, green backdrop #9BF050, a small heart accent #FF0078",
+  "negative": "text, letters, logos, watermark, cropped card, cut-off card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 0,
   "shots": [
     {
       "index": 1,
-      "durationSec": 2.6,
-      "angle": "Средний план сзади, тихая комната",
-      "action": "Девушка сидит в уютном доме и строит горочку из бумажных купюр.",
-      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
+      "durationSec": 0.6,
+      "angle": "Вход: заголовок и карточка справа",
+      "action": "Логотип «ozon банк» и дисклеймер мастера уже в кадре. Появляется заголовок «Кредитная карта». Карточка целиком, меньше и правее, монеты справа сверху, спираль ниже.",
+      "prompt": "Opening of the vertical Ozon Bank credit-card key visual. The bank mark is already at the top and the legal block is already at the bottom. The headline is appearing. A whole uncropped purple credit card is smaller and sits to the right. Two ruble coins are arriving at the upper right. The green backdrop comes in from the right and the blue spiral is still low."
     },
     {
       "index": 2,
-      "durationSec": 1,
-      "angle": "Три четверти сзади, палочка",
-      "action": "Достаёт волшебную палочку и взмахивает ею.",
-      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
+      "durationSec": 0.6,
+      "angle": "Карточка встаёт с «до 140 дней»",
+      "action": "Карточка вырастает и остаётся целиком в кадре. На ней читается «до 140 дней». Монеты садятся на верхний правый край, подложка и спираль доходят до своих мест. Заголовок «Кредитная карта» остаётся.",
+      "prompt": "The same whole credit card grows toward its final size and stays fully inside the frame. The 3D 140-day offer is readable on the card. Two ruble coins settle on the upper right of the card. The green backdrop and the blue spiral reach their places. The headline stays."
     },
     {
       "index": 3,
-      "durationSec": 2.5,
-      "angle": "Нижний план, купол вырастает",
-      "action": "Над ней и деньгами вырастает защитный купол.",
-      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
-    },
-    {
-      "index": 4,
-      "durationSec": 2.4,
-      "angle": "Шире, снаружи купола",
-      "action": "О купол разбиваются молнии, звонки и сообщения.",
-      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
-    },
-    {
-      "index": 5,
-      "durationSec": 1.5,
-      "angle": "Крупный план лица на синем, улыбка",
-      "action": "Улыбается. Слева, в свободном месте, появляется логотип Ozon Банка.",
-      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
-      "lockup": "Ozon Банк"
+      "durationSec": 3.8,
+      "angle": "Удержание до 5 секунд",
+      "action": "Кадр держится до конца пяти секунд. Карточка целая и на месте. Монеты и спираль слегка дышат. Текст не сменяется: «Кредитная карта» и «до 140 дней».",
+      "prompt": "Hold the settled key visual through the rest of the five-second film. The whole credit card stays inside the frame. The coins and the blue spiral drift a little. The headline and the 140-day offer stay. No end card."
     }
   ],
   "cues": [
-    { "startSec": 0.2, "endSec": 2.45, "text": "Приятно откладывать деньги на планы и мечты." },
-    { "startSec": 2.6, "endSec": 5.5, "text": "А ещё приятно знать, что деньги под защитой от мошенников." },
-    { "startSec": 5.55, "endSec": 8.35, "text": "В этом поможет страховка, которую можно оформить в приложении Ozon Банка." },
-    { "startSec": 8.4, "endSec": 9.95, "text": "А палочка — это так, для красоты." }
+    { "startSec": 0.08, "endSec": 0.62, "text": "Кредитная карта" },
+    { "startSec": 0.62, "endSec": 5, "text": "до 140 дней" }
   ]
 }
 `;
 
 export const AI_FILM: AiFilm = JSON.parse(AI_FILM_JSON) as AiFilm;
+
+export type KvMotionRole = "backdrop" | "card" | "coins" | "spiral";
+
+export interface KvMotionPose {
+  cx: number;
+  cy: number;
+  scale: number;
+}
+
+/**
+ * Три постановки слоёв KV по Master_KK-140day.
+ * Карточка въезжает справа и вырастает, но даже слой во весь кадр не вылезает за край.
+ * Монеты садятся сверху справа, спираль поднимается, подложка чуть сдвигается.
+ */
+const KV_MOTION: Record<number, Record<KvMotionRole, KvMotionPose>> = {
+  1: {
+    backdrop: { cx: 0.56, cy: 0.5, scale: 1.06 },
+    card: { cx: 0.62, cy: 0.56, scale: 0.72 },
+    coins: { cx: 0.74, cy: 0.32, scale: 0.55 },
+    spiral: { cx: 0.5, cy: 0.68, scale: 0.55 },
+  },
+  2: {
+    backdrop: { cx: 0.52, cy: 0.5, scale: 1.02 },
+    card: { cx: 0.52, cy: 0.52, scale: 0.9 },
+    coins: { cx: 0.68, cy: 0.34, scale: 0.82 },
+    spiral: { cx: 0.48, cy: 0.58, scale: 0.82 },
+  },
+  3: {
+    backdrop: { cx: 0.5, cy: 0.5, scale: 1 },
+    card: { cx: 0.5, cy: 0.5, scale: 1 },
+    coins: { cx: 0.64, cy: 0.36, scale: 1 },
+    spiral: { cx: 0.5, cy: 0.5, scale: 1 },
+  },
+};
+
+/** Имя слоя мастера → роль движения. Незнакомое имя остаётся null, его разложат по размеру. */
+export function kvLayerRole(name: string): KvMotionRole | null {
+  const normalized = name.trim().toLowerCase().replace(/ё/g, "е");
+  if (/спирал|spiral/.test(normalized)) return "spiral";
+  if (/монет|coin/.test(normalized)) return "coins";
+  if (/подлож|backdrop|задник/.test(normalized)) return "backdrop";
+  if (/(^|[\s._-])140|карточ|\bcard\b|(^|[\s._-])kv([\s._-]|$)/.test(normalized)) return "card";
+  return null;
+}
+
+export function kvMotionPlace(shotIndex: number, role: KvMotionRole): KvMotionPose {
+  const shot = KV_MOTION[shotIndex] ?? KV_MOTION[1];
+  return shot[role];
+}
+
+/**
+ * Слой, который в мастере занимает весь кадр, после масштаба и сдвига центра
+ * остаётся внутри кадра. Карточка проходит эту проверку на каждом шоте.
+ */
+export function kvPoseKeepsLayer(pose: KvMotionPose): boolean {
+  if (!(pose.scale > 0) || pose.scale > 1) return false;
+  const half = pose.scale / 2;
+  const inside = (center: number) => center >= half - 0.001 && center <= 1 - half + 0.001;
+  return inside(pose.cx) && inside(pose.cy);
+}
+
+export interface FilmPlateBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  k: number;
+}
+
+export interface FilmMasterSize {
+  name: string;
+  width: number;
+  height: number;
+  rotation?: number;
+}
+
+/**
+ * Видимый размер кадра. Поворот на ±90° меняет ширину и высоту местами:
+ * KV_Trail1 в файле часто записан как 1920×1080 и повёрнут на −90°, на холсте это 1080×1920.
+ * Без поворота 1920×1080 остаётся альбомом — имя «KV_Trail1» само по себе размер не переворачивает.
+ */
+export function turnedSize(width: number, height: number, rotation = 0): { width: number; height: number } {
+  if (!(width > 0) || !(height > 0)) return { width: 0, height: 0 };
+  const quarter = Math.abs(Math.round(rotation / 90)) % 2 === 1;
+  return quarter ? { width: height, height: width } : { width, height };
+}
+
+/**
+ * Мастер портретного ролика.
+ * Видимый портрет (в том числе 1920×1080 при −90°) побеждает подпись.
+ * Альбом 1920×1080 без поворота не считается кадром 1080×1920.
+ * Если видимого портрета нет, берётся KV_Trail1, а не горизонтальный KV_Trail.
+ */
+export function filmMasterPick(masters: readonly FilmMasterSize[]): number {
+  let portrait = -1;
+  let namedPortrait = -1;
+  let namedVertical = -1;
+  masters.forEach((master, index) => {
+    const size = turnedSize(master.width, master.height, master.rotation ?? 0);
+    if (!(size.width > 0) || !(size.height > 0)) return;
+    if (contractorMasterKind(master.name) === "vertical" && namedVertical < 0) namedVertical = index;
+    if (size.height > size.width) {
+      if (portrait < 0) portrait = index;
+      if (contractorMasterKind(master.name) === "vertical" && namedPortrait < 0) namedPortrait = index;
+    }
+  });
+  if (namedPortrait >= 0) return namedPortrait;
+  if (portrait >= 0) return portrait;
+  return namedVertical;
+}
+
+/**
+ * Мастер закрывает кадр ролика целиком, без пустой полосы сбоку.
+ * Совпадающие 9:16 (видимые 1080×1920, в том числе после поворота 1920×1080) встают 1:1:
+ * фон доходит до краёв, карточка и спираль не обрезаются.
+ * Чужие пропорции не прижимаются к левому краю — кадр закрывается целиком.
+ */
+export function placeFilmPlate(
+  masterW: number,
+  masterH: number,
+  frameW: number,
+  frameH: number,
+  rotation = 0,
+): FilmPlateBox {
+  const visual = turnedSize(masterW, masterH, rotation);
+  const vw = Math.max(1, visual.width);
+  const vh = Math.max(1, visual.height);
+  const frameWidth = Math.max(1, frameW);
+  const frameHeight = Math.max(1, frameH);
+  const k = Math.max(frameWidth / vw, frameHeight / vh);
+  const w = vw * k;
+  const h = vh * k;
+  return {
+    k,
+    w,
+    h,
+    x: (frameWidth - w) / 2,
+    y: (frameHeight - h) / 2,
+  };
+}
+
+/** Пластина доходит до всех четырёх краёв кадра. Поле слева или справа — промах. */
+export function filmPlateCovers(
+  plate: { x: number; y: number; w: number; h: number },
+  frameW: number,
+  frameH: number,
+): boolean {
+  const tol = 0.51;
+  return plate.x <= tol
+    && plate.y <= tol
+    && plate.x + plate.w >= frameW - tol
+    && plate.y + plate.h >= frameH - tol;
+}
+
+/**
+ * Пластина, карточка («до») и подложка со спиралью в координатах кадра.
+ * Доли сняты с видимого мастера, уже после поворота.
+ */
+export function filmPosterBoxes(
+  masterW: number,
+  masterH: number,
+  frameW: number,
+  frameH: number,
+  rotation = 0,
+): {
+  plate: FilmPlateBox;
+  content: { x: number; y: number; w: number; h: number };
+  art: { x: number; y: number; w: number; h: number };
+} {
+  const visual = turnedSize(masterW, masterH, rotation);
+  const plate = placeFilmPlate(masterW, masterH, frameW, frameH, rotation);
+  const frac = masterKvFractions(Math.max(1, visual.width), Math.max(1, visual.height));
+  const map = (box: { x: number; y: number; w: number; h: number }) => ({
+    x: plate.x + box.x * visual.width * plate.k,
+    y: plate.y + box.y * visual.height * plate.k,
+    w: box.w * visual.width * plate.k,
+    h: box.h * visual.height * plate.k,
+  });
+  return { plate, content: map(frac.content), art: map(frac.art) };
+}
 
 export function totalDurationSec(shots: readonly AiShot[] = AI_FILM.shots): number {
   return Math.round(shots.reduce((sum, shot) => sum + shot.durationSec, 0) * 1000) / 1000;
@@ -313,8 +536,7 @@ export function stillRole(shotIndex: number, layerId: string): string {
 }
 
 /**
- * Планы шота. Число слоёв берётся из того, что реально стоит на разной глубине:
- * пустое синее поле не режется, богатый кадр с символами — четыре плана.
+ * Планы шота: подложка, карточка, монеты, на удержании ещё спираль.
  * Порядок — от дальнего к ближнему, им же плагин кладёт слои.
  */
 export function depthLayers(shot: AiShot): readonly DepthLayer[] {
@@ -328,22 +550,23 @@ const DEPTH: Record<number, readonly DepthLayer[]> = {
       name: "фон",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Quiet warm off-white room with one tall window of soft light. Remove the young woman and the stack of paper banknotes completely. Seamlessly inpaint the continuous warm floor and the wall through every place they occupied, all the way to the bottom edge. No person and no banknotes.",
+      prompt: "Blue and purple gradient field of the Ozon Bank key visual. Remove the credit card, the coins and the spiral completely and fill those places with the same gradient. Leave the top and the bottom of the frame clear. No card and no coins.",
     },
     {
       id: "L2",
-      name: "купюры",
+      name: "карточка",
       kind: "rgba",
-      z: PARALLAX.midZ,
-      prompt: "Only the small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers, in the lower middle of this same frame. No woman and no room.",
+      z: PARALLAX.heroZ,
+      prompt: "Only the whole purple Ozon Bank credit card, smaller and toward the right, uncropped, with the 3D 140-day offer still arriving. No coins, no spiral and no gradient.",
     },
     {
       id: "L3",
-      name: "героиня",
+      name: "монеты",
       kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman from behind, sitting in this same frame, head well above the lower third. No banknotes and no room.",
+      z: PARALLAX.nearZ,
+      bobY: 6,
+      bobYFreq: 2,
+      prompt: "Only two silver ruble coins at the upper right, still arriving. No card and no gradient.",
     },
   ],
   2: [
@@ -352,24 +575,30 @@ const DEPTH: Record<number, readonly DepthLayer[]> = {
       name: "фон",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Same warm off-white room and one tall window of soft light. Remove the young woman, the wand and the spark completely. Seamlessly inpaint the continuous warm wall and floor where they were. No person, no wand and no spark.",
+      prompt: "The same blue and purple gradient with the green rounded backdrop shapes behind the card. Remove the credit card, the coins and the spiral and fill those places with the gradient and the green shapes. No card and no coins.",
     },
     {
       id: "L2",
-      name: "героиня",
+      name: "карточка",
       kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman, three-quarter view from behind, one hand lifted and empty. No wand, no spark and no room.",
+      z: PARALLAX.midZ,
+      prompt: "Only the whole purple credit card, nearly full size and fully inside the frame, with the 3D 140-day offer readable. No coins, no spiral and no backdrop.",
     },
     {
       id: "L3",
-      name: "палочка",
+      name: "монеты",
+      kind: "rgba",
+      z: PARALLAX.heroZ,
+      bobY: 4,
+      bobYFreq: 2,
+      prompt: "Only two silver ruble coins resting on the upper right of where the card sits. No card and no backdrop.",
+    },
+    {
+      id: "L4",
+      name: "спираль",
       kind: "rgba",
       z: PARALLAX.nearZ,
-      bobY: 5,
-      bobYFreq: 2,
-      prompt: "Only a slim wand with a pink #FF0078 tip and one small lime #9BF050 spark at the tip, in the same lifted place. No woman and no room.",
+      prompt: "Only the blue spiral rising into the lower part of the frame. No card, no coins and no backdrop.",
     },
   ],
   3: [
@@ -378,72 +607,32 @@ const DEPTH: Record<number, readonly DepthLayer[]> = {
       name: "фон",
       kind: "plate",
       z: PARALLAX.farZ,
-      prompt: "Low angle of the same warm off-white room. Remove the young woman, the banknote stack and the glass dome completely. Seamlessly inpaint the continuous warm floor and wall behind them. No person, no banknotes and no glass.",
+      prompt: "The settled blue and purple gradient with the green backdrop shapes. Remove the credit card, the coins and the spiral and fill those places with the same gradient. No card and no coins.",
     },
     {
       id: "L2",
-      name: "героиня",
-      kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman and the small plain banknote stack, low angle, in the same place the dome covers. No glass and no room.",
-    },
-    {
-      id: "L3",
-      name: "купол",
-      kind: "rgba",
-      z: PARALLAX.nearZ,
-      prompt: "Only one clean glass dome with a soft #005AFF edge, fully covering the woman and the small banknote stack. No woman, no banknotes and no room.",
-    },
-  ],
-  4: [
-    {
-      id: "L1",
-      name: "фон",
-      kind: "plate",
-      z: PARALLAX.farZ,
-      prompt: "A little wider view of the same quiet warm room. Remove the young woman, the glass dome, the lime bolt, the pink phone and the lime bubble. Seamlessly inpaint the continuous warm room where they were. No person, no glass and no symbols.",
-    },
-    {
-      id: "L2",
-      name: "героиня",
+      name: "карточка",
       kind: "rgba",
       z: PARALLAX.midZ,
-      hero: true,
-      prompt: "Only the same young woman, standing inside the space the dome covers. No dome, no symbols and no room.",
+      prompt: "Only the whole settled purple credit card, fully inside the frame, with the 3D 140-day offer. No coins, no spiral and no backdrop.",
     },
     {
       id: "L3",
-      name: "купол",
+      name: "монеты",
       kind: "rgba",
       z: PARALLAX.heroZ,
-      prompt: "Only the clean glass dome with a soft #005AFF edge, seen from outside, a little wider. No woman, no symbols and no room.",
+      bobY: 8,
+      bobYFreq: 2,
+      prompt: "Only two silver ruble coins drifting a little above the upper right of the card. No card and no backdrop.",
     },
     {
       id: "L4",
-      name: "знаки",
+      name: "спираль",
       kind: "rgba",
       z: PARALLAX.nearZ,
-      bobY: 8,
-      bobYFreq: 2,
-      prompt: "Only three simple symbols on one path as they fall away: a lime #9BF050 bolt, a pink #FF0078 phone and a lime #9BF050 bubble. No confetti, no woman, no dome and no room.",
-    },
-  ],
-  5: [
-    {
-      id: "L1",
-      name: "поле",
-      kind: "plate",
-      z: PARALLAX.farZ,
-      prompt: "Clean end card, an almost empty #005AFF blue field. Remove the young woman completely and fill that place with the same blue. Leave a large empty space on the lower left for the logo. Fill the whole frame with that same blue.",
-    },
-    {
-      id: "L2",
-      name: "улыбка",
-      kind: "rgba",
-      z: PARALLAX.heroZ,
-      hero: true,
-      prompt: "Only the same young woman, close-up, three-quarter front, looking into the camera and smiling warmly. She sits on the right half of the frame. No logo and no background.",
+      bobY: 5,
+      bobYFreq: 1,
+      prompt: "Only the blue spiral along the lower part of the frame, drifting a little. No card, no coins and no backdrop.",
     },
   ],
 };
@@ -601,22 +790,42 @@ export function filmAnimClips(film: AiFilm = AI_FILM): AnimClip[] {
           ease: step === 0 ? "HOLD" : "LINEAR",
         }))),
       ];
-      applyStoryMotion(tracks, shot.index, layer.id, begin, shot.durationSec);
+      applyStoryMotion(tracks, shot.index, layer.id);
       clips.push({ role: stillRole(shot.index, layer.id), tracks });
     }
   });
-  const card = t[Math.min(4, t.length - 1)] ?? 0;
-  const from = film.logoFromSec;
-  const arrived = roundSec(from + 0.55);
   clips.push({
     role: "logo",
-    tracks: [
-      track("OPACITY", [
-        { t: card, value: 0, ease: "HOLD" },
-        { t: from, value: 0, ease: "HOLD" },
-        { t: arrived, value: 1, ease: "EASE_IN_AND_OUT" },
-      ]),
-    ],
+    tracks: [track("OPACITY", [{ t: 0, value: 1, ease: "HOLD" }])],
+  });
+  const hold = film.shots.find((shot) => shot.index === 3);
+  if (hold) {
+    const begin = shotStartSec(hold, film.shots);
+    const end = roundSec(begin + hold.durationSec);
+    const mid = roundSec(begin + hold.durationSec * 0.5);
+    clips.push({
+      role: "kv-3-coins",
+      tracks: [track("TRANSLATION_Y", [
+        { t: begin, value: 0, ease: "HOLD" },
+        { t: mid, value: -12, ease: "EASE_IN_AND_OUT" },
+        { t: end, value: 4, ease: "EASE_IN_AND_OUT" },
+      ])],
+    });
+    clips.push({
+      role: "kv-3-spiral",
+      tracks: [track("TRANSLATION_Y", [
+        { t: begin, value: 6, ease: "HOLD" },
+        { t: end, value: -8, ease: "EASE_IN_AND_OUT" },
+      ])],
+    });
+  }
+  clips.push({
+    role: "kv-1-headline",
+    tracks: [track("OPACITY", [
+      { t: 0, value: 0, ease: "HOLD" },
+      { t: 0.08, value: 0, ease: "HOLD" },
+      { t: 0.5, value: 1, ease: "EASE_IN_AND_OUT" },
+    ])],
   });
   film.cues.forEach((cue, index) => {
     clips.push({
@@ -744,46 +953,17 @@ function scaleTracks(points: AnimKey[]): AnimTrack[] {
 }
 
 /**
- * Сюжет поверх параллакса, по film/scenes: купюра садится, палочка взмахивает,
- * купол вырастает, знаки переворачиваются, улыбка наезжает. Масштаб не падает ниже 1.
+ * На входе карточка ещё дорастает поверх параллакса. Масштаб не падает ниже 1.
  */
-function applyStoryMotion(tracks: AnimTrack[], shotIndex: number, layerId: string, begin: number, duration: number): void {
-  const end = roundSec(begin + duration);
-  const at = (share: number) => roundSec(begin + Math.min(duration, Math.max(0, duration * share)));
-  if (shotIndex === 1 && layerId === "L2") {
-    const drop = tracks.find((item) => item.property === "TRANSLATION_Y");
-    if (drop) {
-      drop.keys = drop.keys.map((key, index, all) => {
-        const u = all.length <= 1 ? 1 : index / (all.length - 1);
-        const settle = -110 * (1 - Math.min(1, u / 0.5));
-        return { ...key, value: roundPx(key.value + settle) };
-      });
-    }
-  }
-  if (shotIndex === 2 && layerId === "L3") {
-    tracks.push(track("ROTATION", [
-      { t: begin, value: -40, ease: "HOLD" },
-      { t: at(0.12), value: -40, ease: "HOLD" },
-      { t: at(0.55), value: 25, ease: "EASE_IN_AND_OUT" },
-      { t: end, value: 18, ease: "EASE_IN_AND_OUT" },
-    ]));
-  }
-  if ((shotIndex === 3 && layerId === "L3") || (shotIndex === 5 && layerId === "L2")) {
-    const growTo = shotIndex === 3 ? 1.32 : 1.12;
-    for (const item of tracks) {
-      if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
-      item.keys = item.keys.map((key, index, all) => {
-        const u = all.length <= 1 ? 1 : index / (all.length - 1);
-        return { ...key, value: roundScale(key.value * (1 + (growTo - 1) * u)) };
-      });
-    }
-  }
-  if (shotIndex === 4 && layerId === "L4") {
-    tracks.push(track("ROTATION", [
-      { t: begin, value: 28, ease: "HOLD" },
-      { t: at(0.45), value: -12, ease: "EASE_IN_AND_OUT" },
-      { t: end, value: 6, ease: "EASE_IN_AND_OUT" },
-    ]));
+function applyStoryMotion(tracks: AnimTrack[], shotIndex: number, layerId: string): void {
+  if (shotIndex !== 1 || layerId !== "L2") return;
+  const growTo = 1.22;
+  for (const item of tracks) {
+    if (item.property !== "SCALE_X" && item.property !== "SCALE_Y") continue;
+    item.keys = item.keys.map((key, index, all) => {
+      const u = all.length <= 1 ? 1 : index / (all.length - 1);
+      return { ...key, value: roundScale(key.value * (1 + (growTo - 1) * Math.min(1, u))) };
+    });
   }
 }
 
@@ -887,10 +1067,10 @@ function clock(sec: number): string {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
 }
 
-export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM, missingKey = false): string {
+export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM, missingKey = false, layout = false): string {
   const lines = [
     `Файл сдачи: ${deliveryFile}`,
-    `1080×1920, ${totalDurationSec(film.shots)} с, до 50 МБ. Субтитры и голос за кадром. Дисклеймера нет.`,
+    `1080×1920, ${totalDurationSec(film.shots)} с, до 50 МБ. Текст как в Master_KK-140day. Отдельный дисклеймер плагин не ставит.`,
     "",
     "ШОТЫ",
   ];
@@ -901,14 +1081,18 @@ export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM, missi
     lines.push(shot.prompt);
     lines.push("");
   }
-  lines.push("ГОЛОС ЗА КАДРОМ (спокойный темп, без ускорения)");
+  lines.push("ТЕКСТ НА ЭКРАНЕ");
   for (const cue of film.cues) lines.push(`${clock(cue.startSec)}–${clock(cue.endSec)} ${cue.text}`);
   lines.push("");
-  lines.push(`Логотип на последнем кадре с ${film.logoFromSec} с: картинка знака из файла, охранное поле равно высоте знака, слева снизу. Если картинки нет — слово «Ozon Банк», без нового знака. На синем кадре слово белое, на тёплом — синее.`);
+  lines.push("Логотип «ozon банк» стоит с первого кадра: он уже в мастере. Если кадра мастера нет и знака в файле нет — слово «Ozon Банк», без нового знака.");
   lines.push("");
   lines.push(`Смотреть в Figma: страница «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE}`);
-  lines.push("Кадры — слои Nano Banana 9:16: непрозрачный фон и прозрачные планы, камера medium (сдвиг 44/14, наезд 68, поворот −1,55°, масштаб 1,14, цикл 8 с). Ближний план едет сильнее дальнего. Субтитры — белая строка на плашке, в картинку не вшиты. Логотип — отдельный слой. Видеослой в файл не вставлен.");
-  if (missingKey) lines.push(AI_STILL_NEED_KEY);
-  lines.push(`Файл MP4 на диске, если он нужен отдельно: node scripts/assemble-ai-film.mjs --shots <папка 01.mp4–05.mp4> --audio <голос.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
+  if (layout) {
+    lines.push("Картинка ролика — слои мастера KV_Trail или KV_Trail1: карточка, монеты, фон и спираль меняют место и масштаб от шота к шоту, карточка не обрезается. Nano Banana выключена, платные кадры не запрашиваются. На экране «Кредитная карта» и «до 140 дней». Видеослой в файл не вставлен.");
+  } else {
+    lines.push("Кадры — слои Nano Banana 9:16: непрозрачный фон и прозрачные планы, камера medium (сдвиг 44/14, наезд 68, поворот −1,55°, масштаб 1,14, цикл 8 с). Ближний план едет сильнее дальнего. Субтитры — белая строка на плашке, в картинку не вшиты. Логотип — отдельный слой. Видеослой в файл не вставлен.");
+    if (missingKey) lines.push(AI_STILL_NEED_KEY);
+  }
+  lines.push(`Файл MP4 на диске, если он нужен отдельно: node scripts/assemble-ai-film.mjs --shots <папка шотов> --audio <голос.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
   return lines.join("\n").trim();
 }

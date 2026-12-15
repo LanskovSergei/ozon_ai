@@ -33,10 +33,22 @@
           <p class="legal" id="legal"></p>
         </details>
         <label class="check"><input id="ai-enabled" type="checkbox" checked /> Дорисовывать фон, если пропорции далеки от мастера</label>
+        <label class="check"><input id="ai-film" type="checkbox" /> Рисовать кадры Nano Banana</label>
+        <p class="hint">Ролик по умолчанию собирается из слоёв макета KV_Trail / KV_Trail1: карточка, монеты, фон и спираль меняют место и масштаб между шотами. Субтитры — кредитная карта и 140 дней. Nano Banana выключена и ничего не запрашивает. Список «Генерация ролика» ниже решает, уйдёт ли кадр в сеть: «Не генерировать» ничего не рисует, Seedream, Recraft и Flux — пять кадров, Seedance — один клип. Галка «Рисовать кадры Nano Banana» по умолчанию выключена.</p>
+        <label class="field">Генерация ролика
+          <select id="ai-seedance">
+            <option value="off" selected>Не генерировать</option>
+            <option value="seedance">Seedance (видео)</option>
+            <option value="seedream">Seedream</option>
+            <option value="recraft">Recraft</option>
+            <option value="flux">Flux</option>
+          </select>
+        </label>
+        <p class="hint">По умолчанию «Не генерировать»: Seedance, Seedream, Recraft и Flux не вызываются. «Seedance (видео)» — это прежняя сборка «Собрать ролик в Seedance»: один платный клип около 5 с, 720p, модель bytedance/seedance-2.5, первым кадром картинка KV_Trail1. Seedream, Recraft и Flux рисуют пять кадров, по одной картинке на шот, с референсом KV, если модель его принимает. В одном прогоне только один генератор: Nano Banana при этом выборе не запрашивается. Каждый кадр и ролик списывают кредиты OpenRouter. Нужен ключ sk-or- в поле «Ключ Gemini». Это не оплата Google. Плагин файл MP4 на диск не пишет.</p>
         <label class="field">Ключ Gemini
           <input id="ai-key" type="password" autocomplete="off" placeholder="хранится в этом клиенте Figma" />
         </label>
-        <p class="hint">Ключ уходит только в Gemini. Им же Nano Banana рисует слои глубины пяти кадров AI-ролика 9:16 — это может занять время. Близкие форматы, например 1200×628 к мастеру 16:9, собираются без модели. Плоский макет без фото тоже не отправляется. Без ключа ролик остаётся тёплым кадром с субтитром.</p>
+        <p class="hint">Ключ уходит в Gemini или OpenRouter только если включена дорисовка фона, галка «Рисовать кадры Nano Banana» или в списке «Генерация ролика» выбран Seedance, Seedream, Recraft или Flux. Близкие форматы, например 1200×628 к мастеру 16:9, собираются без модели. Плоский макет без фото тоже не отправляется. Ролик при пункте «Не генерировать» собирается из макета, ключ для него не нужен.</p>
         <details>
           <summary>Параметры модели</summary>
           <label class="field">Модель
@@ -44,6 +56,7 @@
           </label>
           <datalist id="ai-models">
             <option value="gemini-nano-banana-2.1"></option>
+            <option value="google/gemini-nano-banana-2.1"></option>
             <option value="gemini-3.1-flash-image"></option>
             <option value="gemini-3-pro-image"></option>
             <option value="gemini-2.5-flash-image"></option>
@@ -75,9 +88,9 @@
             </select>
           </label>
           <label class="field">Базовый URL
-            <input id="ai-base" type="text" />
+            <input id="ai-base" type="text" placeholder="https://openrouter.ai/api/v1" />
           </label>
-          <p class="hint">Для прокси укажите свой адрес и добавьте домен в networkAccess манифеста.</p>
+          <p class="hint">Ключ, начинающийся с sk-or-, идёт на OpenRouter, даже если адрес пустой.</p>
         </details>
         <pre id="log" class="log"></pre>
         <details>
@@ -120,7 +133,7 @@ ai;AI-ролик;1080;1920;54;mp4;omit;1080x1920</textarea>
       </section>
 
       <section id="tab-ship" class="panel">
-        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра: папка пикселей, файл размер_название_mp4 — это имя сдачи, сам MP4 плагин не пишет. AI-ролик собирается на странице «Ресайзы»: выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion. Digital: папка подрядчика, файл подрядчик_размер. TIFF, WEBP и GIF из PNG или JPG собирает node scripts/convert-delivery.mjs. SVG для Scanners Figma экспортирует сам.</p>
+        <p class="hint">Статика: папка размера, файлы размер_название_jpg и размер_название_tiff. Цифра: папка пикселей, файл размер_название_mp4 — это имя сдачи, сам MP4 плагин не пишет. AI-ролик собирается из макета на странице «Ресайзы»: выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion. Nano Banana выключена, пока не включена галка «Рисовать кадры Nano Banana». Список «Генерация ролика» по умолчанию «Не генерировать»: пункт «Собрать ролик в Seedance» и картинки Seedream, Recraft, Flux выключены. Даже платный клип Seedance плагин не пишет файлом MP4 на диск. Digital: папка подрядчика, файл подрядчик_размер. TIFF, WEBP и GIF из PNG или JPG собирает node scripts/convert-delivery.mjs. SVG для Scanners Figma экспортирует сам.</p>
         <pre id="tree" class="tree"></pre>
         <button id="copy" class="ghost" type="button">Скопировать манифест</button>
       </section>

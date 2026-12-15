@@ -1,4 +1,4 @@
-import { AI_SETTINGS_REV, DEFAULT_AI, type AiSettings, type GeminiApiMode, type ImageSize, type OutpaintAnchor } from "../shared/ai";
+import { AI_SETTINGS_REV, baseUrlFieldValue, DEFAULT_AI, readFilmGenerator, type AiSettings, type FilmGenerator, type GeminiApiMode, type ImageSize, type OutpaintAnchor } from "../shared/ai";
 import { filmProgressText } from "../shared/aiFilm";
 import { AGE_MARK, DISCLAIMER, disclaimerText, OFFER_TITLE } from "../shared/brand";
 import { parseFormats, STARTER_FORMATS } from "../shared/formats";
@@ -13,7 +13,7 @@ const GROUPS: { channel: Channel; title: string; meta: string }[] = [
   { channel: "ooh", title: "OOH · статика", meta: "TIFF и JPG-превью, лист «ТТ_Статика»" },
   { channel: "dooh", title: "DOOH · цифра", meta: "кадр под MP4; Play на таймлайне Motion держит длительность" },
   { channel: "digital", title: "Digital", meta: "папка подрядчика, без первой строки дисклеймера" },
-  { channel: "ai", title: "AI-ролик", meta: "на «Ресайзы»: Play на таймлайне Motion" },
+  { channel: "ai", title: "AI-ролик", meta: "5 с из макета Master_KK-140day на «Ресайзы»: Play на таймлайне Motion. Генерация по умолчанию выключена" },
 ];
 
 const NEED_FORMATS = "Включите хотя бы один формат на вкладке «Форматы».";
@@ -49,6 +49,8 @@ const search = must<HTMLInputElement>("search");
 const custom = must<HTMLTextAreaElement>("custom");
 const guides = must<HTMLInputElement>("guides");
 const aiEnabled = must<HTMLInputElement>("ai-enabled");
+const aiFilm = must<HTMLInputElement>("ai-film");
+const aiSeedance = must<HTMLSelectElement>("ai-seedance");
 const aiKey = must<HTMLInputElement>("ai-key");
 const aiModel = must<HTMLInputElement>("ai-model");
 const aiSize = must<HTMLSelectElement>("ai-size");
@@ -70,7 +72,7 @@ contractor.addEventListener("input", renderTree);
 search.addEventListener("input", applySearch);
 generate.addEventListener("click", onGenerate);
 stop.addEventListener("click", () => send({ type: "cancel" }));
-for (const node of [aiEnabled, aiKey, aiModel, aiSize, aiAnchor, aiKeep, aiExtra, aiMode, aiBase]) {
+for (const node of [aiEnabled, aiFilm, aiSeedance, aiKey, aiModel, aiSize, aiAnchor, aiKeep, aiExtra, aiMode, aiBase]) {
   node.addEventListener("change", () => {
     if (!applyingAi) send({ type: "save-ai", ai: readAi() });
   });
@@ -124,6 +126,9 @@ window.onmessage = (event: MessageEvent) => {
   }
   if (message.type === "log") {
     logLine(message.text);
+    if (/Seedance|Seedream|Recraft|Flux/.test(message.text)) {
+      setStatus(message.text, /HTTP |не вставлен|не отправлен|не вызывался|не скачивает/.test(message.text));
+    }
     return;
   }
   if (message.type === "generated") {
@@ -452,8 +457,12 @@ function readAi(): AiSettings {
   const size: ImageSize = aiSize.value === "1K" || aiSize.value === "4K" ? aiSize.value : "2K";
   const anchor: OutpaintAnchor = aiAnchor.value === "start" || aiAnchor.value === "end" ? aiAnchor.value : "center";
   const apiMode: GeminiApiMode = aiMode.value === "generateContent" ? "generateContent" : "interactions";
+  const generator = readFilmGenerator(aiSeedance.value, false);
   return {
     enabled: aiEnabled.checked,
+    filmStills: aiFilm.checked,
+    seedance: generator === "seedance",
+    generator,
     apiKey: aiKey.value.trim(),
     model: aiModel.value.trim() || DEFAULT_AI.model,
     size,
@@ -461,7 +470,7 @@ function readAi(): AiSettings {
     keep: aiKeep.checked,
     extra: aiExtra.value.trim(),
     apiMode,
-    baseUrl: aiBase.value.trim() || DEFAULT_AI.baseUrl,
+    baseUrl: aiBase.value.trim(),
     rev: AI_SETTINGS_REV,
   };
 }
@@ -472,9 +481,16 @@ function keepTypedKey(ai: AiSettings): AiSettings {
   return { ...ai, apiKey: typed };
 }
 
+function generatorValue(value: FilmGenerator): FilmGenerator {
+  if (value === "seedance" || value === "seedream" || value === "recraft" || value === "flux") return value;
+  return "off";
+}
+
 function applyAi(ai: AiSettings): void {
   applyingAi = true;
   aiEnabled.checked = ai.enabled;
+  aiFilm.checked = ai.filmStills;
+  aiSeedance.value = generatorValue(ai.generator);
   aiKey.value = ai.apiKey;
   aiModel.value = ai.model;
   aiSize.value = ai.size;
@@ -482,7 +498,7 @@ function applyAi(ai: AiSettings): void {
   aiKeep.checked = ai.keep;
   aiExtra.value = ai.extra;
   aiMode.value = ai.apiMode;
-  aiBase.value = ai.baseUrl;
+  aiBase.value = baseUrlFieldValue(ai.baseUrl);
   applyingAi = false;
 }
 

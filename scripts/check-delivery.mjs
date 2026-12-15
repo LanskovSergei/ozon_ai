@@ -77,7 +77,52 @@ check("gemini fetch runs in the plugin bundle, not the ui iframe", () => {
   if (/\bfetch\s*\(/.test(ui)) throw new Error("ui bundle still calls fetch");
   if (!/\bfetch\s*\(/.test(code)) throw new Error("plugin bundle does not call fetch");
   if (!code.includes("x-goog-api-key")) throw new Error("plugin does not send the api key header");
-  if (ui.includes("x-goog-api-key")) throw new Error("ui bundle still builds the api key header");
+  if (!code.includes("Authorization") && !code.includes("Bearer")) throw new Error("plugin does not send the OpenRouter bearer header");
+  if (ui.includes("x-goog-api-key") || ui.includes("Authorization: `Bearer")) throw new Error("ui bundle still builds the api key header");
+  const manifest = JSON.parse(readFileSync("manifest.json", "utf8"));
+  const hosts = manifest.networkAccess?.allowedDomains ?? [];
+  if (!hosts.includes("https://generativelanguage.googleapis.com")) throw new Error("manifest dropped the Google host");
+  if (!hosts.includes("https://openrouter.ai")) throw new Error("manifest does not allow openrouter.ai");
+  if (!hosts.includes("https://*.openrouter.ai")) throw new Error("manifest does not allow OpenRouter regional hosts");
+  const videoHosts = hosts.filter((host) => host !== "https://generativelanguage.googleapis.com" && host !== "https://openrouter.ai" && host !== "https://*.openrouter.ai");
+  if (videoHosts.length > 0) throw new Error(`manifest allows an unexpected host: ${videoHosts.join(", ")}`);
+  const panel = readFileSync("dist/ui.html", "utf8");
+  const hint = "Ключ, начинающийся с sk-or-, идёт на OpenRouter, даже если адрес пустой.";
+  if (!panel.includes(hint)) throw new Error("the base URL hint is missing from the plugin UI");
+  const routeNote = "Запрос ушёл в OpenRouter.";
+  const routeEscaped = routeNote.replace(/[^\x00-\x7f]/g, (char) => `\\u${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}`);
+  if (!code.includes(routeNote) && !code.includes(routeEscaped)) throw new Error("plugin bundle does not say the request went to OpenRouter");
+});
+
+check("the default film path does not request paid stills", () => {
+  const generate = readFileSync("src/plugin/generate.ts", "utf8");
+  const stills = readFileSync("src/plugin/filmStills.ts", "utf8");
+  const panel = readFileSync("src/ui/ui.html", "utf8");
+  const shared = readFileSync("src/shared/ai.ts", "utf8");
+  if (!generate.includes("requestsPaidStills")) throw new Error("generate does not gate paid stills");
+  if (!stills.includes("!settings.filmStills") || !stills.includes("requestsPaidStills")) throw new Error("filmStills can fetch with the flag off");
+  if (!shared.includes("filmStills: false")) throw new Error("film stills are not off in the default settings");
+  if (!panel.includes('id="ai-film"')) throw new Error("the Nano Banana checkbox is missing");
+  if (/id="ai-film"[^>]*checked/.test(panel)) throw new Error("the Nano Banana checkbox is on by default");
+  if (!shared.includes("seedance: false")) throw new Error("seedance is not off in the default settings");
+  if (!generate.includes("requestsSeedance(request.ai)") && !generate.includes("requestsSeedance(settings)")) {
+    throw new Error("generate does not gate Seedance");
+  }
+  if (!generate.includes("if (!requestsSeedance(settings))")) throw new Error("Seedance can fetch with the checkbox off");
+  if (!panel.includes('id="ai-seedance"')) throw new Error("the Seedance checkbox is missing");
+  if (/id="ai-seedance"[^>]*checked/.test(panel)) throw new Error("the Seedance checkbox is on by default");
+  if (!panel.includes("Собрать ролик в Seedance")) throw new Error("the Seedance checkbox has no name");
+  const code = readFileSync("dist/code.js", "utf8");
+  if (!code.includes("bytedance/seedance-2.5")) throw new Error("plugin bundle dropped the Seedance model id");
+  if (!code.includes("/videos")) throw new Error("plugin bundle dropped the Seedance videos path");
+  if (!code.includes("bytedance-seed/seedream-5-5")) throw new Error("plugin bundle dropped the Seedream model id");
+  if (!code.includes("recraft/recraft-v4.1")) throw new Error("plugin bundle dropped the Recraft model id");
+  if (!code.includes("black-forest-labs/flux-3-1-image")) throw new Error("plugin bundle dropped the Flux model id");
+  if (!code.includes("/images")) throw new Error("plugin bundle dropped the image endpoint");
+  if (!panel.includes("Не генерировать")) throw new Error("the generator picker is missing");
+  if (!panel.includes(">Seedream<") || !panel.includes(">Recraft<") || !panel.includes(">Flux<")) {
+    throw new Error("the generator picker dropped a model");
+  }
 });
 
 check("film stills go to gemini with CORS-safe headers and report progress and reasons", () => {

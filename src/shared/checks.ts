@@ -85,6 +85,7 @@ const LIMITATION_NOTICE = [
   /таймлайн motion не записался/i,
   /таймлайн motion на кадре/i,
   /^формат вмещает карточку/i,
+  /буква тт рядом с ней не помещается/i,
 ];
 
 export function isLimitationNotice(text: string): boolean {
@@ -94,6 +95,44 @@ export function isLimitationNotice(text: string): boolean {
 /** То, что пользователь видит как замечание. Ограничения сборки сюда не входят. */
 export function countedRemarks(messages: readonly string[]): string[] {
   return messages.filter((text) => !isLimitationNotice(text));
+}
+
+/**
+ * Полоса дисклеймера уже держит текст: пустое место не больше одной строки.
+ * Больший кегль тогда удлиняет полосу и уменьшает карточку.
+ */
+export function disclaimerBandPacked(textHeight: number, textY: number, bandHeight: number, fontPx = 0): boolean {
+  if (!(textHeight > 0) || !(bandHeight > 0)) return false;
+  const slack = Math.max(0, textY) + Math.max(0, bandHeight - (textY + textHeight));
+  const line = fontPx > 0 ? fontPx * 1.1 : bandHeight * 0.08;
+  return slack <= Math.max(6, line) + 2;
+}
+
+/**
+ * Широкий кадр, где полоса уже равна тексту, а карточка стоит на потолке этой полосы.
+ * Буква ниже ТТ — одна серая справка вместе с потолком, не замечание.
+ * Если кегль можно поднять, не уменьшая карточку, остаётся замечание.
+ */
+export function wideLetterCeiling(
+  ceiling: string | null,
+  letterPx: number,
+  ttPx: number,
+  bandPacked: boolean,
+  ttFitsInBand = true,
+): { line: string | null; remark: string | null } {
+  const letter = Math.round(letterPx);
+  const tt = Math.round(ttPx);
+  const remark = `Строчная буква дисклеймера ${letter} px, по ТТ не меньше ${tt} px: кегль уменьшен, чтобы карточка осталась крупной`;
+  const compromise = `Строчная буква дисклеймера ${letter} px, по ТТ не меньше ${tt} px: кегль уменьшен, карточка осталась крупной, потому что буква ТТ рядом с ней не помещается`;
+  const atCeiling = ceiling != null && ceiling.startsWith("Формат вмещает карточку");
+  if (bandPacked && atCeiling && ceiling) {
+    return { line: `${ceiling}. ${compromise}`, remark: null };
+  }
+  // Буква ТТ не встаёт в полосу, которая держит карточку крупной: одна серая справка, без жёлтого.
+  if (!ttFitsInBand) {
+    return { line: atCeiling && ceiling ? `${ceiling}. ${compromise}` : compromise, remark: null };
+  }
+  return { line: ceiling, remark };
 }
 
 export const OVERLAP_SLOTS = ["logo", "headline", "subhead", "cta", "visual", "disclaimer", "age"] as const;
@@ -292,10 +331,25 @@ function legalRowSpot(block: LaidBlock, legal: LaidBlock, frameW: number): LaidB
   return { ...block, x: spot.x, y: spot.y };
 }
 
+function isStripFrame(frameW: number, frameH: number): boolean {
+  const ratio = frameW / Math.max(1, frameH);
+  return frameH <= 120 || (frameH <= 250 && ratio >= 4);
+}
+
 function placeBadge(block: LaidBlock, obstacles: readonly LaidBlock[], frameW: number, frameH: number): LaidBlock {
   const fitted = fitInside(block, frameBox(frameW, frameH));
   const legal = obstacles.find((item) => item.slot === "disclaimer");
   const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
+  if (!isStripFrame(frameW, frameH)) {
+    const margin = Math.max(8, Math.round(frameW * 0.03));
+    const top = {
+      ...fitted,
+      x: Math.max(0, frameW - margin - fitted.w),
+      y: Math.max(8, Math.round(frameH * 0.045)),
+    };
+    const inside = top.x >= -0.5 && top.y >= -0.5 && top.x + top.w <= frameW + 0.5 && top.y + top.h <= frameH + 0.5;
+    if (inside && art.every((item) => !intersects(top, item))) return top;
+  }
   if (legal) {
     const beside = legalRowSpot(fitted, legal, frameW);
     const inside = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;

@@ -1,4 +1,5 @@
 import { describeThrown, readAiSettings, withSavedApiKey } from "./shared/ai";
+import { skipMissingNode } from "./shared/liveNode";
 import { fetchGemini } from "./plugin/geminiHttp";
 import { parseFormats } from "./shared/formats";
 import { chooseContractorMasters, contractorMasterKind, isLayoutDiagram, masterPageNote } from "./shared/masters";
@@ -135,7 +136,8 @@ async function handle(message: UiToPlugin): Promise<void> {
 async function focusNode(nodeId: string): Promise<void> {
   if (!nodeId) return;
   const node = await figma.getNodeByIdAsync(nodeId);
-  if (!node || node.type === "DOCUMENT" || node.type === "PAGE") return;
+  if (!node || skipMissingNode(nodeId, { removed: node.removed })) return;
+  if (node.type === "DOCUMENT" || node.type === "PAGE") return;
   let parent: BaseNode | null = node.parent;
   while (parent && parent.type !== "PAGE") parent = parent.parent;
   if (parent?.type === "PAGE") await figma.setCurrentPageAsync(parent);

@@ -1,4 +1,15 @@
-import { describeThrown, explainGeminiFailure, isFatalGeminiFailure, type AiSettings } from "../shared/ai";
+import {
+  describeThrown,
+  explainGeminiFailure,
+  imageHostOf,
+  isFatalGeminiFailure,
+  isOpenRouterHost,
+  OPENROUTER_ROUTE_NOTE,
+  filmImageChoice,
+  requestsPaidStills,
+  resolveImageBaseUrl,
+  type AiSettings,
+} from "../shared/ai";
 import {
   AI_FILM,
   AI_STILL_RATIO,
@@ -48,7 +59,11 @@ export async function loadFilmStills(
 ): Promise<FilmStillRun> {
   const hashes = new Map<number, PlacedLayer[]>();
   const total = AI_FILM.shots.length;
-  if (!settings.apiKey.trim()) return { hashes, needKey: true, ready: 0, stopped: false, failure: "" };
+  // Галка выключена — даже сохранённый ключ не уходит в Gemini и OpenRouter.
+  if (!settings.filmStills) return { hashes, needKey: false, ready: 0, stopped: false, failure: "" };
+  // Seedream, Recraft и Flux рисуют свои пять кадров. Nano Banana в том же прогоне не вызывается.
+  if (filmImageChoice(settings)) return { hashes, needKey: false, ready: 0, stopped: false, failure: "" };
+  if (!requestsPaidStills(settings)) return { hashes, needKey: true, ready: 0, stopped: false, failure: "" };
   const jobs = AI_FILM.shots.reduce((sum, shot) => {
     const layers = depthLayers(shot);
     return sum + layers.length + (layers.some((layer) => layer.kind === "rgba") ? 1 : 0);
@@ -129,7 +144,7 @@ export async function loadFilmStills(
           // Figma не взяла картинку этого формата — следующие будут такими же, платные запросы дальше не нужны.
           noteFailure(where, made.failure);
           halted = true;
-          cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), settings.model, settings.size, settings.apiMode));
+          cache.delete(filmStillCacheKey(shot.index, layer.id, layerPrompt(layer), `${settings.model}\n${resolveImageBaseUrl(settings)}`, settings.size, settings.apiMode));
         }
       }
       progress();
@@ -182,14 +197,16 @@ async function take(
   log: (text: string) => void,
   total: number,
 ): Promise<Take> {
-  const key = filmStillCacheKey(index, layerId, prompt, settings.model, settings.size, settings.apiMode);
+  const route = resolveImageBaseUrl(settings);
+  const key = filmStillCacheKey(index, layerId, prompt, `${settings.model}\n${route}`, settings.size, settings.apiMode);
   const cached = cache.get(key);
   const line = `AI-ролик, шот ${index} из ${total}, ${layerId === "ref" ? "общий кадр" : layerId}`;
   if (cached) {
     log(`${line}: уже есть, повторно не запрашиваю.`);
     return { bytes: cached, fatal: false, failure: "" };
   }
-  log(`${line}: Nano Banana рисует…`);
+  const via = isOpenRouterHost(imageHostOf(route)) ? ` ${OPENROUTER_ROUTE_NOTE}` : "";
+  log(`${line}: Nano Banana рисует…${via}`);
   try {
     const image = await fetchGemini(settings, prompt, AI_STILL_RATIO, referenceBase64, (text) => {
       log(`${line}: ${scrub(text, settings.apiKey)}`);
