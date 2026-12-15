@@ -2907,21 +2907,79 @@ ${settings.model}`;
     const total = Number.isFinite(input.total) && input.total > 0 ? Math.floor(input.total) : 0;
     const head = done > 0 && total > 0 ? `${label}: \u0433\u043E\u0442\u043E\u0432\u043E ${done} \u0438\u0437 ${total}, \u043E\u0441\u0442\u0430\u043B\u044C\u043D\u044B\u0435 \u0448\u043E\u0442\u044B \u0441\u043E\u0431\u0440\u0430\u043D\u044B \u0438\u0437 \u043C\u0430\u0441\u0442\u0435\u0440\u0430${blocked ? ", \u0437\u0430\u043F\u0440\u043E\u0441 \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u043C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430" : ""}.` : blocked ? `${label} \u0437\u0430\u0431\u043B\u043E\u043A\u0438\u0440\u043E\u0432\u0430\u043D \u043C\u043E\u0434\u0435\u0440\u0430\u0446\u0438\u0435\u0439 \u043F\u0440\u043E\u0432\u0430\u0439\u0434\u0435\u0440\u0430${http ? ` (${http[0]})` : ""}.` : `${label} \u043D\u0435 \u043F\u043E\u0441\u0442\u0430\u0432\u0438\u043B \u043A\u0430\u0434\u0440\u044B.`;
     const video = "\u041A\u0440\u0435\u0434\u0438\u0442\u044B \u043D\u0430 \u0432\u0438\u0434\u0435\u043E \u043D\u0435 \u0441\u043F\u0438\u0441\u0430\u043D\u044B: \u0440\u043E\u043B\u0438\u043A \u043D\u0435 \u0437\u0430\u043A\u0430\u0437\u044B\u0432\u0430\u043B\u0441\u044F.";
-    const film = "\u041D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion \u2014 \u0440\u043E\u043B\u0438\u043A \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail1: \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435.";
+    const film2 = "\u041D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion \u2014 \u0440\u043E\u043B\u0438\u043A \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail1: \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0438 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435.";
     const detail = blocked || done > 0 ? "" : failure;
-    const tail = `${film} ${gesture}`;
+    const tail = `${film2} ${gesture}`;
     const body = [head, video, detail].filter(Boolean).join(" ");
     const room = 760 - tail.length - 1;
     const clipped = room > 40 && body.length > room ? `${body.slice(0, room - 1)}\u2026` : body;
     return `${clipped} ${tail}`.replace(/\s+/g, " ").trim();
   }
   var AI_PLAYBACK = `\u041A\u0430\u0434\u0440\u044B \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u0433\u043B\u0443\u0431\u0438\u043D\u044B Nano Banana, \u043F\u0430\u0440\u0430\u043B\u043B\u0430\u043A\u0441 2.5D. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0421\u0431\u043E\u0440\u043A\u0430 \u0441\u043B\u043E\u0451\u0432 \u043C\u043E\u0436\u0435\u0442 \u0437\u0430\u043D\u044F\u0442\u044C \u0432\u0440\u0435\u043C\u044F. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0441\u043E\u0432\u043F\u0430\u0434\u0430\u044E\u0442 \u0441 \u0440\u0435\u043F\u043B\u0438\u043A\u0430\u043C\u0438. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
-  var AI_LAYOUT_PLAYBACK = `\u0420\u043E\u043B\u0438\u043A \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u043A\u0435\u0442\u0430 KV_Trail / KV_Trail1 \u043F\u043E Master_KK-140day: 5 \u0441, \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043C\u043E\u043D\u0435\u0442\u044B, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430: \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430 \xAB\u0420\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u043A\u0430\u0434\u0440\u044B Nano Banana\xBB. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
+  var AI_LAYOUT_PLAYBACK = `\u042D\u0442\u043E DOOH-\u0440\u043E\u043B\u0438\u043A \u0438\u0437 \u043C\u0430\u0441\u0442\u0435\u0440\u0430, \u043D\u0435 AI-\u0440\u043E\u043B\u0438\u043A \u043F\u043E \u0422\u0417. \u0420\u043E\u043B\u0438\u043A \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u043A\u0435\u0442\u0430 KV_Trail / KV_Trail1 \u043F\u043E Master_KK-140day: 5 \u0441, \u043B\u043E\u0433\u043E\u0442\u0438\u043F \u0443\u0436\u0435 \u0432 \u043A\u0430\u0434\u0440\u0435, \u0437\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u043F\u0440\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u0446\u0435\u043B\u0438\u043A\u043E\u043C \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0441 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB, \u043C\u043E\u043D\u0435\u0442\u044B, \u043F\u043E\u0434\u043B\u043E\u0436\u043A\u0430 \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431, \u0434\u0430\u043B\u044C\u0448\u0435 \u0443\u0434\u0435\u0440\u0436\u0430\u043D\u0438\u0435. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430: \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F, \u043F\u043E\u043A\u0430 \u043D\u0435 \u0432\u043A\u043B\u044E\u0447\u0435\u043D\u0430 \u0433\u0430\u043B\u043A\u0430 \xAB\u0420\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u043A\u0430\u0434\u0440\u044B Nano Banana\xBB. AI-\u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE} \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.`;
   var AI_FILM_JSON = `
 {
+  "id": "ai",
   "width": 1080,
   "height": 1920,
   "maxSec": 10,
+  "maxMb": 50,
+  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF with sparing pink #FF0078 and lime #9BF050",
+  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 8.7,
+  "shots": [
+    {
+      "index": 1,
+      "durationSec": 2.6,
+      "angle": "\u0421\u0440\u0435\u0434\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0441\u0437\u0430\u0434\u0438, \u0442\u0438\u0445\u0430\u044F \u043A\u043E\u043C\u043D\u0430\u0442\u0430",
+      "action": "\u0414\u0435\u0432\u0443\u0448\u043A\u0430 \u0441\u0438\u0434\u0438\u0442 \u0432 \u0443\u044E\u0442\u043D\u043E\u043C \u0434\u043E\u043C\u0435 \u0438 \u0441\u0442\u0440\u043E\u0438\u0442 \u0433\u043E\u0440\u043E\u0447\u043A\u0443 \u0438\u0437 \u0431\u0443\u043C\u0430\u0436\u043D\u044B\u0445 \u043A\u0443\u043F\u044E\u0440.",
+      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
+    },
+    {
+      "index": 2,
+      "durationSec": 1,
+      "angle": "\u0422\u0440\u0438 \u0447\u0435\u0442\u0432\u0435\u0440\u0442\u0438 \u0441\u0437\u0430\u0434\u0438, \u043F\u0430\u043B\u043E\u0447\u043A\u0430",
+      "action": "\u0414\u043E\u0441\u0442\u0430\u0451\u0442 \u0432\u043E\u043B\u0448\u0435\u0431\u043D\u0443\u044E \u043F\u0430\u043B\u043E\u0447\u043A\u0443 \u0438 \u0432\u0437\u043C\u0430\u0445\u0438\u0432\u0430\u0435\u0442 \u0435\u044E.",
+      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
+    },
+    {
+      "index": 3,
+      "durationSec": 2.5,
+      "angle": "\u041D\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D, \u043A\u0443\u043F\u043E\u043B \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442",
+      "action": "\u041D\u0430\u0434 \u043D\u0435\u0439 \u0438 \u0434\u0435\u043D\u044C\u0433\u0430\u043C\u0438 \u0432\u044B\u0440\u0430\u0441\u0442\u0430\u0435\u0442 \u0437\u0430\u0449\u0438\u0442\u043D\u044B\u0439 \u043A\u0443\u043F\u043E\u043B.",
+      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
+    },
+    {
+      "index": 4,
+      "durationSec": 2.4,
+      "angle": "\u0428\u0438\u0440\u0435, \u0441\u043D\u0430\u0440\u0443\u0436\u0438 \u043A\u0443\u043F\u043E\u043B\u0430",
+      "action": "\u041E \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0437\u0431\u0438\u0432\u0430\u044E\u0442\u0441\u044F \u043C\u043E\u043B\u043D\u0438\u0438, \u0437\u0432\u043E\u043D\u043A\u0438 \u0438 \u0441\u043E\u043E\u0431\u0449\u0435\u043D\u0438\u044F.",
+      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
+    },
+    {
+      "index": 5,
+      "durationSec": 1.5,
+      "angle": "\u041A\u0440\u0443\u043F\u043D\u044B\u0439 \u043F\u043B\u0430\u043D \u043B\u0438\u0446\u0430 \u043D\u0430 \u0441\u0438\u043D\u0435\u043C, \u0443\u043B\u044B\u0431\u043A\u0430",
+      "action": "\u0423\u043B\u044B\u0431\u0430\u0435\u0442\u0441\u044F. \u0421\u043B\u0435\u0432\u0430, \u0432 \u0441\u0432\u043E\u0431\u043E\u0434\u043D\u043E\u043C \u043C\u0435\u0441\u0442\u0435, \u043F\u043E\u044F\u0432\u043B\u044F\u0435\u0442\u0441\u044F \u043B\u043E\u0433\u043E\u0442\u0438\u043F Ozon \u0411\u0430\u043D\u043A\u0430.",
+      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
+      "lockup": "Ozon \u0411\u0430\u043D\u043A"
+    }
+  ],
+  "cues": [
+    { "startSec": 0.2, "endSec": 2.45, "text": "\u041F\u0440\u0438\u044F\u0442\u043D\u043E \u043E\u0442\u043A\u043B\u0430\u0434\u044B\u0432\u0430\u0442\u044C \u0434\u0435\u043D\u044C\u0433\u0438 \u043D\u0430 \u043F\u043B\u0430\u043D\u044B \u0438 \u043C\u0435\u0447\u0442\u044B." },
+    { "startSec": 2.6, "endSec": 5.5, "text": "\u0410 \u0435\u0449\u0451 \u043F\u0440\u0438\u044F\u0442\u043D\u043E \u0437\u043D\u0430\u0442\u044C, \u0447\u0442\u043E \u0434\u0435\u043D\u044C\u0433\u0438 \u043F\u043E\u0434 \u0437\u0430\u0449\u0438\u0442\u043E\u0439 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432." },
+    { "startSec": 5.55, "endSec": 8.35, "text": "\u0412 \u044D\u0442\u043E\u043C \u043F\u043E\u043C\u043E\u0436\u0435\u0442 \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430, \u043A\u043E\u0442\u043E\u0440\u0443\u044E \u043C\u043E\u0436\u043D\u043E \u043E\u0444\u043E\u0440\u043C\u0438\u0442\u044C \u0432 \u043F\u0440\u0438\u043B\u043E\u0436\u0435\u043D\u0438\u0438 Ozon \u0411\u0430\u043D\u043A\u0430." },
+    { "startSec": 8.4, "endSec": 9.95, "text": "\u0410 \u043F\u0430\u043B\u043E\u0447\u043A\u0430 \u2014 \u044D\u0442\u043E \u0442\u0430\u043A, \u0434\u043B\u044F \u043A\u0440\u0430\u0441\u043E\u0442\u044B." }
+  ]
+}
+`;
+  var DOOH_FILM_JSON = `
+{
+  "id": "dooh-140",
+  "width": 1080,
+  "height": 1920,
+  "maxSec": 5,
   "maxMb": 50,
   "character": "the same whole Ozon Bank credit card, uncropped, with two ruble coins and a blue spiral",
   "style": "polished Ozon Bank TV commercial frame, stylized 3D, vertical 9:16, blue and purple gradient, Ozon Bank blue #005AFF and deep blue #001EBE, green backdrop #9BF050, a small heart accent #FF0078",
@@ -2957,6 +3015,17 @@ ${settings.model}`;
 }
 `;
   var AI_FILM = JSON.parse(AI_FILM_JSON);
+  var DOOH_FILM = JSON.parse(DOOH_FILM_JSON);
+  function filmFor(layout) {
+    return layout ? DOOH_FILM : AI_FILM;
+  }
+  function filmById(id) {
+    return id === DOOH_FILM.id ? DOOH_FILM : AI_FILM;
+  }
+  var DOOH_MOTION_FRAME = "DOOH-\u0440\u043E\u043B\u0438\u043A 140 \u0434\u043D\u0435\u0439 \xB7 Motion";
+  function motionFrameName(film2) {
+    return film2.id === DOOH_FILM.id ? DOOH_MOTION_FRAME : AI_MOTION_FRAME;
+  }
   var KV_MOTION = {
     1: {
       backdrop: { cx: 0.56, cy: 0.5, scale: 1.06 },
@@ -3041,22 +3110,49 @@ ${settings.model}`;
     }
     return cursor;
   }
-  function fullPrompt(shot, film = AI_FILM) {
-    return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} ${PARALLAX_LOCK} Character: ${film.character}. Style: ${film.style}. Avoid: ${film.negative}.`;
+  function fullPrompt(shot, film2 = AI_FILM) {
+    return `A single polished Ozon Bank TV commercial frame, vertical 9:16, stylized 3D. ${shot.prompt} ${PARALLAX_LOCK} Character: ${film2.character}. Style: ${film2.style}. Avoid: ${film2.negative}.`;
   }
-  function layerPrompt(layer, film = AI_FILM) {
+  function layerPrompt(layer, film2 = AI_FILM) {
     const head = layer.kind === "plate" ? `Layer ${layer.id}, opaque background plate.` : `Layer ${layer.id}, one transparent depth plane. ${PARALLAX_ALPHA}`;
-    const hero = layer.hero ? ` Character: ${film.character}.` : "";
-    return `${head} ${layer.prompt} ${PARALLAX_LOCK} Aspect ratio 9:16.${hero} Style: ${film.style}. Avoid: ${film.negative}.`;
+    const hero = layer.hero ? ` Character: ${film2.character}.` : "";
+    return `${head} ${layer.prompt} ${PARALLAX_LOCK} Aspect ratio 9:16.${hero} Style: ${film2.style}. Avoid: ${film2.negative}.`;
   }
   function stillRole(shotIndex, layerId) {
     return `still-${shotIndex}-${layerId}`;
   }
-  function depthLayers(shot) {
+  function depthLayers(shot, film2 = AI_FILM) {
     var _a;
-    return (_a = DEPTH[shot.index]) != null ? _a : [];
+    const depth = film2.id === "dooh-140" ? DEPTH_DOOH : DEPTH_AI;
+    return (_a = depth[shot.index]) != null ? _a : [];
   }
-  var DEPTH = {
+  var DEPTH_AI = {
+    1: [
+      { id: "L1", name: "\u043A\u043E\u043C\u043D\u0430\u0442\u0430", kind: "plate", z: PARALLAX.farZ, prompt: "The warm off-white room with the tall window only. Remove the woman and the banknotes and fill those places with the same room. No person." },
+      { id: "L2", name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the young woman, seated, exactly as in the frame. No room and no banknotes." },
+      { id: "L3", name: "\u043A\u0443\u043F\u044E\u0440\u044B", kind: "rgba", z: PARALLAX.nearZ, bobY: 3, bobYFreq: 2, prompt: "Only the small neat stack of plain paper banknotes. No woman and no room." }
+    ],
+    2: [
+      { id: "L1", name: "\u043A\u043E\u043C\u043D\u0430\u0442\u0430", kind: "plate", z: PARALLAX.farZ, prompt: "The same warm room only. Remove the woman and the wand and fill those places with the room. No person." },
+      { id: "L2", name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F \u0441 \u043F\u0430\u043B\u043E\u0447\u043A\u043E\u0439", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the young woman with her raised hand and the slim wand with the pink tip. No room." },
+      { id: "L3", name: "\u0438\u0441\u043A\u0440\u044B", kind: "rgba", z: PARALLAX.nearZ, bobY: 8, bobYFreq: 3, prompt: "Only the small lime and pink sparks at the wand tip. Nothing else." }
+    ],
+    3: [
+      { id: "L1", name: "\u043A\u043E\u043C\u043D\u0430\u0442\u0430", kind: "plate", z: PARALLAX.farZ, prompt: "The same warm room from a low angle only. Remove the woman, the banknotes and the dome and fill those places with the room. No person." },
+      { id: "L2", name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F \u0438 \u043A\u0443\u043F\u044E\u0440\u044B", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the young woman and the banknote stack beside her. No dome and no room." },
+      { id: "L3", name: "\u043A\u0443\u043F\u043E\u043B", kind: "rgba", z: PARALLAX.nearZ, prompt: "Only the clean glass dome with the soft blue edge, semi-transparent glass. No woman and no room." }
+    ],
+    4: [
+      { id: "L1", name: "\u043A\u043E\u043C\u043D\u0430\u0442\u0430", kind: "plate", z: PARALLAX.farZ, prompt: "The same warm room, a little wider, only. Remove the dome, the woman and the symbols and fill those places with the room. No person." },
+      { id: "L2", name: "\u043A\u0443\u043F\u043E\u043B \u0441 \u0433\u0435\u0440\u043E\u0438\u043D\u0435\u0439", kind: "rgba", z: PARALLAX.midZ, hero: true, prompt: "Only the glass dome with the calm young woman and the banknotes inside. No symbols and no room." },
+      { id: "L3", name: "\u0443\u0433\u0440\u043E\u0437\u044B", kind: "rgba", z: PARALLAX.nearZ, bobY: 10, bobYFreq: 3, prompt: "Only the lime bolt, the pink phone and the lime message bubble near the dome edge. No dome and no room." }
+    ],
+    5: [
+      { id: "L1", name: "\u0441\u0438\u043D\u0438\u0439 \u0444\u043E\u043D", kind: "plate", z: PARALLAX.farZ, prompt: "The plain soft blue #005AFF background only. Remove the woman and fill her place with the same blue. No person." },
+      { id: "L2", name: "\u0433\u0435\u0440\u043E\u0438\u043D\u044F", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the smiling young woman in close-up, exactly as in the frame. No background." }
+    ]
+  };
+  var DEPTH_DOOH = {
     1: [
       {
         id: "L1",
@@ -3157,15 +3253,15 @@ ${size}
 ${apiMode}
 ${prompt}`;
   }
-  function shotCue(shot, film = AI_FILM) {
+  function shotCue(shot, film2 = AI_FILM) {
     var _a;
-    const start = shotStartSec(shot, film.shots);
+    const start = shotStartSec(shot, film2.shots);
     const mid = start + shot.durationSec / 2;
-    return (_a = film.cues.find((item) => item.startSec <= mid && mid < item.endSec)) != null ? _a : film.cues.find((item) => item.startSec < start + shot.durationSec && item.endSec > start);
+    return (_a = film2.cues.find((item) => item.startSec <= mid && mid < item.endSec)) != null ? _a : film2.cues.find((item) => item.startSec < start + shot.durationSec && item.endSec > start);
   }
-  function shotSubtitle(shot, film = AI_FILM) {
+  function shotSubtitle(shot, film2 = AI_FILM) {
     var _a, _b;
-    return (_b = (_a = shotCue(shot, film)) == null ? void 0 : _a.text) != null ? _b : "";
+    return (_b = (_a = shotCue(shot, film2)) == null ? void 0 : _a.text) != null ? _b : "";
   }
   function durationToken(sec) {
     const rounded = Math.round(sec * 10) / 10;
@@ -3220,14 +3316,14 @@ ${prompt}`;
       { t: end, value: 0, ease: "EASE_IN_AND_OUT" }
     ]);
   }
-  function filmAnimClips(film = AI_FILM) {
-    if (film.shots.length < 1) return [];
-    const t = shotStarts(film);
+  function filmAnimClips(film2 = AI_FILM) {
+    if (film2.shots.length < 1) return [];
+    const t = shotStarts(film2);
     const clips = [];
-    film.shots.forEach((shot, index) => {
+    film2.shots.forEach((shot, index) => {
       var _a;
       const begin = (_a = t[index]) != null ? _a : 0;
-      for (const layer of depthLayers(shot)) {
+      for (const layer of depthLayers(shot, film2)) {
         const locals = sampleLocals(shot.durationSec);
         const pose = (local) => {
           var _a2, _b;
@@ -3250,17 +3346,32 @@ ${prompt}`;
             ease: step === 0 ? "HOLD" : "LINEAR"
           })))
         ];
-        applyStoryMotion(tracks, shot.index, layer.id);
+        if (film2.id === "dooh-140") applyStoryMotion(tracks, shot.index, layer.id);
+        else applyAiStoryMotion(tracks, shot.index, layer.id);
         clips.push({ role: stillRole(shot.index, layer.id), tracks });
       }
     });
+    if (film2.id !== "dooh-140") {
+      clips.push({
+        role: "logo",
+        tracks: [track("OPACITY", [
+          { t: 0, value: 0, ease: "HOLD" },
+          { t: roundSec(film2.logoFromSec - 0.3), value: 0, ease: "HOLD" },
+          { t: film2.logoFromSec, value: 1, ease: "EASE_IN_AND_OUT" }
+        ])]
+      });
+      film2.cues.forEach((cue, index) => {
+        clips.push({ role: `cue-${index + 1}`, tracks: [track("OPACITY", subtitleOpacityKeys(cue.startSec, cue.endSec))] });
+      });
+      return clips;
+    }
     clips.push({
       role: "logo",
       tracks: [track("OPACITY", [{ t: 0, value: 1, ease: "HOLD" }])]
     });
-    const hold = film.shots.find((shot) => shot.index === 3);
+    const hold = film2.shots.find((shot) => shot.index === 3);
     if (hold) {
-      const begin = shotStartSec(hold, film.shots);
+      const begin = shotStartSec(hold, film2.shots);
       const end = roundSec(begin + hold.durationSec);
       const mid = roundSec(begin + hold.durationSec * 0.5);
       clips.push({
@@ -3287,7 +3398,7 @@ ${prompt}`;
         { t: 0.5, value: 1, ease: "EASE_IN_AND_OUT" }
       ])]
     });
-    film.cues.forEach((cue, index) => {
+    film2.cues.forEach((cue, index) => {
       clips.push({
         role: `cue-${index + 1}`,
         tracks: [track("OPACITY", subtitleOpacityKeys(cue.startSec, cue.endSec))]
@@ -3353,10 +3464,10 @@ ${prompt}`;
     if (times[times.length - 1] !== end) times.push(end);
     return times;
   }
-  function shotStarts(film) {
+  function shotStarts(film2) {
     const starts = [];
     let cursor = 0;
-    for (const shot of film.shots) {
+    for (const shot of film2.shots) {
       starts.push(roundSec(cursor));
       cursor += shot.durationSec;
     }
@@ -3382,6 +3493,31 @@ ${prompt}`;
         return __spreadProps(__spreadValues({}, key), { value: roundScale(key.value * (1 + (growTo - 1) * Math.min(1, u))) });
       });
     }
+  }
+  function applyAiStoryMotion(tracks, shotIndex, layerId) {
+    if (layerId !== "L3") return;
+    const shape = (u) => {
+      if (shotIndex === 3) return { scale: 0.15 + 0.85 * easeOutBack(Math.min(1, u / 0.55)), dx: 0, dy: 0 };
+      if (shotIndex === 4) return { scale: 1, dx: -260 * (1 - Math.min(1, u / 0.7)), dy: -220 * (1 - Math.min(1, u / 0.7)) };
+      if (shotIndex === 1) return { scale: 1, dx: 0, dy: -40 * (1 - Math.min(1, u / 0.5)) };
+      return null;
+    };
+    for (const item of tracks) {
+      item.keys = item.keys.map((key, index, all) => {
+        const u = all.length <= 1 ? 1 : index / (all.length - 1);
+        const s = shape(u);
+        if (!s) return key;
+        if (item.property === "SCALE_X" || item.property === "SCALE_Y") return __spreadProps(__spreadValues({}, key), { value: roundScale(key.value * s.scale) });
+        if (item.property === "TRANSLATION_X") return __spreadProps(__spreadValues({}, key), { value: roundPx(key.value + s.dx) });
+        if (item.property === "TRANSLATION_Y") return __spreadProps(__spreadValues({}, key), { value: roundPx(key.value + s.dy) });
+        return key;
+      });
+    }
+  }
+  function easeOutBack(u) {
+    const c1 = 1.70158;
+    const c3 = c1 + 1;
+    return 1 + c3 * (u - 1) ** 3 + c1 * (u - 1) ** 2;
   }
   function tidy(points, limit = 10) {
     const sorted = points.map((key) => __spreadProps(__spreadValues({}, key), { t: roundSec(Math.max(0, Math.min(limit, key.t))) })).sort((a, b) => a.t - b.t);
@@ -3437,33 +3573,36 @@ ${prompt}`;
     const tenth = Math.floor(total % 1e3 / 100);
     return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${tenth}`;
   }
-  function shotListText(deliveryFile, film = AI_FILM, missingKey = false, layout = false) {
+  function shotListText(deliveryFile, film2 = AI_FILM, missingKey = false, layout = false) {
+    const dooh = film2.id === "dooh-140";
     const lines = [
+      dooh ? "DOOH-\u0420\u041E\u041B\u0418\u041A \u0418\u0417 \u041C\u0410\u0421\u0422\u0415\u0420\u0410 140 \u0414\u041D\u0415\u0419 (\u043D\u0435 AI-\u0440\u043E\u043B\u0438\u043A \u043F\u043E \u0422\u0417)" : "AI-\u0420\u041E\u041B\u0418\u041A \u041F\u041E \u0422\u0417: \u0441\u0442\u0440\u0430\u0445\u043E\u0432\u043A\u0430 \u043E\u0442 \u043C\u043E\u0448\u0435\u043D\u043D\u0438\u043A\u043E\u0432",
       `\u0424\u0430\u0439\u043B \u0441\u0434\u0430\u0447\u0438: ${deliveryFile}`,
-      `1080\xD71920, ${totalDurationSec(film.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0422\u0435\u043A\u0441\u0442 \u043A\u0430\u043A \u0432 Master_KK-140day. \u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442.`,
+      dooh ? `1080\xD71920, ${totalDurationSec(film2.shots)} \u0441. \u0422\u0435\u043A\u0441\u0442 \u043A\u0430\u043A \u0432 Master_KK-140day. \u041E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043F\u043B\u0430\u0433\u0438\u043D \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u0442.` : `1080\xD71920, ${totalDurationSec(film2.shots)} \u0441, \u0434\u043E 50 \u041C\u0411. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u0438 \u0433\u043E\u043B\u043E\u0441 \u0437\u0430 \u043A\u0430\u0434\u0440\u043E\u043C. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u043D\u0435\u0442.`,
       "",
       "\u0428\u041E\u0422\u042B"
     ];
-    for (const shot of film.shots) {
-      const start = shotStartSec(shot, film.shots);
+    for (const shot of film2.shots) {
+      const start = shotStartSec(shot, film2.shots);
       lines.push(`${String(shot.index).padStart(2, "0")} \xB7 ${clock(start)}\u2013${clock(start + shot.durationSec)} \xB7 ${shot.angle}`);
       lines.push(shot.action);
       lines.push(shot.prompt);
       lines.push("");
     }
-    lines.push("\u0422\u0415\u041A\u0421\u0422 \u041D\u0410 \u042D\u041A\u0420\u0410\u041D\u0415");
-    for (const cue of film.cues) lines.push(`${clock(cue.startSec)}\u2013${clock(cue.endSec)} ${cue.text}`);
+    lines.push(dooh ? "\u0422\u0415\u041A\u0421\u0422 \u041D\u0410 \u042D\u041A\u0420\u0410\u041D\u0415" : "\u0413\u041E\u041B\u041E\u0421 \u0417\u0410 \u041A\u0410\u0414\u0420\u041E\u041C \u0418 \u0421\u0423\u0411\u0422\u0418\u0422\u0420\u042B");
+    for (const cue of film2.cues) lines.push(`${clock(cue.startSec)}\u2013${clock(cue.endSec)} ${cue.text}`);
     lines.push("");
-    lines.push("\u041B\u043E\u0433\u043E\u0442\u0438\u043F \xABozon \u0431\u0430\u043D\u043A\xBB \u0441\u0442\u043E\u0438\u0442 \u0441 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u043A\u0430\u0434\u0440\u0430: \u043E\u043D \u0443\u0436\u0435 \u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0435. \u0415\u0441\u043B\u0438 \u043A\u0430\u0434\u0440\u0430 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \u043D\u0435\u0442 \u0438 \u0437\u043D\u0430\u043A\u0430 \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430.");
+    lines.push(dooh ? "\u041B\u043E\u0433\u043E\u0442\u0438\u043F \xABozon \u0431\u0430\u043D\u043A\xBB \u0441\u0442\u043E\u0438\u0442 \u0441 \u043F\u0435\u0440\u0432\u043E\u0433\u043E \u043A\u0430\u0434\u0440\u0430: \u043E\u043D \u0443\u0436\u0435 \u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0435." : `\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u0444\u0430\u0439\u043B\u043E\u043C \u0441 ${film2.logoFromSec} \u0441, \u0441\u043B\u0435\u0432\u0430, \u043C\u043E\u0434\u0435\u043B\u044C \u0435\u0433\u043E \u043D\u0435 \u0440\u0438\u0441\u0443\u0435\u0442. \u0415\u0441\u043B\u0438 \u0437\u043D\u0430\u043A\u0430 \u0432 \u0444\u0430\u0439\u043B\u0435 \u043D\u0435\u0442 \u2014 \u0441\u043B\u043E\u0432\u043E \xABOzon \u0411\u0430\u043D\u043A\xBB, \u0431\u0435\u0437 \u043D\u043E\u0432\u043E\u0433\u043E \u0437\u043D\u0430\u043A\u0430.`);
     lines.push("");
-    lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB. ${AI_PLAY_GESTURE}`);
-    if (layout) {
-      lines.push("\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0440\u043E\u043B\u0438\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail \u0438\u043B\u0438 KV_Trail1: \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430, \u043C\u043E\u043D\u0435\u0442\u044B, \u0444\u043E\u043D \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043E\u0442 \u0448\u043E\u0442\u0430 \u043A \u0448\u043E\u0442\u0443, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043D\u0435 \u043E\u0431\u0440\u0435\u0437\u0430\u0435\u0442\u0441\u044F. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430, \u043F\u043B\u0430\u0442\u043D\u044B\u0435 \u043A\u0430\u0434\u0440\u044B \u043D\u0435 \u0437\u0430\u043F\u0440\u0430\u0448\u0438\u0432\u0430\u044E\u0442\u0441\u044F. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+    lines.push(`\u0421\u043C\u043E\u0442\u0440\u0435\u0442\u044C \u0432 Figma: \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0430 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, \u0441\u0435\u043A\u0446\u0438\u044F \xAB${AI_FILM_SECTION}\xBB, \u043A\u0430\u0434\u0440 \xAB${motionFrameName(film2)}\xBB. ${AI_PLAY_GESTURE}`);
+    if (layout || dooh) {
+      lines.push("\u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 KV_Trail \u0438\u043B\u0438 KV_Trail1: \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430, \u043C\u043E\u043D\u0435\u0442\u044B, \u0444\u043E\u043D \u0438 \u0441\u043F\u0438\u0440\u0430\u043B\u044C \u043C\u0435\u043D\u044F\u044E\u0442 \u043C\u0435\u0441\u0442\u043E \u0438 \u043C\u0430\u0441\u0448\u0442\u0430\u0431 \u043E\u0442 \u0448\u043E\u0442\u0430 \u043A \u0448\u043E\u0442\u0443, \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0430 \u043D\u0435 \u043E\u0431\u0440\u0435\u0437\u0430\u0435\u0442\u0441\u044F. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u0414\u043B\u044F AI-\u0440\u043E\u043B\u0438\u043A\u0430 \u043F\u043E \u0422\u0417 \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0433\u0430\u043B\u043A\u0443 \xAB\u0420\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u043A\u0430\u0434\u0440\u044B Nano Banana\xBB.");
     } else {
-      lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium (\u0441\u0434\u0432\u0438\u0433 44/14, \u043D\u0430\u0435\u0437\u0434 68, \u043F\u043E\u0432\u043E\u0440\u043E\u0442 \u22121,55\xB0, \u043C\u0430\u0441\u0448\u0442\u0430\u0431 1,14, \u0446\u0438\u043A\u043B 8 \u0441). \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435, \u0432 \u043A\u0430\u0440\u0442\u0438\u043D\u043A\u0443 \u043D\u0435 \u0432\u0448\u0438\u0442\u044B. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
+      lines.push("\u041A\u0430\u0434\u0440\u044B \u2014 \u0441\u043B\u043E\u0438 Nano Banana 9:16: \u043D\u0435\u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0439 \u0444\u043E\u043D \u0438 \u043F\u0440\u043E\u0437\u0440\u0430\u0447\u043D\u044B\u0435 \u043F\u043B\u0430\u043D\u044B, \u043A\u0430\u043C\u0435\u0440\u0430 medium. \u0411\u043B\u0438\u0436\u043D\u0438\u0439 \u043F\u043B\u0430\u043D \u0435\u0434\u0435\u0442 \u0441\u0438\u043B\u044C\u043D\u0435\u0435 \u0434\u0430\u043B\u044C\u043D\u0435\u0433\u043E; \u043A\u0443\u043F\u043E\u043B \u0440\u0430\u0441\u0442\u0451\u0442, \u0443\u0433\u0440\u043E\u0437\u044B \u043B\u0435\u0442\u044F\u0442 \u043A \u043A\u0443\u043F\u043E\u043B\u0443. \u0421\u0443\u0431\u0442\u0438\u0442\u0440\u044B \u2014 \u0431\u0435\u043B\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \u043D\u0430 \u043F\u043B\u0430\u0448\u043A\u0435. \u041B\u043E\u0433\u043E\u0442\u0438\u043F \u2014 \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u044B\u0439 \u0441\u043B\u043E\u0439. \u0412\u0438\u0434\u0435\u043E\u0441\u043B\u043E\u0439 \u0432 \u0444\u0430\u0439\u043B \u043D\u0435 \u0432\u0441\u0442\u0430\u0432\u043B\u0435\u043D.");
       if (missingKey) lines.push(AI_STILL_NEED_KEY);
+      lines.push("\u0424\u0430\u0439\u043B MP4 \u0441 \u0433\u043E\u043B\u043E\u0441\u043E\u043C: film/LAYERS.md \u2192 python scripts/parallax/render_film.py \u2192");
     }
-    lines.push(`\u0424\u0430\u0439\u043B MP4 \u043D\u0430 \u0434\u0438\u0441\u043A\u0435, \u0435\u0441\u043B\u0438 \u043E\u043D \u043D\u0443\u0436\u0435\u043D \u043E\u0442\u0434\u0435\u043B\u044C\u043D\u043E: node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 \u0448\u043E\u0442\u043E\u0432> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
+    lines.push(`node scripts/assemble-ai-film.mjs --shots <\u043F\u0430\u043F\u043A\u0430 \u0448\u043E\u0442\u043E\u0432> --audio <\u0433\u043E\u043B\u043E\u0441.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
     return lines.join("\n").trim();
   }
 
@@ -3736,11 +3875,13 @@ ${prompt}`;
   // src/plugin/aiStoryboard.ts
   var WHITE = { r: 1, g: 1, b: 1 };
   var ROOM = "#F6F1E8";
+  var film = AI_FILM;
   function buildAiStoryboard(format, campaign, contractor, stills = /* @__PURE__ */ new Map(), missingKey = false, failure = "", layout = false) {
     const files = filesFor(format, campaign, contractor);
     const delivery = files[0];
     const stem = layerNameFor(files);
-    const shots = AI_FILM.shots.map((shot) => {
+    film = filmFor(layout);
+    const shots = film.shots.map((shot) => {
       var _a;
       return drawShot(format, shot, stem, delivery.filename, (_a = stills.get(shot.index)) != null ? _a : [], missingKey, failure, layout);
     });
@@ -3750,15 +3891,16 @@ ${prompt}`;
     var _a, _b, _c, _d;
     const stage = figma.createFrame();
     figma.currentPage.appendChild(stage);
-    const width = (_b = (_a = shots[0]) == null ? void 0 : _a.width) != null ? _b : AI_FILM.width;
-    const height = (_d = (_c = shots[0]) == null ? void 0 : _c.height) != null ? _d : AI_FILM.height;
+    const width = (_b = (_a = shots[0]) == null ? void 0 : _a.width) != null ? _b : film.width;
+    const height = (_d = (_c = shots[0]) == null ? void 0 : _c.height) != null ? _d : film.height;
     stage.resize(width, height);
     stage.clipsContent = true;
-    stage.name = AI_MOTION_FRAME;
+    stage.name = motionFrameName(film);
+    stage.setPluginData("film", film.id);
     stage.fills = [{ type: "SOLID", color: rgb(ROOM) }];
     stage.setPluginData("pack", "motion");
     stage.setPluginData("mode", "motion");
-    stage.setPluginData("durationSec", String(totalDurationSec()));
+    stage.setPluginData("durationSec", String(totalDurationSec(film.shots)));
     for (const shot of shots) {
       stage.appendChild(shot);
       shot.x = 0;
@@ -3766,16 +3908,16 @@ ${prompt}`;
       shot.setPluginData("mode", "motion");
     }
     if (showCues) {
-      AI_FILM.cues.forEach((cue, index) => {
+      film.cues.forEach((cue, index) => {
         makeSubtitleBar(stage, cue.text, `cue-${index + 1}`);
       });
     }
     return stage;
   }
   function drawShot(format, shot, stem, deliveryFile, layers, missingKey, failure, layout) {
-    const width = AI_FILM.width;
-    const height = AI_FILM.height;
-    const subtitle = shotSubtitle(shot);
+    const width = film.width;
+    const height = film.height;
+    const subtitle = shotSubtitle(shot, film);
     const hasStill = layers.length > 0;
     const frame = figma.createFrame();
     figma.currentPage.appendChild(frame);
@@ -3818,9 +3960,9 @@ ${prompt}`;
     makeSubtitleBar(frame, text);
   }
   function placeLayers(frame, placed, shot) {
-    const box = parallaxFrame(AI_FILM.width, AI_FILM.height);
+    const box = parallaxFrame(film.width, film.height);
     const byId = new Map(placed.map((item) => [item.id, item.hash]));
-    for (const layer of depthLayers(shot)) {
+    for (const layer of depthLayers(shot, film)) {
       const hash = byId.get(layer.id);
       if (!hash) continue;
       const node = figma.createRectangle();
@@ -3838,7 +3980,7 @@ ${prompt}`;
     placeText(frame, "still-status", missingKey ? AI_STILL_NEED_KEY : stillFailure(failure), {
       x: margin,
       y: 720,
-      width: AI_FILM.width - margin * 2,
+      width: film.width - margin * 2,
       maxHeight: 760,
       size: 28,
       min: 16,
@@ -3855,7 +3997,7 @@ ${prompt}`;
     frame.fills = [{ type: "SOLID", color: rgb(ROOM) }];
     frame.setPluginData("pack", "shotlist");
     frame.setPluginData("deliveryFile", deliveryFile);
-    placeText(frame, "shot-list", shotListText(deliveryFile, AI_FILM, missingKey, layout), {
+    placeText(frame, "shot-list", shotListText(deliveryFile, film, missingKey, layout), {
       x: 48,
       y: 48,
       width: 864,
@@ -3879,9 +4021,9 @@ ${prompt}`;
     bar.cornerRadius = Math.round(bar.height / 2);
     label.x = Math.round((bar.width - label.width) / 2);
     label.y = Math.round((bar.height - label.height) / 2);
-    bar.x = Math.round((AI_FILM.width - bar.width) / 2);
-    const bandTop = AI_FILM.height - AI_SUBTITLE_BAR_H;
-    bar.y = Math.max(bandTop, Math.min(bandTop + Math.round((AI_SUBTITLE_BAR_H - bar.height) / 2), AI_FILM.height - bar.height - 16));
+    bar.x = Math.round((film.width - bar.width) / 2);
+    const bandTop = film.height - AI_SUBTITLE_BAR_H;
+    bar.y = Math.max(bandTop, Math.min(bandTop + Math.round((AI_SUBTITLE_BAR_H - bar.height) / 2), film.height - bar.height - 16));
     if (role) bar.setPluginData("anim", role);
     return bar;
   }
@@ -3919,7 +4061,7 @@ ${words.slice(best).join(" ")}`;
   }
   function placeSubtitle(bar, characters) {
     const lines = subtitleLines(characters).split("\n");
-    const maxWidth = AI_FILM.width - 80 - 56;
+    const maxWidth = film.width - 80 - 56;
     let size = 32;
     const measure = (line, fontSize) => {
       const probe = figma.createText();
@@ -4550,7 +4692,7 @@ ${route}`, settings.size, settings.apiMode);
     }));
   }
   function writeAnimClips(stage) {
-    const clips = new Map(filmAnimClips().map((clip) => [clip.role, clip]));
+    const clips = new Map(filmAnimClips(filmById(stage.getPluginData("film"))).map((clip) => [clip.role, clip]));
     if (!nodeIsLive(stage)) return;
     const tagged = stage.findAll((node) => nodeIsLive(node) && node.getPluginData("anim").length > 0);
     for (const node of tagged) {
@@ -5103,6 +5245,8 @@ ${route}`, settings.size, settings.apiMode);
           if (stillRun.ready > 0) warnings.push(AI_STILL_NEED_KEY);
         }
         filmReadyShots = Math.max(filmReadyShots, stillRun.ready);
+        const film2 = filmFor(useLayout);
+        if (useLayout) warnings.push(`${label}: \u0441\u043E\u0431\u0440\u0430\u043D DOOH-\u0440\u043E\u043B\u0438\u043A \u0438\u0437 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 140 \u0434\u043D\u0435\u0439, \u0430 \u043D\u0435 AI-\u0440\u043E\u043B\u0438\u043A \u043F\u043E \u0422\u0417. \u0414\u043B\u044F AI-\u0440\u043E\u043B\u0438\u043A\u0430 \u0432\u043A\u043B\u044E\u0447\u0438\u0442\u0435 \u0433\u0430\u043B\u043A\u0443 \xAB\u0420\u0438\u0441\u043E\u0432\u0430\u0442\u044C \u043A\u0430\u0434\u0440\u044B Nano Banana\xBB.`);
         const board = buildAiStoryboard(spec, campaign, contractor, stillRun.hashes, stillRun.needKey, stillRun.failure, useLayout);
         const stage = board.find((node) => node.getPluginData("pack") === "motion");
         const shots = (stage ? stage.children : board).filter(
@@ -5151,7 +5295,7 @@ ${route}`, settings.size, settings.apiMode);
           imagePlayback = imageOutcome.text;
         }
         let restoredMaster = false;
-        if (!useLayout && imageOutcome && imageOutcome.failed && filmMaster && stage && masterMotionAfterGeneratorFailure(imageOutcome.text, imageOutcome.placed, AI_FILM.shots.length)) {
+        if (!useLayout && imageOutcome && imageOutcome.failed && filmMaster && stage && masterMotionAfterGeneratorFailure(imageOutcome.text, imageOutcome.placed, film2.shots.length)) {
           const restored = restoreMasterMotion(stage, shots, filmMaster, board, imageOutcome.label);
           for (const error of restored.errors) warnings.push(`\u041A\u0430\u0434\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0438\u0437 \xAB${filmMaster.name}\xBB: ${error}`);
           if (restored.filled > 0) {
@@ -5160,7 +5304,7 @@ ${route}`, settings.size, settings.apiMode);
               label: imageOutcome.label,
               failure: imageOutcome.text,
               placed: imageOutcome.placed,
-              total: AI_FILM.shots.length
+              total: film2.shots.length
             };
             postLog(`\u041A\u0430\u0434\u0440 \xAB${AI_MOTION_FRAME}\xBB \u0441\u043E\u0431\u0440\u0430\u043D \u0438\u0437 \u0441\u043B\u043E\u0451\u0432 \u043C\u0430\u0441\u0442\u0435\u0440\u0430 \xAB${filmMaster.name}\xBB.`);
           }
@@ -5180,8 +5324,8 @@ ${route}`, settings.size, settings.apiMode);
         completed.push(spec.id);
         count += shots.length;
         figma.ui.postMessage({ type: "progress", done: completed.length, total: request.formats.length });
-        const stillNote = imageChoice ? "" : stillRun.ready > 0 ? `, \u0441\u043B\u043E\u0438 Nano Banana: ${stillRun.ready} \u0438\u0437 ${AI_FILM.shots.length} \u0448\u043E\u0442\u043E\u0432` : useLayout ? `. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0438\u0437 \u043C\u0430\u043A\u0435\u0442\u0430${layoutMaster ? ` \xAB${layoutMaster}\xBB` : ""}, Nano Banana \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0430\u0441\u044C` : "";
-        postLog(`${label}: \u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, ${shots.length} \u0448\u043E\u0442\u043E\u0432 \u0432 \u043A\u0430\u0434\u0440\u0435 \xAB${AI_MOTION_FRAME}\xBB${stillNote}.`);
+        const stillNote = imageChoice ? "" : stillRun.ready > 0 ? `, \u0441\u043B\u043E\u0438 Nano Banana: ${stillRun.ready} \u0438\u0437 ${film2.shots.length} \u0448\u043E\u0442\u043E\u0432` : useLayout ? `. \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u0438\u0437 \u043C\u0430\u043A\u0435\u0442\u0430${layoutMaster ? ` \xAB${layoutMaster}\xBB` : ""}, Nano Banana \u043D\u0435 \u0432\u044B\u0437\u044B\u0432\u0430\u043B\u0430\u0441\u044C` : "";
+        postLog(`${label}: \u0440\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB, ${shots.length} \u0448\u043E\u0442\u043E\u0432 \u0432 \u043A\u0430\u0434\u0440\u0435 \xAB${useLayout ? DOOH_MOTION_FRAME : AI_MOTION_FRAME}\xBB${stillNote}.`);
         if (stillRun.stopped) {
           warnings.push("\u041E\u0441\u0442\u0430\u043D\u043E\u0432\u043B\u0435\u043D\u043E \u0434\u043E \u043A\u043E\u043D\u0446\u0430 \u0441\u043F\u0438\u0441\u043A\u0430.");
           break;
@@ -5272,26 +5416,26 @@ ${route}`, settings.size, settings.apiMode);
         const startError = await markFilmStart(page, first);
         if (startError) warnings.push(`\u0421\u0442\u0430\u0440\u0442\u043E\u0432\u0430\u044F \u0442\u043E\u0447\u043A\u0430 Prototype \u043D\u0435 \u0432\u0441\u0442\u0430\u043B\u0430: ${startError}. ${AI_PROTOTYPE_GESTURE}`);
       }
-      const film = filmStatus({
+      const film2 = filmStatus({
         missingKey: filmMissingKey,
         ready: filmReadyShots,
-        total: AI_FILM.shots.length,
+        total: filmFor(layoutFilm).shots.length,
         failure: filmFailure,
         motionOk,
         layout: layoutFilm
       });
       if (keptMasterAfterGenerator) {
         playback = masterLayoutAfterGeneratorStatus(__spreadProps(__spreadValues({}, keptMasterAfterGenerator), { motionOk }));
-        gesture = film.gesture;
+        gesture = film2.gesture;
       } else if (imagePlayback) {
-        playback = imagePlayback.includes(film.gesture) ? imagePlayback : `${imagePlayback} ${film.gesture}`;
-        gesture = film.gesture;
+        playback = imagePlayback.includes(film2.gesture) ? imagePlayback : `${imagePlayback} ${film2.gesture}`;
+        gesture = film2.gesture;
       } else if (seedancePlayback) {
-        playback = seedancePlayback.includes(film.gesture) ? seedancePlayback : `${seedancePlayback} ${film.gesture}`;
-        gesture = film.gesture;
+        playback = seedancePlayback.includes(film2.gesture) ? seedancePlayback : `${seedancePlayback} ${film2.gesture}`;
+        gesture = film2.gesture;
       } else {
-        playback = film.playback;
-        gesture = film.gesture;
+        playback = film2.playback;
+        gesture = film2.gesture;
       }
       if (motionOk) playHead = filmRuns[0].stage;
     }
@@ -5615,7 +5759,7 @@ ${route}`, settings.size, settings.apiMode);
     if (!text || text.type !== "TEXT") return;
     const file = list.getPluginData("deliveryFile") || "1080x1920_\u0440\u043E\u043B\u0438\u043A.mp4";
     try {
-      text.characters = shotListText(file, AI_FILM, false, true);
+      text.characters = shotListText(file, DOOH_FILM, false, true);
     } catch (e) {
     }
   }

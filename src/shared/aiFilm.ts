@@ -1,29 +1,19 @@
 /**
- * Сценарий AI-ролика снят с ролика заказчика Master_KK-140day_1080х1920 (5.00 с, 25 к/с, без звука).
- * Платные кадры Nano Banana выключены. Движение — слои мастера (карточка, монеты, фон, спираль).
- * Строка AI_FILM_JSON — единственный источник сценария. Плагин собирает ролик на странице «Ресайзы»
- * одним кадром «AI-ролик · Motion»: три шота на общем таймлайне Figma Motion, вместе ровно 5 с.
- * Картинка по умолчанию — мастер KV_Trail / KV_Trail1 из файла. Nano Banana выключена и ничего не запрашивает,
- * пока в панели не включена галка «Рисовать кадры Nano Banana».
- * Картинки не рисуются вектором. Склейка — короткий наплыв. Карточка в каждом шоте остаётся целиком.
- * Внутри шота — 2.5D как в banana3-25d-parallax: общий кадр режется на непрозрачный фон
- * и прозрачные планы, камера medium двигает ближний план сильнее дальнего.
- * Текст на экране — тот, что уже в мастере: логотип с первого кадра, заголовок «Кредитная карта»,
- * на карточке «до 140 дней», дисклеймер мастера не заменяется плашкой.
- * Плашка субтитров остаётся только у платного кадра, где модель текст не рисует.
- * Смотреть: выделить этот кадр и нажать Play на таймлайне Motion. В API нет play(). По умолчанию видеослой плагин не пишет.
- * Галка «Собрать ролик в Seedance» выключена: один платный клип OpenRouter, не двадцать стиллов, и не файл MP4 на диске.
- * scripts/assemble-ai-film.mjs читает тот же сценарий, если нужен файл MP4 на диске.
+ * Два ролика, два сценария:
+ * - AI_FILM — AI-ролик по ТЗ (лист «AI Ролик»): страховка от мошенников, девушка, палочка, купол, улыбка,
+ *   до 10 с, субтитры и голос за кадром, без дисклеймера. Кадры — стиллы Nano Banana, нарезанные на планы
+ *   глубины (2.5D-параллакс), когда включена галка «Рисовать кадры Nano Banana».
+ *   Файл MP4 с голосом: scripts/parallax (film/LAYERS.md) + scripts/assemble-ai-film.mjs.
+ * - DOOH_FILM — анимация мастера заказчика Master_KK-140day_1080х1920 (5 с, «Кредитная карта», «до 140 дней»).
+ *   Это DOOH, не AI-ролик. Плагин собирает её из слоёв KV_Trail / KV_Trail1, когда Nano Banana выключена.
+ * Обе строки JSON — единственный источник сценариев. Скрипты читают AI_FILM_JSON.
+ * Смотреть: выделить кадр Motion и нажать Play на таймлайне Motion. В API нет play().
  *
  * Как устроено:
- * - shots — что видно в кадре. Три шота: вход, карточка с «до 140 дней», удержание до 5 с.
- *   prompt — описание целого кадра для Nano Banana, по-английски. fullPrompt добавляет character, style и negative.
- *   depthLayers — планы этого кадра. layerPrompt просит у модели непрозрачный фон или честный RGBA.
- *   На картинке промпта нет: он лежит в шоплисте рядом.
- * - cues — строки, которые появляются на экране. Темп не быстрее 4 слов в секунду.
- * - Логотип не рисуется заново и не выходит в конце: в мастере он уже стоит с первого кадра.
- *   Если знака в файле нет и кадр собирается без мастера — слово «Ozon Банк», без нового знака.
- * - Без ключа Gemini кадр остаётся тёплым, с субтитром и строкой, что коммерческие кадры нужны от Gemini.
+ * - shots — что видно в кадре; prompt — описание целого кадра для Nano Banana, по-английски.
+ *   depthLayers — планы кадра; layerPrompt просит у модели непрозрачный фон или честный RGBA.
+ * - cues — реплики голоса и субтитры (AI) или строки на экране (DOOH). Темп не быстрее 4 слов в секунду.
+ * - Логотип модель не рисует: в AI-ролике он выходит файлом в конце, в DOOH уже стоит в мастере.
  */
 
 import { edgeMarginPx, masterKvFractions } from "./layout";
@@ -231,7 +221,7 @@ export const AI_PLAYBACK =
 
 /** Статус, когда галка Nano Banana выключена: ролик собран из макета, платные кадры не запрашивались. */
 export const AI_LAYOUT_PLAYBACK =
-  `Ролик собран из слоёв макета KV_Trail / KV_Trail1 по Master_KK-140day: 5 с, логотип уже в кадре, заголовок «Кредитная карта» проявляется, карточка целиком вырастает с «до 140 дней», монеты, подложка и спираль меняют место и масштаб, дальше удержание. Nano Banana выключена: платные кадры не запрашиваются, пока не включена галка «Рисовать кадры Nano Banana». AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE} Видеослой в файл не вставлен.`;
+  `Это DOOH-ролик из мастера, не AI-ролик по ТЗ. Ролик собран из слоёв макета KV_Trail / KV_Trail1 по Master_KK-140day: 5 с, логотип уже в кадре, заголовок «Кредитная карта» проявляется, карточка целиком вырастает с «до 140 дней», монеты, подложка и спираль меняют место и масштаб, дальше удержание. Nano Banana выключена: платные кадры не запрашиваются, пока не включена галка «Рисовать кадры Nano Banana». AI-ролик на странице «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE} Видеослой в файл не вставлен.`;
 
 export interface AiShot {
   index: number;
@@ -252,6 +242,8 @@ export interface AiCue {
 }
 
 export interface AiFilm {
+  /** "ai" — ролик по ТЗ, "dooh-140" — анимация мастера Master_KK-140day. */
+  id: string;
   width: number;
   height: number;
   maxSec: number;
@@ -264,11 +256,80 @@ export interface AiFilm {
   cues: AiCue[];
 }
 
+/**
+ * AI-ролик по ТЗ: страховка от мошенников в приложении Ozon Банка. Девушка, горка купюр, палочка, купол,
+ * угрозы разбиваются о купол, улыбка и логотип. До 10 с, субтитры и голос за кадром.
+ * Кадры — стиллы Nano Banana, нарезанные на планы глубины (2.5D-параллакс), или film/ + scripts/parallax.
+ */
 export const AI_FILM_JSON = `
 {
+  "id": "ai",
   "width": 1080,
   "height": 1920,
   "maxSec": 10,
+  "maxMb": 50,
+  "character": "the same young woman whenever she is in frame, natural proportions, one face, a chunky #005AFF sweater",
+  "style": "polished Ozon Bank TV commercial frame, stylized 3D, warm off-white room, soft window light, vertical 9:16, Ozon Bank blue #005AFF with sparing pink #FF0078 and lime #9BF050",
+  "negative": "text, letters, logos, watermark, credit card, extra fingers, deformed face, deformed hands, neon lighting, flat vector illustration, stick figure, cartoon, wink, confetti, flicker, shaking",
+  "logoFromSec": 8.7,
+  "shots": [
+    {
+      "index": 1,
+      "durationSec": 2.6,
+      "angle": "Средний план сзади, тихая комната",
+      "action": "Девушка сидит в уютном доме и строит горочку из бумажных купюр.",
+      "prompt": "Quiet medium view from behind in a warm off-white room with one tall window of soft light. Polished commercial frame: the same young woman in a chunky #005AFF sweater and a small neat stack of plain paper banknotes, each a plain rounded rectangle with no numbers. Her head sits well above the lower third. Large quiet areas."
+    },
+    {
+      "index": 2,
+      "durationSec": 1,
+      "angle": "Три четверти сзади, палочка",
+      "action": "Достаёт волшебную палочку и взмахивает ею.",
+      "prompt": "Same warm room, three-quarter view from behind. One hand lifts a slim wand with a pink tip, and one small lime spark sits at the tip. Lots of empty space. Polished commercial frame."
+    },
+    {
+      "index": 3,
+      "durationSec": 2.5,
+      "angle": "Нижний план, купол вырастает",
+      "action": "Над ней и деньгами вырастает защитный купол.",
+      "prompt": "Low angle in the same warm room. One clean glass dome with a soft blue edge grows until it covers her and the small banknote stack. Large quiet areas. Polished commercial frame."
+    },
+    {
+      "index": 4,
+      "durationSec": 2.4,
+      "angle": "Шире, снаружи купола",
+      "action": "О купол разбиваются молнии, звонки и сообщения.",
+      "prompt": "A little wider, outside the glass dome, still in the quiet warm room. Three simple symbols only, a lime bolt, a pink phone and a lime bubble, travel on one path and fall away. No confetti and no shaking. She stays in the chunky #005AFF sweater. Polished commercial frame."
+    },
+    {
+      "index": 5,
+      "durationSec": 1.5,
+      "angle": "Крупный план лица на синем, улыбка",
+      "action": "Улыбается. Слева, в свободном месте, появляется логотип Ozon Банка.",
+      "prompt": "Close-up, three-quarter front: the same young woman looks into the camera and smiles warmly, natural soft light, plain soft blue #005AFF background behind her. She sits on the right half of the frame. Leave a large empty space on the lower left for the logo. Large quiet area.",
+      "lockup": "Ozon Банк"
+    }
+  ],
+  "cues": [
+    { "startSec": 0.2, "endSec": 2.45, "text": "Приятно откладывать деньги на планы и мечты." },
+    { "startSec": 2.6, "endSec": 5.5, "text": "А ещё приятно знать, что деньги под защитой от мошенников." },
+    { "startSec": 5.55, "endSec": 8.35, "text": "В этом поможет страховка, которую можно оформить в приложении Ozon Банка." },
+    { "startSec": 8.4, "endSec": 9.95, "text": "А палочка — это так, для красоты." }
+  ]
+}
+`;
+
+/**
+ * DOOH-ролик из мастера заказчика Master_KK-140day_1080х1920 (5 с): «Кредитная карта», «до 140 дней».
+ * Это не AI-ролик по ТЗ, а анимация KV для DOOH. Плагин собирает его из слоёв KV_Trail / KV_Trail1,
+ * когда галка Nano Banana выключена.
+ */
+export const DOOH_FILM_JSON = `
+{
+  "id": "dooh-140",
+  "width": 1080,
+  "height": 1920,
+  "maxSec": 5,
   "maxMb": 50,
   "character": "the same whole Ozon Bank credit card, uncropped, with two ruble coins and a blue spiral",
   "style": "polished Ozon Bank TV commercial frame, stylized 3D, vertical 9:16, blue and purple gradient, Ozon Bank blue #005AFF and deep blue #001EBE, green backdrop #9BF050, a small heart accent #FF0078",
@@ -305,6 +366,24 @@ export const AI_FILM_JSON = `
 `;
 
 export const AI_FILM: AiFilm = JSON.parse(AI_FILM_JSON) as AiFilm;
+
+export const DOOH_FILM: AiFilm = JSON.parse(DOOH_FILM_JSON) as AiFilm;
+
+/** Ролик из слоёв мастера — DOOH 140 дней; ролик из кадров модели — AI-ролик по ТЗ. */
+export function filmFor(layout: boolean): AiFilm {
+  return layout ? DOOH_FILM : AI_FILM;
+}
+
+export function filmById(id: string): AiFilm {
+  return id === DOOH_FILM.id ? DOOH_FILM : AI_FILM;
+}
+
+/** Верхний кадр DOOH-ролика из мастера. */
+export const DOOH_MOTION_FRAME = "DOOH-ролик 140 дней · Motion";
+
+export function motionFrameName(film: AiFilm): string {
+  return film.id === DOOH_FILM.id ? DOOH_MOTION_FRAME : AI_MOTION_FRAME;
+}
 
 export type KvMotionRole = "backdrop" | "card" | "coins" | "spiral";
 
@@ -539,11 +618,41 @@ export function stillRole(shotIndex: number, layerId: string): string {
  * Планы шота: подложка, карточка, монеты, на удержании ещё спираль.
  * Порядок — от дальнего к ближнему, им же плагин кладёт слои.
  */
-export function depthLayers(shot: AiShot): readonly DepthLayer[] {
-  return DEPTH[shot.index] ?? [];
+export function depthLayers(shot: AiShot, film: AiFilm = AI_FILM): readonly DepthLayer[] {
+  const depth = film.id === "dooh-140" ? DEPTH_DOOH : DEPTH_AI;
+  return depth[shot.index] ?? [];
 }
 
-const DEPTH: Record<number, readonly DepthLayer[]> = {
+/** Планы AI-ролика по ТЗ. От дальнего к ближнему. Героиня одна и та же во всех шотах. */
+const DEPTH_AI: Record<number, readonly DepthLayer[]> = {
+  1: [
+    { id: "L1", name: "комната", kind: "plate", z: PARALLAX.farZ, prompt: "The warm off-white room with the tall window only. Remove the woman and the banknotes and fill those places with the same room. No person." },
+    { id: "L2", name: "героиня", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the young woman, seated, exactly as in the frame. No room and no banknotes." },
+    { id: "L3", name: "купюры", kind: "rgba", z: PARALLAX.nearZ, bobY: 3, bobYFreq: 2, prompt: "Only the small neat stack of plain paper banknotes. No woman and no room." },
+  ],
+  2: [
+    { id: "L1", name: "комната", kind: "plate", z: PARALLAX.farZ, prompt: "The same warm room only. Remove the woman and the wand and fill those places with the room. No person." },
+    { id: "L2", name: "героиня с палочкой", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the young woman with her raised hand and the slim wand with the pink tip. No room." },
+    { id: "L3", name: "искры", kind: "rgba", z: PARALLAX.nearZ, bobY: 8, bobYFreq: 3, prompt: "Only the small lime and pink sparks at the wand tip. Nothing else." },
+  ],
+  3: [
+    { id: "L1", name: "комната", kind: "plate", z: PARALLAX.farZ, prompt: "The same warm room from a low angle only. Remove the woman, the banknotes and the dome and fill those places with the room. No person." },
+    { id: "L2", name: "героиня и купюры", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the young woman and the banknote stack beside her. No dome and no room." },
+    { id: "L3", name: "купол", kind: "rgba", z: PARALLAX.nearZ, prompt: "Only the clean glass dome with the soft blue edge, semi-transparent glass. No woman and no room." },
+  ],
+  4: [
+    { id: "L1", name: "комната", kind: "plate", z: PARALLAX.farZ, prompt: "The same warm room, a little wider, only. Remove the dome, the woman and the symbols and fill those places with the room. No person." },
+    { id: "L2", name: "купол с героиней", kind: "rgba", z: PARALLAX.midZ, hero: true, prompt: "Only the glass dome with the calm young woman and the banknotes inside. No symbols and no room." },
+    { id: "L3", name: "угрозы", kind: "rgba", z: PARALLAX.nearZ, bobY: 10, bobYFreq: 3, prompt: "Only the lime bolt, the pink phone and the lime message bubble near the dome edge. No dome and no room." },
+  ],
+  5: [
+    { id: "L1", name: "синий фон", kind: "plate", z: PARALLAX.farZ, prompt: "The plain soft blue #005AFF background only. Remove the woman and fill her place with the same blue. No person." },
+    { id: "L2", name: "героиня", kind: "rgba", z: PARALLAX.heroZ, hero: true, prompt: "Only the smiling young woman in close-up, exactly as in the frame. No background." },
+  ],
+};
+
+/** Планы DOOH-ролика из мастера 140 дней. */
+const DEPTH_DOOH: Record<number, readonly DepthLayer[]> = {
   1: [
     {
       id: "L1",
@@ -770,7 +879,7 @@ export function filmAnimClips(film: AiFilm = AI_FILM): AnimClip[] {
   const clips: AnimClip[] = [];
   film.shots.forEach((shot, index) => {
     const begin = t[index] ?? 0;
-    for (const layer of depthLayers(shot)) {
+    for (const layer of depthLayers(shot, film)) {
       const locals = sampleLocals(shot.durationSec);
       const pose = (local: number) => parallaxPose(layer.z, local, layer.bobY ?? 0, layer.bobYFreq ?? 2);
       const tracks: AnimTrack[] = [
@@ -790,10 +899,26 @@ export function filmAnimClips(film: AiFilm = AI_FILM): AnimClip[] {
           ease: step === 0 ? "HOLD" : "LINEAR",
         }))),
       ];
-      applyStoryMotion(tracks, shot.index, layer.id);
+      if (film.id === "dooh-140") applyStoryMotion(tracks, shot.index, layer.id);
+      else applyAiStoryMotion(tracks, shot.index, layer.id);
       clips.push({ role: stillRole(shot.index, layer.id), tracks });
     }
   });
+  if (film.id !== "dooh-140") {
+    // AI-ролик: логотип выходит файлом в конце, kv-дорожек мастера нет.
+    clips.push({
+      role: "logo",
+      tracks: [track("OPACITY", [
+        { t: 0, value: 0, ease: "HOLD" },
+        { t: roundSec(film.logoFromSec - 0.3), value: 0, ease: "HOLD" },
+        { t: film.logoFromSec, value: 1, ease: "EASE_IN_AND_OUT" },
+      ])],
+    });
+    film.cues.forEach((cue, index) => {
+      clips.push({ role: `cue-${index + 1}`, tracks: [track("OPACITY", subtitleOpacityKeys(cue.startSec, cue.endSec))] });
+    });
+    return clips;
+  }
   clips.push({
     role: "logo",
     tracks: [track("OPACITY", [{ t: 0, value: 1, ease: "HOLD" }])],
@@ -967,6 +1092,37 @@ function applyStoryMotion(tracks: AnimTrack[], shotIndex: number, layerId: strin
   }
 }
 
+/**
+ * Сюжет AI-ролика поверх камеры: купол вырастает (шот 3, L3), угрозы летят к куполу (шот 4, L3),
+ * купюры чуть оседают (шот 1, L3). Только масштаб и сдвиг: поворот слоя Figma Motion не нужен.
+ */
+function applyAiStoryMotion(tracks: AnimTrack[], shotIndex: number, layerId: string): void {
+  if (layerId !== "L3") return;
+  const shape = (u: number) => {
+    if (shotIndex === 3) return { scale: 0.15 + 0.85 * easeOutBack(Math.min(1, u / 0.55)), dx: 0, dy: 0 };
+    if (shotIndex === 4) return { scale: 1, dx: -260 * (1 - Math.min(1, u / 0.7)), dy: -220 * (1 - Math.min(1, u / 0.7)) };
+    if (shotIndex === 1) return { scale: 1, dx: 0, dy: -40 * (1 - Math.min(1, u / 0.5)) };
+    return null;
+  };
+  for (const item of tracks) {
+    item.keys = item.keys.map((key, index, all) => {
+      const u = all.length <= 1 ? 1 : index / (all.length - 1);
+      const s = shape(u);
+      if (!s) return key;
+      if (item.property === "SCALE_X" || item.property === "SCALE_Y") return { ...key, value: roundScale(key.value * s.scale) };
+      if (item.property === "TRANSLATION_X") return { ...key, value: roundPx(key.value + s.dx) };
+      if (item.property === "TRANSLATION_Y") return { ...key, value: roundPx(key.value + s.dy) };
+      return key;
+    });
+  }
+}
+
+function easeOutBack(u: number): number {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * (u - 1) ** 3 + c1 * (u - 1) ** 2;
+}
+
 function tidy(points: readonly AnimKey[], limit = 10): AnimKey[] {
   const sorted = points
     .map((key) => ({ ...key, t: roundSec(Math.max(0, Math.min(limit, key.t))) }))
@@ -1068,9 +1224,13 @@ function clock(sec: number): string {
 }
 
 export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM, missingKey = false, layout = false): string {
+  const dooh = film.id === "dooh-140";
   const lines = [
+    dooh ? "DOOH-РОЛИК ИЗ МАСТЕРА 140 ДНЕЙ (не AI-ролик по ТЗ)" : "AI-РОЛИК ПО ТЗ: страховка от мошенников",
     `Файл сдачи: ${deliveryFile}`,
-    `1080×1920, ${totalDurationSec(film.shots)} с, до 50 МБ. Текст как в Master_KK-140day. Отдельный дисклеймер плагин не ставит.`,
+    dooh
+      ? `1080×1920, ${totalDurationSec(film.shots)} с. Текст как в Master_KK-140day. Отдельный дисклеймер плагин не ставит.`
+      : `1080×1920, ${totalDurationSec(film.shots)} с, до 50 МБ. Субтитры и голос за кадром. Дисклеймера нет.`,
     "",
     "ШОТЫ",
   ];
@@ -1081,18 +1241,21 @@ export function shotListText(deliveryFile: string, film: AiFilm = AI_FILM, missi
     lines.push(shot.prompt);
     lines.push("");
   }
-  lines.push("ТЕКСТ НА ЭКРАНЕ");
+  lines.push(dooh ? "ТЕКСТ НА ЭКРАНЕ" : "ГОЛОС ЗА КАДРОМ И СУБТИТРЫ");
   for (const cue of film.cues) lines.push(`${clock(cue.startSec)}–${clock(cue.endSec)} ${cue.text}`);
   lines.push("");
-  lines.push("Логотип «ozon банк» стоит с первого кадра: он уже в мастере. Если кадра мастера нет и знака в файле нет — слово «Ozon Банк», без нового знака.");
+  lines.push(dooh
+    ? "Логотип «ozon банк» стоит с первого кадра: он уже в мастере."
+    : `Логотип — файлом с ${film.logoFromSec} с, слева, модель его не рисует. Если знака в файле нет — слово «Ozon Банк», без нового знака.`);
   lines.push("");
-  lines.push(`Смотреть в Figma: страница «Ресайзы», секция «${AI_FILM_SECTION}». ${AI_PLAY_GESTURE}`);
-  if (layout) {
-    lines.push("Картинка ролика — слои мастера KV_Trail или KV_Trail1: карточка, монеты, фон и спираль меняют место и масштаб от шота к шоту, карточка не обрезается. Nano Banana выключена, платные кадры не запрашиваются. На экране «Кредитная карта» и «до 140 дней». Видеослой в файл не вставлен.");
+  lines.push(`Смотреть в Figma: страница «Ресайзы», секция «${AI_FILM_SECTION}», кадр «${motionFrameName(film)}». ${AI_PLAY_GESTURE}`);
+  if (layout || dooh) {
+    lines.push("Картинка — слои мастера KV_Trail или KV_Trail1: карточка, монеты, фон и спираль меняют место и масштаб от шота к шоту, карточка не обрезается. Nano Banana выключена. Для AI-ролика по ТЗ включите галку «Рисовать кадры Nano Banana».");
   } else {
-    lines.push("Кадры — слои Nano Banana 9:16: непрозрачный фон и прозрачные планы, камера medium (сдвиг 44/14, наезд 68, поворот −1,55°, масштаб 1,14, цикл 8 с). Ближний план едет сильнее дальнего. Субтитры — белая строка на плашке, в картинку не вшиты. Логотип — отдельный слой. Видеослой в файл не вставлен.");
+    lines.push("Кадры — слои Nano Banana 9:16: непрозрачный фон и прозрачные планы, камера medium. Ближний план едет сильнее дальнего; купол растёт, угрозы летят к куполу. Субтитры — белая строка на плашке. Логотип — отдельный слой. Видеослой в файл не вставлен.");
     if (missingKey) lines.push(AI_STILL_NEED_KEY);
+    lines.push("Файл MP4 с голосом: film/LAYERS.md → python scripts/parallax/render_film.py →");
   }
-  lines.push(`Файл MP4 на диске, если он нужен отдельно: node scripts/assemble-ai-film.mjs --shots <папка шотов> --audio <голос.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
+  lines.push(`node scripts/assemble-ai-film.mjs --shots <папка шотов> --audio <голос.wav> --logo <logo.png> --out 1080x1920/${deliveryFile}`);
   return lines.join("\n").trim();
 }
