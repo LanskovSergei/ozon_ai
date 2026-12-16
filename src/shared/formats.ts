@@ -72,8 +72,11 @@ function motion(args: {
   maxKb?: number;
   disclaimer: DisclaimerMode;
   disclaimerPx?: number;
-  /** Высота цифры 18+ из ТТ оператора, px. */
-  agePx?: number;
+  /**
+   * Высота цифры 18+ из ТТ оператора, px.
+   * null — в строке листа высоты цифры нет, отношение 1,75 к букве не подставляется.
+   */
+  agePx?: number | null;
   safePx?: number;
   safeTopPx?: number;
   safeRightPx?: number;
@@ -106,7 +109,7 @@ function motion(args: {
     maxKb: args.maxKb,
     disclaimerMinPx,
     legalLetterPx: args.disclaimer === "required" && stated > 0 ? stated : undefined,
-    ageDigitPx: args.agePx ?? (stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : undefined),
+    ageDigitPx: args.agePx === null ? undefined : (args.agePx ?? (stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : undefined)),
   };
 }
 
@@ -322,7 +325,7 @@ const DOOH: FormatSpec[] = [
   motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6×3 1440×720 · 5 с", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, agePx: 35, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440×720, 5 с, H.264. Дисклеймер 20 px по строчной букве, 18+ 35 px по цифре, полужирный (ТТ-1 Russ)." }),
   motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6×3 540×270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540×270, 5 с, H.264. Дисклеймер 7 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6×3 592×304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592×304, 5 с, H.264. Дисклеймер 9 px." }),
-  motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6×3 720×360 · 5 с", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720×360, 5 с. В ТТ также AVI. Дисклеймер 30 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6×3 720×360 · 5 с", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_5s", hint: "720×360, 5 с. В ТТ_Цифра колонка «Дисклеймер» — 30 px, высоты цифры 18+ в строке нет. В ТТ также AVI." }),
   motion({
     channel: "dooh",
     id: "dooh-dbb-1000x500",
@@ -340,8 +343,8 @@ const DOOH: FormatSpec[] = [
     hint: "1000×500, значимое поле 800×400 по центру: 100 px слева и справа, 50 px сверху и снизу. 10 с, H.264. Дисклеймер 12 px.",
   }),
   motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6×3 1440×720 · 10 с", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440×720, 10 с, H.264. Дисклеймер 20 px." }),
-  motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6×3 576×288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576×288, 10 с. В ТТ строка помечена «можно пропустить». Дисклеймер 30 px." }),
-  motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6×3 720×360 · 10 с", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_10s", hint: "720×360, 10 с. В ТТ также AVI. Дисклеймер 30 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6×3 576×288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, hint: "576×288, 10 с. В ТТ_Цифра колонка «Дисклеймер» — 30 px, высоты цифры 18+ в строке нет. Строка помечена «можно пропустить»." }),
+  motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6×3 720×360 · 10 с", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_10s", hint: "720×360, 10 с. В ТТ_Цифра колонка «Дисклеймер» — 30 px, высоты цифры 18+ в строке нет. В ТТ также AVI." }),
 ];
 
 const PROGRAMMATIC: Array<[number, number, boolean?]> = [

@@ -1190,25 +1190,11 @@ function composeFrame(
     });
   }
 
-  // Сердечко на карточке уже есть в ключевом визуале. Отдельный знак в углу
-  // референс не ставит: там справа на линии логотипа только 18+.
-  // На полосе знак остаётся, как был: 728×90 референс не переопределяет.
-  const lineY = plan.logo.y + plan.logo.h / 2;
-  let cursorRight = W - plan.marginRight;
+  // Сердечко на карточке уже есть в ключевом визуале.
+  // В файле статики отдельный знак в углу не стоит: 18+ сидит на линии логотипа.
   for (const item of marks) {
     try {
-      if (plan.composition !== "row") {
-        item.node.visible = false;
-        settled.add(item.node);
-        continue;
-      }
-      const size = plan.logo.h * 0.85;
-      const k = size / Math.max(1, Math.max(item.box.w, item.box.h));
-      scaleLayer(item.node, k);
-      const box = boxOf(item.node, frame);
-      moveBoxTo(item.node, frame, cursorRight - box.w, lineY - box.h / 2);
-      cursorRight -= box.w + plan.gap * 0.6;
-      tag(item.node, "logo", box.w, box.h);
+      item.node.visible = false;
       settled.add(item.node);
     } catch (error) {
       fail(item, error);
@@ -1216,18 +1202,10 @@ function composeFrame(
   }
   if (age) {
     frame.appendChild(age);
-    if (plan.composition === "row") {
-      age.x = plan.age.x;
-      age.y = plan.age.y;
-    } else {
-      age.x = W - plan.marginRight - age.width;
-      age.y = lineY - age.height / 2;
-    }
+    age.x = plan.age.x;
+    age.y = plan.age.y;
   }
-  const ageOnTop = age != null && plan.composition !== "row";
-  const legalZone = plan.legal && age && !ageOnTop && plan.legal.w > plan.text.w * 1.5
-    ? { ...plan.legal, w: Math.max(4, plan.legal.w - age.width - plan.gap) }
-    : plan.legal;
+  const legalZone = plan.legal;
 
   const text = placeTexts(pending, plan.text, limits, false, settled, format, warnings);
 
@@ -1235,26 +1213,6 @@ function composeFrame(
   if (legalZone) {
     legal = createDisclaimer(legalZone, format, withLegalFloor(limits.disclaimer, format), text.size, photo);
     frame.appendChild(legal);
-  }
-  if (age && plan.composition === "row" && marks.length === 0 && legal) {
-    // В полосе 18+ стоит в правом конце нижней строки дисклеймера, перед карточкой.
-    const spot = ageSeat(plan.composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, W, legal.y, plan.gap, H);
-    age.x = spot.x;
-    age.y = spot.y;
-  } else if (age && marks.length === 0) {
-    const spot = ageSeat(
-      plan.composition,
-      age.width,
-      age.height,
-      legal ? { x: legal.x, y: legal.y, w: legal.width } : null,
-      W,
-      plan.text.y,
-      plan.gap,
-      H,
-      { right: plan.marginRight ?? plan.margin, top: plan.logo.y + (plan.logo.h - age.height) / 2 },
-    );
-    age.x = spot.x;
-    age.y = spot.y;
   }
 
   const visuals = pending.filter((item) => item.role === "visual" && !settled.has(item.node));
@@ -1584,7 +1542,7 @@ function createDisclaimer(zone: LegalZone, format: FormatSpec, limit: { min: num
   const wrap = figma.createFrame();
   wrap.name = "disclaimer";
   wrap.clipsContent = true;
-  wrap.fills = photo ? [{ type: "SOLID", color: hexColor(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
+  wrap.fills = photo ? [{ type: "SOLID", color: hexColor(BRAND_COLORS.blueDark) }] : [];
   const text = figma.createText();
   text.name = "disclaimer-text";
   text.fontName = uiFont("Regular");
@@ -1657,9 +1615,9 @@ function polishFrame(frame: FrameNode, format: FormatSpec): void {
 }
 
 /**
- * Как в Master_KK-140day: 18+ справа над строкой дисклеймера.
- * Плашку не сужаем: знак стоит выше текста, ширина остаётся той, в которую уже уложен кегль.
- * Сужение справа растило высоту ради 5% площади и оставляло старый slotH — проверка писала «не помещается».
+ * Как в файле статики: 18+ на линии логотипа, справа от знака.
+ * На широкой полосе (728×90) знак и заголовок в один ряд, 18+ под знаком.
+ * В правый угол кадра и в конец строки дисклеймера знак не переносится.
  */
 function storedComposition(frame: FrameNode): Composition {
   const stored = frame.getPluginData("composition");
@@ -1669,19 +1627,21 @@ function storedComposition(frame: FrameNode): Composition {
 
 function seatAgeOnLegal(frame: FrameNode): void {
   const age = frame.children.find((child) => child.name === "age-mark");
-  const legal = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME") as FrameNode | undefined;
-  if (!age || !legal) return;
-  const composition = storedComposition(frame);
-  if (composition === "row") {
-    const spot = ageSeat(composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, frame.width, legal.y, 8, frame.height);
-    moveBoxTo(age, frame, spot.x, spot.y);
-    return;
-  }
   const logo = frame.children.find((child) => child.getPluginData("slot") === "logo");
-  // Поле справа = поле логотипа слева: 18+ и логотип симметричны по краям.
-  const margin = logo ? Math.max(0, logo.x) : Math.max(8, Math.round(frame.width * 0.03));
-  const y = logo ? logo.y + (logo.height - age.height) / 2 : Math.max(8, Math.round(frame.height * 0.045));
-  moveBoxTo(age, frame, Math.max(0, frame.width - margin - age.width), Math.max(0, y));
+  if (!age || !logo || !("width" in age) || !("height" in logo)) return;
+  const composition = storedComposition(frame);
+  const spot = ageSeat(
+    composition,
+    age.width,
+    age.height,
+    null,
+    frame.width,
+    logo.y,
+    Math.max(4, Math.round(logo.height * 0.35)),
+    frame.height,
+    { x: logo.x, y: logo.y, w: logo.width, h: logo.height },
+  );
+  moveBoxTo(age, frame, spot.x, spot.y);
 }
 
 /**
@@ -1755,7 +1715,9 @@ function holdCardToCeiling(frame: FrameNode, format: FormatSpec): void {
       const lim = slot === "subhead" || slot === "cta" ? limits[slot] : limits.headline;
       if (node.type === "TEXT") {
         try {
-          fitKeepingStyle(node, plan.text.w, budget, lim.max, Math.min(lim.min, lim.max));
+          // Потолок карточки посчитан по этому блоку. Нижний кегль сетки
+          // не должен оставлять текст выше блока: иначе ячейка схлопывается.
+          fitKeepingStyle(node, plan.text.w, budget, lim.max, 1);
         } catch {
           // Кегль не собрался — ширину колонки всё равно держим, чтобы карточка осталась справа.
         }
@@ -1768,10 +1730,11 @@ function holdCardToCeiling(frame: FrameNode, format: FormatSpec): void {
         while (node.height > budget + 0.5 && guard < 48) {
           guard += 1;
           if (node.fontSize === figma.mixed) break;
-          const next = Math.max(4, node.fontSize - 1);
+          const next = Math.max(1, node.fontSize - 1);
           if (next >= node.fontSize) break;
           node.fontSize = next;
         }
+        if (node.height > budget + 1) scaleLayer(node, budget / Math.max(1, node.height));
         const fits = node.height <= budget + 1;
         tag(node, slot || "headline", Math.max(4, plan.text.w), fits ? Math.max(node.height, budget) : budget);
       } else {
@@ -1797,6 +1760,32 @@ function holdCardToCeiling(frame: FrameNode, format: FormatSpec): void {
       packLegalBand(wrap, format);
       tag(wrap, "disclaimer", wrap.width, wrap.height);
     }
+  }
+  if (age && logos.length > 0) {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const node of logos) {
+      const box = boxOf(node, frame);
+      minX = Math.min(minX, box.x);
+      minY = Math.min(minY, box.y);
+      maxX = Math.max(maxX, box.x + box.w);
+      maxY = Math.max(maxY, box.y + box.h);
+    }
+    const logoBox = { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+    const spot = ageSeat(
+      plan.composition,
+      age.width,
+      age.height,
+      null,
+      frame.width,
+      logoBox.y,
+      Math.max(4, Math.round(logoBox.h * 0.35)),
+      frame.height,
+      logoBox,
+    );
+    moveBoxTo(age, frame, spot.x, spot.y);
   }
 }
 

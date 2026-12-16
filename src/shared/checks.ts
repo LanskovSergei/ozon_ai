@@ -177,6 +177,13 @@ const ART_BLOCKERS = ["logo", "headline", "subhead", "cta", "disclaimer"];
 /** Прямоугольник, куда картинка вписывается целиком: над нижней плашкой или справа от колонки текста. */
 function artRoomFor(blocks: readonly LaidBlock[], frameW: number, frameH: number, pad: Insets): Box {
   const safe = safeRegion(frameW, frameH, pad);
+  if (isStripFrame(frameW, frameH) || frameW / Math.max(1, frameH) >= 2.2) {
+    const logo = blocks.find((block) => block.slot === "logo");
+    const head = blocks.find((block) => block.slot === "headline");
+    const inset = Math.max(4, Math.round(Math.min(8, frameH * 0.07)));
+    const right = Math.min(logo ? logo.x : frameW, head ? head.x : frameW);
+    return { x: inset, y: inset, w: Math.max(1, right - inset), h: Math.max(1, frameH - inset) };
+  }
   const blockers = blocks.filter((block) => ART_BLOCKERS.includes(block.slot));
   const rightEdge = blockers.reduce((edge, block) => Math.max(edge, block.x + block.w), safe.x);
   const rightW = safe.x + safe.w - rightEdge;
@@ -284,6 +291,11 @@ function separatePair(
   pad: Insets,
 ): { a: LaidBlock; b: LaidBlock } | null {
   if (!blockingOverlap(a, b)) return null;
+  if (
+    (a.slot === "visual" && b.slot === "disclaimer") || (a.slot === "disclaimer" && b.slot === "visual")
+  ) {
+    if (isStripFrame(frameW, frameH) || frameW / Math.max(1, frameH) >= 2.2) return null;
+  }
   if (a.slot === "visual" || b.slot === "visual") {
     const visualIsA = a.slot === "visual";
     const visual = visualIsA ? a : b;
@@ -309,26 +321,8 @@ function separatePair(
   return moveA ? { a: pushed, b } : { a, b: pushed };
 }
 
-/**
- * «18+» справа на строке дисклеймера, как в Master_KK-140day.
- * Нижний край знака на 4 px выше плашки: строки не пересекаются, и знак не уезжает в верхний угол.
- * Проверка считает знак на строке, пока зазор не больше 8 px.
- */
-export function ageBesideLegal(ageW: number, ageH: number, legalY: number, frameW: number): { x: number; y: number } {
-  const margin = Math.max(8, Math.round(frameW * 0.02));
-  return {
-    x: Math.max(0, frameW - margin - ageW),
-    y: Math.max(0, legalY - ageH - 4),
-  };
-}
-
 export function ageSitsOnLegal(ageY: number, ageH: number, legalY: number): boolean {
   return ageY + ageH >= legalY - 8;
-}
-
-function legalRowSpot(block: LaidBlock, legal: LaidBlock, frameW: number): LaidBlock {
-  const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
-  return { ...block, x: spot.x, y: spot.y };
 }
 
 function isStripFrame(frameW: number, frameH: number): boolean {
@@ -337,36 +331,32 @@ function isStripFrame(frameW: number, frameH: number): boolean {
 }
 
 function placeBadge(block: LaidBlock, obstacles: readonly LaidBlock[], frameW: number, frameH: number): LaidBlock {
-  const fitted = fitInside(block, frameBox(frameW, frameH));
+  const logo = obstacles.find((item) => item.slot === "logo");
   const legal = obstacles.find((item) => item.slot === "disclaimer");
-  const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
-  if (!isStripFrame(frameW, frameH)) {
-    const margin = Math.max(8, Math.round(frameW * 0.03));
-    const top = {
-      ...fitted,
-      x: Math.max(0, frameW - margin - fitted.w),
-      y: Math.max(8, Math.round(frameH * 0.045)),
+  const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "headline");
+  const gap = Math.max(4, Math.round((logo?.h ?? 8) * 0.35));
+  const fits = (spot: LaidBlock) => spot.x >= -0.5 && spot.y >= -0.5
+    && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5
+    && art.every((item) => !intersects(spot, item))
+    && (!legal || !intersects(spot, legal))
+    && (!logo || !intersects(spot, logo));
+  if (logo) {
+    const wideStrip = isStripFrame(frameW, frameH) && frameW / Math.max(1, frameH) >= 6;
+    const beside: LaidBlock = {
+      ...block,
+      x: logo.x + logo.w + gap,
+      y: logo.y + Math.max(0, (logo.h - block.h) / 2),
     };
-    const inside = top.x >= -0.5 && top.y >= -0.5 && top.x + top.w <= frameW + 0.5 && top.y + top.h <= frameH + 0.5;
-    if (inside && art.every((item) => !intersects(top, item))) return top;
+    const under: LaidBlock = {
+      ...block,
+      x: logo.x,
+      y: logo.y + logo.h + Math.max(2, Math.round(gap * 0.4)),
+    };
+    if (!wideStrip && fits(beside)) return beside;
+    if (fits(under)) return under;
+    if (fits(beside)) return beside;
   }
-  if (legal) {
-    const beside = legalRowSpot(fitted, legal, frameW);
-    const inside = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
-    if (inside && art.every((item) => !intersects(beside, item))) return beside;
-  }
-  const spots = [
-    { ...fitted, x: Math.max(0, frameW - fitted.w), y: 0 },
-    { ...fitted, x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) },
-    fitted,
-    { ...fitted, x: 0, y: 0 },
-    { ...fitted, x: 0, y: Math.max(0, frameH - fitted.h) },
-  ];
-  const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
-  const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
-  if (free) return free;
-  const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
-  return offArt ?? fitted;
+  return fitInside(block, frameBox(frameW, frameH));
 }
 
 /**

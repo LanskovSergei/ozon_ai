@@ -404,7 +404,7 @@
       maxKb: args.maxKb,
       disclaimerMinPx,
       legalLetterPx: args.disclaimer === "required" && stated > 0 ? stated : void 0,
-      ageDigitPx: (_e = args.agePx) != null ? _e : stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0
+      ageDigitPx: args.agePx === null ? void 0 : (_e = args.agePx) != null ? _e : stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0
     };
   }
   var DIGITAL_CONTRACTORS = {
@@ -597,7 +597,7 @@
     motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, agePx: 35, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px \u043F\u043E \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u0435, 18+ 35 px \u043F\u043E \u0446\u0438\u0444\u0440\u0435, \u043F\u043E\u043B\u0443\u0436\u0438\u0440\u043D\u044B\u0439 (\u0422\u0422-1 Russ)." }),
     motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6\xD73 540\xD7270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540\xD7270, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
     motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6\xD73 592\xD7304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592\xD7304, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
-    motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI." }),
     motion({
       channel: "dooh",
       id: "dooh-dbb-1000x500",
@@ -615,8 +615,8 @@
       hint: "1000\xD7500, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043F\u043E\u043B\u0435 800\xD7400 \u043F\u043E \u0446\u0435\u043D\u0442\u0440\u0443: 100 px \u0441\u043B\u0435\u0432\u0430 \u0438 \u0441\u043F\u0440\u0430\u0432\u0430, 50 px \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
     }),
     motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6\xD73 1440\xD7720 \xB7 10 \u0441", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440\xD7720, 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
-    motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
-    motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6\xD73 720\xD7360 \xB7 10 \u0441", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_10s", hint: "720\xD7360, 10 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." })
+    motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0421\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB." }),
+    motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6\xD73 720\xD7360 \xB7 10 \u0441", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_10s", hint: "720\xD7360, 10 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI." })
   ];
   var PROGRAMMATIC = [
     [240, 400],
@@ -921,25 +921,34 @@
     if (format.adLabel) parts.push(format.adLabel);
     return parts.join(" ");
   }
+  function pixelSize(format) {
+    return `${format.widthPx}x${format.heightPx}`;
+  }
   function filesFor(format, campaign2, contractor2) {
     const name = sanitizeFilePart(campaign2);
-    const size = sanitizeFilePart(format.sizeLabel);
     if (format.channel === "ooh") {
+      const size2 = sanitizeFilePart(format.sizeLabel);
       return [
-        { folder: size, filename: `${size}_${name}_jpg.jpg`, kind: "preview-jpg" },
         {
-          folder: size,
-          filename: `${size}_${name}_tiff.tiff`,
+          folder: size2,
+          filename: `${size2}_${name}_jpg`,
+          kind: "preview-jpg",
+          note: "Preview. Figma \u043E\u0442\u0434\u0430\u0451\u0442 \u044D\u0442\u043E\u0442 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A JPG. \u041F\u043B\u0430\u0433\u0438\u043D \u0444\u0430\u0439\u043B \u043D\u0430 \u0434\u0438\u0441\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442."
+        },
+        {
+          folder: size2,
+          filename: `${size2}_${name}_tiff`,
           kind: "print-tiff",
-          note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
+          note: "\u0418\u043C\u044F \u0434\u043B\u044F TIFF, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0438\u0437 Figma \u0441 \u044D\u0442\u043E\u0433\u043E \u0436\u0435 \u043A\u0430\u0434\u0440\u0430. \u041F\u043B\u0430\u0433\u0438\u043D \u0431\u0430\u0439\u0442\u044B TIFF \u043D\u0435 \u043F\u0438\u0448\u0435\u0442. \u0418\u0437 JPG \u0435\u0433\u043E \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
         }
       ];
     }
     if (format.channel === "dooh") {
+      const size2 = pixelSize(format);
       return [
         {
-          folder: size,
-          filename: `${size}_${name}_mp4.mp4`,
+          folder: size2,
+          filename: `${size2}_${name}_mp4`,
           kind: "dooh-mp4",
           note: deliveryNote(
             format,
@@ -949,10 +958,11 @@
       ];
     }
     if (format.channel === "ai") {
+      const size2 = pixelSize(format);
       return [
         {
-          folder: size,
-          filename: `${size}_${name}_mp4.mp4`,
+          folder: size2,
+          filename: `${size2}_${name}_mp4.mp4`,
           kind: "ai-mp4",
           note: deliveryNote(
             format,
@@ -962,12 +972,13 @@
       ];
     }
     const owner = sanitizeFilePart(format.contractor || contractor2);
+    const size = pixelSize(format);
     const base = sourceNote(format);
     const note = deliveryNote(format, base).trim();
     return [
       {
         folder: owner,
-        filename: `${owner}_${size}.${format.fileKind}`,
+        filename: `${owner}_${size}`,
         kind: "digital",
         note: note || void 0
       }
@@ -989,9 +1000,9 @@
     return lines.join("\n");
   }
   var RULES = {
-    ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
+    ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg (preview, JPG \u0438\u0437 Figma) \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff (\u0438\u043C\u044F TIFF, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0438\u0437 Figma; \u043F\u043B\u0430\u0433\u0438\u043D \u0431\u0430\u0439\u0442\u044B TIFF \u043D\u0435 \u043F\u0438\u0448\u0435\u0442). \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
     dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
-    digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A (\u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0430 \u0438\u0437 \u043C\u0435\u0434\u0438\u0430\u043F\u043B\u0430\u043D\u0430: VK, Avito, Scanners\u2026). \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
+    digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A (\u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0430 \u0438\u0437 \u043C\u0435\u0434\u0438\u0430\u043F\u043B\u0430\u043D\u0430: VK, Avito, Scanners\u2026). \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u043F\u0438\u043A\u0441\u0435\u043B\u0438, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
     ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
   };
   function buildManifest(formats2, campaign2, contractor2) {

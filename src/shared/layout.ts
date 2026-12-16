@@ -83,7 +83,9 @@ export function logoLeftInset(markH: number, stacked: boolean, frameW: number, m
 }
 
 /**
- * Знак вписывается в свой блок целиком и садится на левый отступ брендбука.
+ * Знак вписывается в свой блок целиком.
+ * Блок у левого края садится на отступ брендбука.
+ * Блок справа от карточки (полоса) остаётся в колонке: сдвиг на левое поле сажает знак в карточку.
  * Отступ считается по высоте уже уменьшенного знака, а не по более высокому слоту.
  */
 export function placeLogoCluster(
@@ -108,8 +110,11 @@ export function placeLogoCluster(
   }
   const markW = Math.max(1, maxX - minX);
   const markH = Math.max(1, maxY - minY);
-  const left = logoLeftInset(markH, markH > markW, frameW, markW);
-  const dx = left - minX;
+  const inset = logoLeftInset(markH, markH > markW, frameW, markW);
+  // Колонка карточки начинается заметно правее левого поля. Небольшой сдвиг
+  // квадрата к отступу знака колонкой не считается.
+  const anchor = zone.x > Math.max(inset + markH, frameW * 0.15) ? zone.x : inset;
+  const dx = anchor - minX;
   return fitted.map((item) => ({ k: item.k, x: item.x + dx, y: item.y }));
 }
 
@@ -333,37 +338,50 @@ export function placeBox(safe: RelBox, rel: RelBox): RelBox {
  * Композиция кадра по схемам «Дизайн-система → Макет» (брендбук, стр. 49 и 51).
  * stack — логотип, текст, картинка и дисклеймер друг под другом (вертикаль, квадрат, небоскрёб);
  * split — заголовок слева, картинка справа, дисклеймер полосой по нижнему краю;
- * row — полоса: логотип и заголовок сверху слева, карточка справа, дисклеймер по нижнему краю.
+ * row — полоса по файлу статики: карточка слева целиком, знак и заголовок справа,
+ * дисклеймер полосой по нижнему краю, текст слева, не по центру.
  */
 export type Composition = "stack" | "split" | "row";
 
-/** Шире этого текст и картинка встают рядом, если так карточка не крупнее. */
-export const SPLIT_RATIO = 1.4;
+/** Шире этого заголовок слева и карточка справа, как в файле статики (300×250, 1280×720).
+ * От 2.2 карточка снова слева: 1200×500 и 970×250. */
+export const SPLIT_RATIO = 1.15;
+export const ROW_RATIO = 2.2;
 
 export function compositionOf(width: number, height: number): Composition {
-  if (aspectOf(width, height) === "strip") return "row";
-  if (width / height > SPLIT_RATIO) return "split";
+  const ratio = width / Math.max(1, height);
+  if (aspectOf(width, height) === "strip" || ratio >= ROW_RATIO) return "row";
+  if (ratio > SPLIT_RATIO) return "split";
   return "stack";
 }
 
 /**
- * Полоса: 18+ в правом конце строки дисклеймера.
- * Широкий кадр и портрет, как в референсе статики: 18+ справа на линии логотипа.
+ * 18+ на линии логотипа, сразу справа от знака, по вертикали по его центру.
+ * Широкая полоса (728×90 и соседние): знак и заголовок в один ряд, 18+ под знаком.
+ * Узкая полоса: 18+ справа от знака, заголовок ниже. В конец строки дисклеймера знак не ставится.
  */
 export function ageSeat(
   composition: Composition,
   ageW: number,
   ageH: number,
-  legal: { x: number; y: number; w: number } | null,
+  _legal: { x: number; y: number; w: number } | null,
   frameW: number,
   _rowY: number,
   gap: number,
   frameH = 0,
-  edges?: { right: number; top: number },
+  seat?: { x: number; y: number; w: number; h: number } | { right: number; top: number },
 ): { x: number; y: number } {
-  // Полная нижняя плашка не оставляет места справа: 18+ остаётся на верхней строке.
-  if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
-    return { x: legal.x + legal.w + gap, y: legal.y };
+  const logo = seat && "w" in seat && seat.w > 0 ? seat : undefined;
+  const edges = seat && "right" in seat ? seat : undefined;
+  if (logo && logo.w > 0) {
+    const wideStrip = composition === "row" && frameH > 0 && frameW / frameH >= 6;
+    const beside = logo.x + logo.w + gap;
+    const centered = logo.y + Math.max(0, (logo.h - ageH) / 2);
+    if (!wideStrip && beside + ageW <= frameW - 2) return { x: beside, y: centered };
+    return {
+      x: logo.x,
+      y: Math.min(logo.y + logo.h + Math.max(2, Math.round(gap * 0.4)), Math.max(0, frameH - ageH)),
+    };
   }
   // Поле справа то же, что у логотипа слева (брендбук: поле = высота логотипа).
   if (edges) return { x: Math.max(0, frameW - edges.right - ageW), y: Math.max(0, edges.top) };
@@ -473,8 +491,10 @@ export interface FramePlan {
 function headlineBlock(width: number, height: number, composition: Composition, fixed?: number): number {
   if (fixed && fixed > 0) return fixed;
   const cap = typeLimits(width, height, composition).headline.max;
-  if (composition === "row") return Math.max(cap, height * 0.62);
-  // Две строки. Кегль — доля высоты кадра, как у заголовка в портретном мастере (~7,8% на строку).
+  if (composition === "row") return Math.max(cap, height * 0.5);
+  // Широкий кадр статики: блок заголовка около 28% высоты (1280×720 — 200 px).
+  if (composition === "split") return Math.min(height * 0.28, cap * 2.2);
+  // Две строки. Кегль — доля высоты кадра, как у заголовка в портретном мастере.
   return Math.min(height * 0.2, cap * 2.35);
 }
 
@@ -522,14 +542,20 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
 
   let logoH: number;
   if (composition === "row") {
-    logoH = input.stackedLogo ? H * 0.6 : H / 3;
-    logoH = Math.min(logoH, (W * 0.18) / aspect);
-  } else if (composition === "split") {
-    logoH = Math.min((W * (input.stackedLogo ? 0.1 : 0.2)) / aspect, H * (input.stackedLogo ? 0.2 : 0.1));
+    // 728×90: знак 25 px, это 28% высоты полосы, и он стоит справа от карточки.
+    logoH = Math.min(H * 0.28, (W * 0.26) / aspect);
+  } else if (input.stackedLogo) {
+    logoH = Math.min((W * 0.22) / aspect, H * 0.12);
   } else {
-    logoH = Math.min((W * (input.stackedLogo ? 0.22 : 0.36)) / aspect, H * (input.stackedLogo ? 0.12 : 0.07));
-    logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+    // Референс статики: высота горизонтального знака — 7,3% короткой стороны
+    // (1280×720 — 53 px, 5700×2900 при 60 dpi — 501 px). Отступ потом равен этой высоте.
+    logoH = Math.min(W, H) * 0.073;
+    logoH = Math.min(logoH, (W * 0.55) / aspect);
   }
+  if (composition !== "row") logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+  // На 300×250 и 1000×750 знак уже 7,3% короткой стороны: 13 px и 45 px.
+  // Иначе колонка съедает карточку справа.
+  if (composition === "split" && W / H < 1.7) logoH = Math.min(logoH, (W * 0.3) / aspect);
   logoH = Math.max(4, logoH);
   const logoW = logoH * aspect;
 
@@ -550,7 +576,7 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
     w: logoW,
     h: logoH,
   };
-  const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
+  const age = ageSeat(composition, input.ageW, input.ageH, null, W, logo.y, gap, H, logo);
 
   const floor = (zoneW: number) => Math.max(
     Math.ceil((W * H * DISCLAIMER_MIN_AREA) / Math.max(1, zoneW)),
@@ -559,75 +585,72 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
   const need = (zoneW: number) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
 
   if (composition === "row") {
-    // Полоса: логотип и заголовок сверху слева, карточка справа на всю высоту,
-    // дисклеймер строкой по нижнему краю от левого поля и не заходит под карточку.
-    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
-    const source = masterCardBox(master.width, master.height);
-    const cardW = Math.min(W * 0.62, H * source.w / Math.max(1, source.h));
-    const cardX = W - marginR - cardW;
-    const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
-    const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
-    let legalW = Math.max(8, legalRight - marginL);
-    // Отступ логотипа не поднимает дисклеймер: плашка сидит на нижнем поле кадра.
-    // У digital-полосы это поле нулевое, поэтому текст у нижнего края, слева, не по центру.
-    // Нижнее поле полосы — то же, что верхнее (marginV): текст не прилипает к краю кадра.
-    const edge = Math.round(Math.max(pad.bottom, marginV));
-    // Кегль 0 — не «без текста». Полоса тогда берёт минимум сетки (6 px), иначе
-    // плашка схлопывается до 5% площади и заголовок съедает строку.
+    // Файл статики, полоса (728×90, 1000×120, 1200×120, 320×100):
+    // карточка слева и целиком, знак и заголовок справа от неё,
+    // дисклеймер на всю ширину по нижнему краю. Текст слева, не по центру.
+    // У 728×90 плашка 30 px (треть высоты), предупреждение у левого края.
+    const edge = Math.round(pad.bottom);
+    const rowEdge = Math.max(edge, Math.round(Math.min(8, H * 0.04)));
     const rowType = typeLimits(W, H, "row");
     const readable = input.legalFontPx && input.legalFontPx > 0
       ? input.legalFontPx
       : (input.legalChars ?? 0) > 0
         ? rowType.disclaimer.min
         : 0;
+    const fullW = Math.max(8, W - rowEdge * 2);
     const measure = (zoneW: number, font: number) => legalTextHeight(input.legalChars ?? 0, font, zoneW);
-    let textNeed = input.legal ? measure(legalW, readable) : 0;
-    let areaH = input.legal ? floor(legalW) : 0;
-    const capH = Math.max(4, H - marginV - edge - gap);
-    let legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+    const textNeed = input.legal ? measure(fullW, readable || rowType.disclaimer.min) : 0;
+    const areaH = input.legal ? floor(fullW) : 0;
+    const roomH = Math.max(4, H - edge);
+    const bandTarget = Math.round(H * 0.33);
+    let legalH = input.legal
+      ? Math.min(Math.round(roomH * 0.55), Math.max(4, areaH, textNeed, Math.min(bandTarget, roomH - 16)))
+      : 0;
+    if (input.legal && textNeed > legalH) legalH = Math.min(Math.round(roomH * 0.55), Math.max(legalH, textNeed));
     let legalY = H - edge - legalH;
-    // Узкая колонка 320×100 и 300×100 не держит полную строку: плашка на всю ширину,
-    // кегль уменьшается, слова остаются. Коробка не выходит за кадр.
-    const minFont = rowType.disclaimer.min;
-    const sideNeed = input.legal ? measure(legalW, minFont) : 0;
-    const roomH = Math.max(4, H - marginV - edge);
-    const fullLegal = input.legal && sideNeed > roomH - 4;
-    if (fullLegal) {
-      legalW = Math.max(8, W - marginL - marginR);
-      textNeed = measure(legalW, minFont);
-      areaH = floor(legalW);
-      // Полоса держит полную строку. Если минимум сетки уже выше оставшегося места, плашка
-      // не вылезает за кадр: кегль уходит ниже, слова не выкидываются.
-      const bandCap = Math.max(4, roomH - 16);
-      legalH = Math.min(bandCap, Math.max(areaH, textNeed));
-      legalY = Math.max(0, H - edge - legalH);
-      if (legalY + legalH > H) legalH = Math.max(4, H - legalY);
+    if (legalY < 0) {
+      legalH = Math.max(4, H - edge);
+      legalY = 0;
     }
-    const topY = marginV;
-    const topLimit = input.legal ? legalY - gap : H - edge;
-    const topH = Math.max(4, topLimit - topY);
-    const leftLimit = cardX - gap;
-    const leftRoom = Math.max(16, leftLimit - marginL);
-    const fittedLogoH = Math.max(4, Math.min(logoH, topH, (leftRoom * 0.45) / aspect));
-    const fittedLogoW = fittedLogoH * aspect;
-    const headX = marginL + fittedLogoW + gap * 1.5;
-    const headW = Math.max(8, leftLimit - headX);
+    const topY = Math.max(rowEdge, Math.round(H * 0.07));
+    const topLimit = input.legal ? legalY - 2 : H - edge;
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
+    const source = masterCardBox(master.width, master.height);
+    const cardAspect = source.w / Math.max(1, source.h);
+    const cardH = Math.max(4, H - topY - rowEdge);
+    const wideStrip = W / H >= 6;
+    const cardW = Math.min(cardH * cardAspect, W * (wideStrip ? 0.22 : 0.46));
+    const logoX = rowEdge + cardW + gap;
+    let fittedLogoH = Math.max(4, Math.min(logoH, topLimit - topY));
+    let fittedLogoW = fittedLogoH * aspect;
+    const minHead = 36;
+    if (logoX + fittedLogoW + gap + minHead > W - rowEdge) {
+      fittedLogoW = Math.max(8, W - rowEdge - logoX - gap - minHead);
+      fittedLogoH = Math.max(4, fittedLogoW / aspect);
+    }
+    const rowLogo = { x: logoX, y: topY, w: fittedLogoW, h: fittedLogoH };
+    const rowAge = ageSeat(composition, input.ageW, input.ageH, null, W, topY, gap, H, rowLogo);
+    const headBeside = wideStrip;
+    const headX = headBeside ? logoX + fittedLogoW + gap : logoX;
+    const headY = headBeside ? topY : Math.max(topY, rowAge.y + input.ageH + 2);
+    const headW = Math.max(8, W - rowEdge - headX);
+    const headH = Math.max(4, topLimit - headY);
     return {
       composition,
-      margin,
-      marginRight: marginR,
-      marginBottom: marginB,
+      margin: rowEdge,
+      marginRight: rowEdge,
+      marginBottom: edge,
       gap,
-      logo: { x: marginL, y: topY, w: fittedLogoW, h: fittedLogoH },
-      age: { x: legalRight, y: input.legal ? legalY : topY },
-      text: { x: headX, y: topY, w: headW, h: topH },
+      logo: rowLogo,
+      age: rowAge,
+      text: { x: headX, y: headY, w: headW, h: headH },
       legal: input.legal
         ? {
-          x: marginL,
-          w: legalW,
+          x: rowEdge,
+          w: fullW,
           bottom: H - edge,
           minH: legalH,
-          maxH: fullLegal ? legalH : Math.max(legalH, textNeed),
+          maxH: legalH,
           fixedY: legalY,
           fixedH: legalH,
         }
@@ -665,6 +688,28 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
     // Блок забирает это место. Ширина колонки не растёт, поэтому карточка справа не мельчает.
     const beside = W / H < 1.7;
     const textH = Math.max(1, beside ? room : Math.min(room, wanted));
+    // 18+ стоит на линии знака и может быть выше него. Колонка заголовка
+    // останавливается перед знаком, а не наезжает на него.
+    let headX = marginL;
+    let headY = textY;
+    let headW = Math.max(8, colW);
+    let headH = textH;
+    if (input.ageW > 0 && input.ageH > 0) {
+      const ageBox = { x: age.x, y: age.y, w: input.ageW, h: input.ageH };
+      const hitsAge = headX < ageBox.x + ageBox.w - 1
+        && headX + headW > ageBox.x + 1
+        && headY < ageBox.y + ageBox.h - 1
+        && headY + headH > ageBox.y + 1;
+      if (hitsAge) {
+        const before = ageBox.x - gap - headX;
+        const below = ageBox.y + ageBox.h + Math.max(2, Math.round(gap * 0.5));
+        if (before >= 72) headW = before;
+        else if (below < headY + headH - 4) {
+          headH = Math.max(8, headY + headH - below);
+          headY = below;
+        }
+      }
+    }
     return {
       composition,
       margin,
@@ -673,7 +718,7 @@ function layoutPlan(input: PlanInput, statedLegalPx: number, composition: Compos
       gap,
       logo,
       age,
-      text: { x: marginL, y: textY, w: Math.max(8, colW), h: textH },
+      text: { x: headX, y: headY, w: headW, h: headH },
       legal: input.legal
         ? {
           x: marginL,
@@ -713,10 +758,7 @@ function cardMetrics(plan: FramePlan, input: PlanInput): { share: number; legalS
   const legalBox = plan.legal
     ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) }
     : null;
-  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H, {
-    right: plan.marginRight ?? plan.margin,
-    top: plan.logo.y + (plan.logo.h - input.ageH) / 2,
-  });
+  const age = plan.age;
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
     { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
@@ -765,7 +807,9 @@ function largerPlan(input: PlanInput, statedLegalPx: number, modes: readonly Com
 export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
   const W = Math.max(1, input.width);
   const H = Math.max(1, input.height);
-  if (aspectOf(W, H) === "strip") return layoutPlan(input, statedLegalPx, "row");
+  const ratio = W / H;
+  if (aspectOf(W, H) === "strip" || ratio >= ROW_RATIO) return layoutPlan(input, statedLegalPx, "row");
+  if (ratio > SPLIT_RATIO) return largerPlan(input, statedLegalPx, ["split"], true);
   const design = largerPlan(input, statedLegalPx, ["stack", "split"], false);
   // Портрет с долей карточки около мастера сохраняет его заголовок.
   if (H > W * 1.05 && cardMetrics(design, input).share >= 0.30) return design;
@@ -777,7 +821,9 @@ export function planFrame(input: PlanInput, statedLegalPx = 0): FramePlan {
  * логотипа, заголовка и дисклеймера по ТТ. От текущей раскладки не зависит.
  */
 export function achievableCard(input: PlanInput, statedLegalPx = 0): { share: number; legalShare: number; composition: Composition } {
-  const modes: Composition[] = aspectOf(input.width, input.height) === "strip" ? ["row"] : ["stack", "split"];
+  const modes: Composition[] = compositionOf(input.width, input.height) === "stack"
+    ? ["stack", "split"]
+    : [compositionOf(input.width, input.height)];
   const plan = largerPlan(input, statedLegalPx, modes, aspectOf(input.width, input.height) !== "strip");
   const metrics = cardMetrics(plan, input);
   return { ...metrics, composition: plan.composition };
@@ -841,7 +887,7 @@ export function visualZone(
   width: number,
   height: number,
   textBottom: number,
-  textRight: number,
+  _textRight: number,
   legalTop: number | null,
   legalRight: number | null,
   topRightBottom: number,
@@ -850,8 +896,13 @@ export function visualZone(
   const marginRight = plan.marginRight ?? margin;
   const marginBottom = plan.marginBottom ?? margin;
   if (plan.composition === "row") {
-    const x = textRight + gap;
-    return { zone: { x, y: 0, w: Math.max(1, width - marginRight - x), h: height }, open: { l: false, r: true, t: true, b: true } };
+    const inset = Math.max(4, Math.round(Math.min(8, height * 0.07)));
+    const right = Math.min(plan.logo.x, plan.text.x) - Math.min(gap, inset);
+    const bottom = height - Math.min(inset, marginBottom);
+    return {
+      zone: { x: inset, y: inset, w: Math.max(1, right - inset), h: Math.max(1, bottom - inset - 2) },
+      open: { l: false, r: false, t: false, b: false },
+    };
   }
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
@@ -1245,12 +1296,12 @@ export function brandKvCell(
   const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
   let cell: RelBox;
   if (composition === "row") {
-    const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
-    let x = left + gap;
-    if (age && age.x >= left - 1) x = Math.max(x, age.x + age.w + gap);
-    let bottom = height;
-    if (legal && legal.x + legal.w > x + 1) bottom = Math.min(bottom, legal.y);
-    cell = { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, bottom) };
+    // Карточка слева и целиком, на всю высоту колонки. Нижняя плашка её накрывает, как в файле статики, но не обрезает.
+    const inset = Math.max(4, Math.round(Math.min(8, height * 0.07)));
+    const right = Math.min(logo ? logo.x : width, head ? head.x : width);
+    const x = inset;
+    const bottom = height - Math.min(inset, 4);
+    cell = { x, y: inset, w: Math.max(1, right - inset - x), h: Math.max(1, bottom - inset) };
   } else if (composition === "split") {
     const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
     const x = column + gap;
@@ -1288,6 +1339,15 @@ export function typeLimits(
       subhead: { max: clamp(height * 0.2, 9), min: clamp(height * 0.11, 7) },
       cta: { max: clamp(height * 0.18, 9), min: clamp(height * 0.1, 7) },
       disclaimer: { max: clamp(height * 0.09, 6), min: 6 },
+    };
+  }
+  if (composition === "split") {
+    // Широкий кадр статики: строка заголовка около 12,5% высоты (1280×720 — блок 200 px на две строки).
+    return {
+      headline: { max: clamp(height * 0.125, 18), min: clamp(height * 0.05, 14) },
+      subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
+      cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
+      disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) },
     };
   }
   return {

@@ -1,7 +1,7 @@
 import { pickMaster } from "../shared/adapt";
 import { disclaimerMatches, disclaimerText } from "../shared/brand";
 import { achievableCard, brandKvCell, compositionOf, kvContained, kvDeadBandIssue, kvShareIssue, kvWindowIssue, legalFontFloor, legalTextHeight, typeLimits, wideStampIssue, type Composition } from "../shared/layout";
-import { ageSitsOnLegal, blockingOverlap, disclaimerBandPacked, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, wideLetterCeiling, type Insets, type LaidBlock } from "../shared/checks";
+import { blockingOverlap, disclaimerBandPacked, expectsAgeMark, offerMissing, outsideSafe, proofIssues, readingOrderIssues, wideLetterCeiling, type Insets, type LaidBlock } from "../shared/checks";
 import type { QaIssue } from "../shared/messages";
 import { ROLE_LABEL, roleFromName, type Role } from "../shared/roles";
 import type { Channel, DisclaimerMode } from "../shared/types";
@@ -147,20 +147,17 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   const ageTextNode = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark") as TextNode | null;
   const ageBadge = frame.children.find((child) => child.getPluginData("slot") === "age" || child.name === "age-mark");
   const legalBar = childBySlot(frame, "disclaimer") ?? legalNodes[0];
-  if (ageBadge && legalBar && compositionNow === "row") {
-    const beside = legalBar.x + legalBar.width + 8 + ageBadge.width <= frame.width - 2;
-    if (beside && !ageSitsOnLegal(ageBadge.y, ageBadge.height, legalBar.y)) {
-      fail("18+ стоит не на строке дисклеймера", ageBadge);
+  const logoForAge = childBySlot(frame, "logo");
+  if (ageBadge && logoForAge) {
+    const beside = ageBadge.x + 1 >= logoForAge.x + logoForAge.width;
+    const under = Math.abs(ageBadge.x - logoForAge.x) <= 4 && ageBadge.y + 1 >= logoForAge.y + logoForAge.height;
+    const onLogoLine = Math.abs(ageBadge.y + ageBadge.height / 2 - (logoForAge.y + logoForAge.height / 2)) <= logoForAge.height;
+    if (compositionNow === "row") {
+      if (!beside && !under) fail("18+ стоит не у логотипа", ageBadge);
+      if (legalBar && ageBadge.y + ageBadge.height > legalBar.y + 2) fail("18+ заехал на дисклеймер", ageBadge);
+    } else if (!(beside && onLogoLine)) {
+      fail("18+ стоит не справа от логотипа", ageBadge);
     }
-    if (!beside && ageBadge.x + ageBadge.width < frame.width * 0.75) {
-      fail("18+ стоит не справа на верхней строке", ageBadge);
-    }
-  }
-  if (ageBadge && compositionNow !== "row") {
-    const logo = childBySlot(frame, "logo");
-    const topLimit = logo ? logo.y + logo.height + ageBadge.height : frame.height * 0.22;
-    if (ageBadge.y > topLimit) fail("18+ стоит не на верхней строке с логотипом", ageBadge);
-    if (ageBadge.x + ageBadge.width < frame.width * 0.75) fail("18+ стоит не справа на верхней строке", ageBadge);
   }
   if (spec.disclaimer === "required" && legalBar) {
     const leftLimit = Math.max(pad.left + 16, frame.width * 0.16);
@@ -194,7 +191,7 @@ function auditFrame(frame: FrameNode, spec: StoredSpec): QaIssue[] {
   for (const message of overlaps(frame)) warn(message.text, message.node);
 
   const logo = childBySlot(frame, "logo");
-  if (logo && logo.x > Math.max(pad.left, 8) + logo.height * 1.5) {
+  if (logo && compositionNow !== "row" && logo.x > Math.max(pad.left, 8) + logo.height * 1.5) {
     fail("Логотип не у левого края: сетка брендбука держит его слева, отступ равен высоте знака", logo);
   }
   const headline = childBySlot(frame, "headline");

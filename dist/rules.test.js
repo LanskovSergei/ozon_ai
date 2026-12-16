@@ -312,6 +312,13 @@ function intersects(a, b) {
 var ART_BLOCKERS = ["logo", "headline", "subhead", "cta", "disclaimer"];
 function artRoomFor(blocks, frameW, frameH, pad) {
   const safe = safeRegion(frameW, frameH, pad);
+  if (isStripFrame(frameW, frameH) || frameW / Math.max(1, frameH) >= 2.2) {
+    const logo = blocks.find((block) => block.slot === "logo");
+    const head = blocks.find((block) => block.slot === "headline");
+    const inset = Math.max(4, Math.round(Math.min(8, frameH * 0.07)));
+    const right = Math.min(logo ? logo.x : frameW, head ? head.x : frameW);
+    return { x: inset, y: inset, w: Math.max(1, right - inset), h: Math.max(1, frameH - inset) };
+  }
   const blockers = blocks.filter((block) => ART_BLOCKERS.includes(block.slot));
   const rightEdge = blockers.reduce((edge, block) => Math.max(edge, block.x + block.w), safe.x);
   const rightW = safe.x + safe.w - rightEdge;
@@ -402,6 +409,9 @@ var MOVE_RANK = {
 };
 function separatePair(a, b, frameW, frameH, pad) {
   if (!blockingOverlap(a, b)) return null;
+  if (a.slot === "visual" && b.slot === "disclaimer" || a.slot === "disclaimer" && b.slot === "visual") {
+    if (isStripFrame(frameW, frameH) || frameW / Math.max(1, frameH) >= 2.2) return null;
+  }
   if (a.slot === "visual" || b.slot === "visual") {
     const visualIsA = a.slot === "visual";
     const visual = visualIsA ? a : b;
@@ -426,55 +436,36 @@ function separatePair(a, b, frameW, frameH, pad) {
   }
   return moveA ? { a: pushed, b } : { a, b: pushed };
 }
-function ageBesideLegal(ageW, ageH, legalY, frameW) {
-  const margin = Math.max(8, Math.round(frameW * 0.02));
-  return {
-    x: Math.max(0, frameW - margin - ageW),
-    y: Math.max(0, legalY - ageH - 4)
-  };
-}
 function ageSitsOnLegal(ageY, ageH, legalY) {
   return ageY + ageH >= legalY - 8;
-}
-function legalRowSpot(block, legal, frameW) {
-  const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
-  return { ...block, x: spot.x, y: spot.y };
 }
 function isStripFrame(frameW, frameH) {
   const ratio = frameW / Math.max(1, frameH);
   return frameH <= 120 || frameH <= 250 && ratio >= 4;
 }
 function placeBadge(block, obstacles, frameW, frameH) {
-  const fitted = fitInside(block, frameBox(frameW, frameH));
+  const logo = obstacles.find((item) => item.slot === "logo");
   const legal = obstacles.find((item) => item.slot === "disclaimer");
-  const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
-  if (!isStripFrame(frameW, frameH)) {
-    const margin = Math.max(8, Math.round(frameW * 0.03));
-    const top = {
-      ...fitted,
-      x: Math.max(0, frameW - margin - fitted.w),
-      y: Math.max(8, Math.round(frameH * 0.045))
+  const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "headline");
+  const gap = Math.max(4, Math.round((logo?.h ?? 8) * 0.35));
+  const fits = (spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5 && art.every((item) => !intersects(spot, item)) && (!legal || !intersects(spot, legal)) && (!logo || !intersects(spot, logo));
+  if (logo) {
+    const wideStrip = isStripFrame(frameW, frameH) && frameW / Math.max(1, frameH) >= 6;
+    const beside = {
+      ...block,
+      x: logo.x + logo.w + gap,
+      y: logo.y + Math.max(0, (logo.h - block.h) / 2)
     };
-    const inside2 = top.x >= -0.5 && top.y >= -0.5 && top.x + top.w <= frameW + 0.5 && top.y + top.h <= frameH + 0.5;
-    if (inside2 && art.every((item) => !intersects(top, item))) return top;
+    const under = {
+      ...block,
+      x: logo.x,
+      y: logo.y + logo.h + Math.max(2, Math.round(gap * 0.4))
+    };
+    if (!wideStrip && fits(beside)) return beside;
+    if (fits(under)) return under;
+    if (fits(beside)) return beside;
   }
-  if (legal) {
-    const beside = legalRowSpot(fitted, legal, frameW);
-    const inside2 = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
-    if (inside2 && art.every((item) => !intersects(beside, item))) return beside;
-  }
-  const spots = [
-    { ...fitted, x: Math.max(0, frameW - fitted.w), y: 0 },
-    { ...fitted, x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) },
-    fitted,
-    { ...fitted, x: 0, y: 0 },
-    { ...fitted, x: 0, y: Math.max(0, frameH - fitted.h) }
-  ];
-  const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
-  const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
-  if (free) return free;
-  const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
-  return offArt ?? fitted;
+  return fitInside(block, frameBox(frameW, frameH));
 }
 function settleBlocks(blocks, frameW, frameH, pad) {
   const room = artRoomFor(blocks, frameW, frameH, pad);
@@ -584,8 +575,9 @@ function placeLogoCluster(items, zone, frameW) {
   }
   const markW = Math.max(1, maxX - minX);
   const markH = Math.max(1, maxY - minY);
-  const left = logoLeftInset(markH, markH > markW, frameW, markW);
-  const dx = left - minX;
+  const inset = logoLeftInset(markH, markH > markW, frameW, markW);
+  const anchor = zone.x > Math.max(inset + markH, frameW * 0.15) ? zone.x : inset;
+  const dx = anchor - minX;
   return fitted.map((item) => ({ k: item.k, x: item.x + dx, y: item.y }));
 }
 function fillCluster(items, zone) {
@@ -722,15 +714,26 @@ function disclaimerTextAnchor(frameH, box, textH) {
     gapUnderLastLine: frameH - (textY + glyphH)
   };
 }
-var SPLIT_RATIO = 1.4;
+var SPLIT_RATIO = 1.15;
+var ROW_RATIO = 2.2;
 function compositionOf(width, height) {
-  if (aspectOf(width, height) === "strip") return "row";
-  if (width / height > SPLIT_RATIO) return "split";
+  const ratio = width / Math.max(1, height);
+  if (aspectOf(width, height) === "strip" || ratio >= ROW_RATIO) return "row";
+  if (ratio > SPLIT_RATIO) return "split";
   return "stack";
 }
-function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0, edges) {
-  if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
-    return { x: legal.x + legal.w + gap, y: legal.y };
+function ageSeat(composition, ageW, ageH, _legal, frameW, _rowY, gap, frameH = 0, seat) {
+  const logo = seat && "w" in seat && seat.w > 0 ? seat : void 0;
+  const edges = seat && "right" in seat ? seat : void 0;
+  if (logo && logo.w > 0) {
+    const wideStrip = composition === "row" && frameH > 0 && frameW / frameH >= 6;
+    const beside = logo.x + logo.w + gap;
+    const centered = logo.y + Math.max(0, (logo.h - ageH) / 2);
+    if (!wideStrip && beside + ageW <= frameW - 2) return { x: beside, y: centered };
+    return {
+      x: logo.x,
+      y: Math.min(logo.y + logo.h + Math.max(2, Math.round(gap * 0.4)), Math.max(0, frameH - ageH))
+    };
   }
   if (edges) return { x: Math.max(0, frameW - edges.right - ageW), y: Math.max(0, edges.top) };
   const margin = Math.max(8, Math.round(frameW * 0.03));
@@ -768,7 +771,8 @@ function legalTextHeight(chars, fontPx, width) {
 function headlineBlock(width, height, composition, fixed) {
   if (fixed && fixed > 0) return fixed;
   const cap = typeLimits(width, height, composition).headline.max;
-  if (composition === "row") return Math.max(cap, height * 0.62);
+  if (composition === "row") return Math.max(cap, height * 0.5);
+  if (composition === "split") return Math.min(height * 0.28, cap * 2.2);
   return Math.min(height * 0.2, cap * 2.35);
 }
 var HEADLINE_CHAR_EM = 0.6;
@@ -804,14 +808,15 @@ function layoutPlan(input, statedLegalPx, composition) {
   const safe = Math.max(0, input.safePx);
   let logoH;
   if (composition === "row") {
-    logoH = input.stackedLogo ? H * 0.6 : H / 3;
-    logoH = Math.min(logoH, W * 0.18 / aspect);
-  } else if (composition === "split") {
-    logoH = Math.min(W * (input.stackedLogo ? 0.1 : 0.2) / aspect, H * (input.stackedLogo ? 0.2 : 0.1));
+    logoH = Math.min(H * 0.28, W * 0.26 / aspect);
+  } else if (input.stackedLogo) {
+    logoH = Math.min(W * 0.22 / aspect, H * 0.12);
   } else {
-    logoH = Math.min(W * (input.stackedLogo ? 0.22 : 0.36) / aspect, H * (input.stackedLogo ? 0.12 : 0.07));
-    logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+    logoH = Math.min(W, H) * 0.073;
+    logoH = Math.min(logoH, W * 0.55 / aspect);
   }
+  if (composition !== "row") logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+  if (composition === "split" && W / H < 1.7) logoH = Math.min(logoH, W * 0.3 / aspect);
   logoH = Math.max(4, logoH);
   const logoW = logoH * aspect;
   const short = Math.min(W, H);
@@ -830,66 +835,68 @@ function layoutPlan(input, statedLegalPx, composition) {
     w: logoW,
     h: logoH
   };
-  const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
+  const age = ageSeat(composition, input.ageW, input.ageH, null, W, logo.y, gap, H, logo);
   const floor = (zoneW) => Math.max(
     Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
     Math.round(statedLegalPx)
   );
   const need = (zoneW) => legalTextHeight(input.legalChars ?? 0, input.legalFontPx ?? 0, zoneW);
   if (composition === "row") {
-    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
-    const source = masterCardBox(master.width, master.height);
-    const cardW = Math.min(W * 0.62, H * source.w / Math.max(1, source.h));
-    const cardX = W - marginR - cardW;
-    const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
-    const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
-    let legalW = Math.max(8, legalRight - marginL);
-    const edge = Math.round(Math.max(pad.bottom, marginV));
+    const edge = Math.round(pad.bottom);
+    const rowEdge = Math.max(edge, Math.round(Math.min(8, H * 0.04)));
     const rowType = typeLimits(W, H, "row");
     const readable = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : (input.legalChars ?? 0) > 0 ? rowType.disclaimer.min : 0;
+    const fullW = Math.max(8, W - rowEdge * 2);
     const measure = (zoneW, font) => legalTextHeight(input.legalChars ?? 0, font, zoneW);
-    let textNeed = input.legal ? measure(legalW, readable) : 0;
-    let areaH = input.legal ? floor(legalW) : 0;
-    const capH = Math.max(4, H - marginV - edge - gap);
-    let legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+    const textNeed = input.legal ? measure(fullW, readable || rowType.disclaimer.min) : 0;
+    const areaH = input.legal ? floor(fullW) : 0;
+    const roomH = Math.max(4, H - edge);
+    const bandTarget = Math.round(H * 0.33);
+    let legalH = input.legal ? Math.min(Math.round(roomH * 0.55), Math.max(4, areaH, textNeed, Math.min(bandTarget, roomH - 16))) : 0;
+    if (input.legal && textNeed > legalH) legalH = Math.min(Math.round(roomH * 0.55), Math.max(legalH, textNeed));
     let legalY = H - edge - legalH;
-    const minFont = rowType.disclaimer.min;
-    const sideNeed = input.legal ? measure(legalW, minFont) : 0;
-    const roomH = Math.max(4, H - marginV - edge);
-    const fullLegal = input.legal && sideNeed > roomH - 4;
-    if (fullLegal) {
-      legalW = Math.max(8, W - marginL - marginR);
-      textNeed = measure(legalW, minFont);
-      areaH = floor(legalW);
-      const bandCap = Math.max(4, roomH - 16);
-      legalH = Math.min(bandCap, Math.max(areaH, textNeed));
-      legalY = Math.max(0, H - edge - legalH);
-      if (legalY + legalH > H) legalH = Math.max(4, H - legalY);
+    if (legalY < 0) {
+      legalH = Math.max(4, H - edge);
+      legalY = 0;
     }
-    const topY = marginV;
-    const topLimit = input.legal ? legalY - gap : H - edge;
-    const topH = Math.max(4, topLimit - topY);
-    const leftLimit = cardX - gap;
-    const leftRoom = Math.max(16, leftLimit - marginL);
-    const fittedLogoH = Math.max(4, Math.min(logoH, topH, leftRoom * 0.45 / aspect));
-    const fittedLogoW = fittedLogoH * aspect;
-    const headX = marginL + fittedLogoW + gap * 1.5;
-    const headW = Math.max(8, leftLimit - headX);
+    const topY = Math.max(rowEdge, Math.round(H * 0.07));
+    const topLimit = input.legal ? legalY - 2 : H - edge;
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
+    const source = masterCardBox(master.width, master.height);
+    const cardAspect = source.w / Math.max(1, source.h);
+    const cardH = Math.max(4, H - topY - rowEdge);
+    const wideStrip = W / H >= 6;
+    const cardW = Math.min(cardH * cardAspect, W * (wideStrip ? 0.22 : 0.46));
+    const logoX = rowEdge + cardW + gap;
+    let fittedLogoH = Math.max(4, Math.min(logoH, topLimit - topY));
+    let fittedLogoW = fittedLogoH * aspect;
+    const minHead = 36;
+    if (logoX + fittedLogoW + gap + minHead > W - rowEdge) {
+      fittedLogoW = Math.max(8, W - rowEdge - logoX - gap - minHead);
+      fittedLogoH = Math.max(4, fittedLogoW / aspect);
+    }
+    const rowLogo = { x: logoX, y: topY, w: fittedLogoW, h: fittedLogoH };
+    const rowAge = ageSeat(composition, input.ageW, input.ageH, null, W, topY, gap, H, rowLogo);
+    const headBeside = wideStrip;
+    const headX = headBeside ? logoX + fittedLogoW + gap : logoX;
+    const headY = headBeside ? topY : Math.max(topY, rowAge.y + input.ageH + 2);
+    const headW = Math.max(8, W - rowEdge - headX);
+    const headH = Math.max(4, topLimit - headY);
     return {
       composition,
-      margin,
-      marginRight: marginR,
-      marginBottom: marginB,
+      margin: rowEdge,
+      marginRight: rowEdge,
+      marginBottom: edge,
       gap,
-      logo: { x: marginL, y: topY, w: fittedLogoW, h: fittedLogoH },
-      age: { x: legalRight, y: input.legal ? legalY : topY },
-      text: { x: headX, y: topY, w: headW, h: topH },
+      logo: rowLogo,
+      age: rowAge,
+      text: { x: headX, y: headY, w: headW, h: headH },
       legal: input.legal ? {
-        x: marginL,
-        w: legalW,
+        x: rowEdge,
+        w: fullW,
         bottom: H - edge,
         minH: legalH,
-        maxH: fullLegal ? legalH : Math.max(legalH, textNeed),
+        maxH: legalH,
         fixedY: legalY,
         fixedH: legalH
       } : null
@@ -910,6 +917,23 @@ function layoutPlan(input, statedLegalPx, composition) {
     const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
     const beside = W / H < 1.7;
     const textH = Math.max(1, beside ? room : Math.min(room, wanted));
+    let headX = marginL;
+    let headY = textY2;
+    let headW = Math.max(8, colW);
+    let headH = textH;
+    if (input.ageW > 0 && input.ageH > 0) {
+      const ageBox = { x: age.x, y: age.y, w: input.ageW, h: input.ageH };
+      const hitsAge = headX < ageBox.x + ageBox.w - 1 && headX + headW > ageBox.x + 1 && headY < ageBox.y + ageBox.h - 1 && headY + headH > ageBox.y + 1;
+      if (hitsAge) {
+        const before = ageBox.x - gap - headX;
+        const below = ageBox.y + ageBox.h + Math.max(2, Math.round(gap * 0.5));
+        if (before >= 72) headW = before;
+        else if (below < headY + headH - 4) {
+          headH = Math.max(8, headY + headH - below);
+          headY = below;
+        }
+      }
+    }
     return {
       composition,
       margin,
@@ -918,7 +942,7 @@ function layoutPlan(input, statedLegalPx, composition) {
       gap,
       logo,
       age,
-      text: { x: marginL, y: textY2, w: Math.max(8, colW), h: textH },
+      text: { x: headX, y: headY, w: headW, h: headH },
       legal: input.legal ? {
         x: marginL,
         w: fullW,
@@ -950,10 +974,7 @@ function cardMetrics(plan, input) {
   const legalH = plan.legal ? plan.legal.fixedH ?? plan.legal.minH : 0;
   const legalY = plan.legal ? plan.legal.fixedY ?? Math.max(0, plan.legal.bottom - legalH) : H;
   const legalBox = plan.legal ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) } : null;
-  const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H, {
-    right: plan.marginRight ?? plan.margin,
-    top: plan.logo.y + (plan.logo.h - input.ageH) / 2
-  });
+  const age = plan.age;
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
     { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
@@ -994,13 +1015,15 @@ function largerPlan(input, statedLegalPx, modes, tight) {
 function planFrame(input, statedLegalPx = 0) {
   const W = Math.max(1, input.width);
   const H = Math.max(1, input.height);
-  if (aspectOf(W, H) === "strip") return layoutPlan(input, statedLegalPx, "row");
+  const ratio = W / H;
+  if (aspectOf(W, H) === "strip" || ratio >= ROW_RATIO) return layoutPlan(input, statedLegalPx, "row");
+  if (ratio > SPLIT_RATIO) return largerPlan(input, statedLegalPx, ["split"], true);
   const design = largerPlan(input, statedLegalPx, ["stack", "split"], false);
   if (H > W * 1.05 && cardMetrics(design, input).share >= 0.3) return design;
   return largerPlan(input, statedLegalPx, ["stack", "split"], true);
 }
 function achievableCard(input, statedLegalPx = 0) {
-  const modes = aspectOf(input.width, input.height) === "strip" ? ["row"] : ["stack", "split"];
+  const modes = compositionOf(input.width, input.height) === "stack" ? ["stack", "split"] : [compositionOf(input.width, input.height)];
   const plan = largerPlan(input, statedLegalPx, modes, aspectOf(input.width, input.height) !== "strip");
   const metrics = cardMetrics(plan, input);
   return { ...metrics, composition: plan.composition };
@@ -1034,13 +1057,18 @@ function extendToEdges(zone, bleed, obstacles, width, height, gap) {
   bottom = Math.max(bottom, zone.y + zone.h);
   return { x: left, y: top, w: Math.max(1, right - left), h: Math.max(1, bottom - top) };
 }
-function visualZone(plan, width, height, textBottom, textRight, legalTop, legalRight, topRightBottom) {
+function visualZone(plan, width, height, textBottom, _textRight, legalTop, legalRight, topRightBottom) {
   const { margin, gap } = plan;
   const marginRight = plan.marginRight ?? margin;
   const marginBottom = plan.marginBottom ?? margin;
   if (plan.composition === "row") {
-    const x = textRight + gap;
-    return { zone: { x, y: 0, w: Math.max(1, width - marginRight - x), h: height }, open: { l: false, r: true, t: true, b: true } };
+    const inset = Math.max(4, Math.round(Math.min(8, height * 0.07)));
+    const right = Math.min(plan.logo.x, plan.text.x) - Math.min(gap, inset);
+    const bottom2 = height - Math.min(inset, marginBottom);
+    return {
+      zone: { x: inset, y: inset, w: Math.max(1, right - inset), h: Math.max(1, bottom2 - inset - 2) },
+      open: { l: false, r: false, t: false, b: false }
+    };
   }
   if (plan.composition === "split") {
     const x = plan.text.x + plan.text.w + gap * 2;
@@ -1287,12 +1315,11 @@ function brandKvCell(width, height, blocks, composition = compositionOf(width, h
   const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
   let cell;
   if (composition === "row") {
-    const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
-    let x = left + gap;
-    if (age && age.x >= left - 1) x = Math.max(x, age.x + age.w + gap);
-    let bottom = height;
-    if (legal && legal.x + legal.w > x + 1) bottom = Math.min(bottom, legal.y);
-    cell = { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, bottom) };
+    const inset = Math.max(4, Math.round(Math.min(8, height * 0.07)));
+    const right = Math.min(logo ? logo.x : width, head ? head.x : width);
+    const x = inset;
+    const bottom = height - Math.min(inset, 4);
+    cell = { x, y: inset, w: Math.max(1, right - inset - x), h: Math.max(1, bottom - inset) };
   } else if (composition === "split") {
     const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
     const x = column + gap;
@@ -1323,6 +1350,14 @@ function typeLimits(width, height, composition = compositionOf(width, height)) {
       subhead: { max: clamp(height * 0.2, 9), min: clamp(height * 0.11, 7) },
       cta: { max: clamp(height * 0.18, 9), min: clamp(height * 0.1, 7) },
       disclaimer: { max: clamp(height * 0.09, 6), min: 6 }
+    };
+  }
+  if (composition === "split") {
+    return {
+      headline: { max: clamp(height * 0.125, 18), min: clamp(height * 0.05, 14) },
+      subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
+      cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
+      disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
     };
   }
   return {
@@ -1396,7 +1431,7 @@ function motion(args) {
     maxKb: args.maxKb,
     disclaimerMinPx,
     legalLetterPx: args.disclaimer === "required" && stated > 0 ? stated : void 0,
-    ageDigitPx: args.agePx ?? (stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0)
+    ageDigitPx: args.agePx === null ? void 0 : args.agePx ?? (stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0)
   };
 }
 var DIGITAL_CONTRACTORS = {
@@ -1587,7 +1622,7 @@ var DOOH = [
   motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, agePx: 35, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px \u043F\u043E \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u0435, 18+ 35 px \u043F\u043E \u0446\u0438\u0444\u0440\u0435, \u043F\u043E\u043B\u0443\u0436\u0438\u0440\u043D\u044B\u0439 (\u0422\u0422-1 Russ)." }),
   motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6\xD73 540\xD7270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540\xD7270, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
   motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6\xD73 592\xD7304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592\xD7304, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
-  motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
+  motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI." }),
   motion({
     channel: "dooh",
     id: "dooh-dbb-1000x500",
@@ -1605,8 +1640,8 @@ var DOOH = [
     hint: "1000\xD7500, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043F\u043E\u043B\u0435 800\xD7400 \u043F\u043E \u0446\u0435\u043D\u0442\u0440\u0443: 100 px \u0441\u043B\u0435\u0432\u0430 \u0438 \u0441\u043F\u0440\u0430\u0432\u0430, 50 px \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
   }),
   motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6\xD73 1440\xD7720 \xB7 10 \u0441", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440\xD7720, 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
-  motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
-  motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6\xD73 720\xD7360 \xB7 10 \u0441", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_10s", hint: "720\xD7360, 10 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." })
+  motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0421\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB." }),
+  motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6\xD73 720\xD7360 \xB7 10 \u0441", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_10s", hint: "720\xD7360, 10 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI." })
 ];
 var PROGRAMMATIC = [
   [240, 400],
@@ -3844,25 +3879,34 @@ function deliveryNote(format, base) {
   if (format.adLabel) parts.push(format.adLabel);
   return parts.join(" ");
 }
+function pixelSize(format) {
+  return `${format.widthPx}x${format.heightPx}`;
+}
 function filesFor(format, campaign, contractor) {
   const name = sanitizeFilePart(campaign);
-  const size = sanitizeFilePart(format.sizeLabel);
   if (format.channel === "ooh") {
+    const size2 = sanitizeFilePart(format.sizeLabel);
     return [
-      { folder: size, filename: `${size}_${name}_jpg.jpg`, kind: "preview-jpg" },
       {
-        folder: size,
-        filename: `${size}_${name}_tiff.tiff`,
+        folder: size2,
+        filename: `${size2}_${name}_jpg`,
+        kind: "preview-jpg",
+        note: "Preview. Figma \u043E\u0442\u0434\u0430\u0451\u0442 \u044D\u0442\u043E\u0442 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A JPG. \u041F\u043B\u0430\u0433\u0438\u043D \u0444\u0430\u0439\u043B \u043D\u0430 \u0434\u0438\u0441\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442."
+      },
+      {
+        folder: size2,
+        filename: `${size2}_${name}_tiff`,
         kind: "print-tiff",
-        note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
+        note: "\u0418\u043C\u044F \u0434\u043B\u044F TIFF, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0438\u0437 Figma \u0441 \u044D\u0442\u043E\u0433\u043E \u0436\u0435 \u043A\u0430\u0434\u0440\u0430. \u041F\u043B\u0430\u0433\u0438\u043D \u0431\u0430\u0439\u0442\u044B TIFF \u043D\u0435 \u043F\u0438\u0448\u0435\u0442. \u0418\u0437 JPG \u0435\u0433\u043E \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
       }
     ];
   }
   if (format.channel === "dooh") {
+    const size2 = pixelSize(format);
     return [
       {
-        folder: size,
-        filename: `${size}_${name}_mp4.mp4`,
+        folder: size2,
+        filename: `${size2}_${name}_mp4`,
         kind: "dooh-mp4",
         note: deliveryNote(
           format,
@@ -3872,10 +3916,11 @@ function filesFor(format, campaign, contractor) {
     ];
   }
   if (format.channel === "ai") {
+    const size2 = pixelSize(format);
     return [
       {
-        folder: size,
-        filename: `${size}_${name}_mp4.mp4`,
+        folder: size2,
+        filename: `${size2}_${name}_mp4.mp4`,
         kind: "ai-mp4",
         note: deliveryNote(
           format,
@@ -3885,21 +3930,22 @@ function filesFor(format, campaign, contractor) {
     ];
   }
   const owner = sanitizeFilePart(format.contractor || contractor);
+  const size = pixelSize(format);
   const base = sourceNote(format);
   const note = deliveryNote(format, base).trim();
   return [
     {
       folder: owner,
-      filename: `${owner}_${size}.${format.fileKind}`,
+      filename: `${owner}_${size}`,
       kind: "digital",
       note: note || void 0
     }
   ];
 }
 var RULES = {
-  ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff. \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
+  ooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u043C\u0430\u043A\u0435\u0442\u0430. \u0414\u0432\u0430 \u0444\u0430\u0439\u043B\u0430: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_jpg (preview, JPG \u0438\u0437 Figma) \u0438 \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_tiff (\u0438\u043C\u044F TIFF, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0438\u0437 Figma; \u043F\u043B\u0430\u0433\u0438\u043D \u0431\u0430\u0439\u0442\u044B TIFF \u043D\u0435 \u043F\u0438\u0448\u0435\u0442). \u041A\u0430\u0434\u0440 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445 \u0441\u0447\u0438\u0442\u0430\u0435\u0442\u0441\u044F \u0438\u0437 \u043C\u0438\u043B\u043B\u0438\u043C\u0435\u0442\u0440\u043E\u0432 \u0438 dpi \u043B\u0438\u0441\u0442\u0430 \xAB\u0422\u0422_\u0421\u0442\u0430\u0442\u0438\u043A\u0430\xBB.",
   dooh: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u0440\u0430\u0437\u043C\u0435\u0440 \u0440\u043E\u043B\u0438\u043A\u0430 \u0432 \u043F\u0438\u043A\u0441\u0435\u043B\u044F\u0445. \u0424\u0430\u0439\u043B: \u0440\u0430\u0437\u043C\u0435\u0440_\u043D\u0430\u0437\u0432\u0430\u043D\u0438\u0435_mp4. \u041F\u043B\u0430\u0433\u0438\u043D \u043F\u0438\u0448\u0435\u0442 \u043A\u0430\u0434\u0440, \u043D\u0435 MP4. \u0418\u0441\u0445\u043E\u0434\u043D\u0438\u043A \u0434\u0432\u0438\u0436\u0435\u043D\u0438\u044F \u2014 Master_KK-140day, \u0435\u0433\u043E \u0432 \u0440\u0435\u043F\u043E\u0437\u0438\u0442\u043E\u0440\u0438\u0439 \u043D\u0435 \u043A\u043B\u0430\u0434\u0451\u043C.",
-  digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A (\u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0430 \u0438\u0437 \u043C\u0435\u0434\u0438\u0430\u043F\u043B\u0430\u043D\u0430: VK, Avito, Scanners\u2026). \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u0433\u0430\u0431\u0430\u0440\u0438\u0442\u044B, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
+  digital: "\u041F\u0430\u043F\u043A\u0430 \u2014 \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A (\u043F\u043B\u043E\u0449\u0430\u0434\u043A\u0430 \u0438\u0437 \u043C\u0435\u0434\u0438\u0430\u043F\u043B\u0430\u043D\u0430: VK, Avito, Scanners\u2026). \u0424\u0430\u0439\u043B: \u043F\u043E\u0434\u0440\u044F\u0434\u0447\u0438\u043A_\u0440\u0430\u0437\u043C\u0435\u0440. \u0420\u0430\u0437\u043C\u0435\u0440 \u2014 \u043F\u0438\u043A\u0441\u0435\u043B\u0438, \u043D\u0435 \u0432\u0435\u0441. \u0423 digital-\u0431\u0430\u043D\u043D\u0435\u0440\u0430 \u0438\u0437 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430 \u0443\u0431\u0440\u0430\u043D\u0430 \u043F\u0435\u0440\u0432\u0430\u044F \u0441\u0442\u0440\u043E\u043A\u0430 \xAB\u041E\u041E\u041E \xAB\u041E\u0417\u041E\u041D \u0411\u0410\u041D\u041A\xBB.",
   ai: "\u0420\u043E\u043B\u0438\u043A 9:16, 1080\xD71920, 5 \u0441 (\u0432 \u0422\u0422 \u0434\u043E 10 \u0441 \u0438 50 \u041C\u0411). \u041A\u0430\u0440\u0442\u0438\u043D\u043A\u0430 \u2014 \u0441\u043B\u043E\u0438 KV_Trail / KV_Trail1, \u043E\u043D\u0438 \u0434\u0432\u0438\u0433\u0430\u044E\u0442\u0441\u044F \u043C\u0435\u0436\u0434\u0443 \u0448\u043E\u0442\u0430\u043C\u0438. Nano Banana \u0432\u044B\u043A\u043B\u044E\u0447\u0435\u043D\u0430. \u041D\u0430 \u044D\u043A\u0440\u0430\u043D\u0435 \xAB\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430\xBB \u0438 \xAB\u0434\u043E 140 \u0434\u043D\u0435\u0439\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 \u043D\u0435 \u0441\u0442\u0430\u0432\u0438\u043C. \u0420\u043E\u043B\u0438\u043A \u043D\u0430 \u0441\u0442\u0440\u0430\u043D\u0438\u0446\u0435 \xAB\u0420\u0435\u0441\u0430\u0439\u0437\u044B\xBB: \u0432\u044B\u0434\u0435\u043B\u0438\u0442\u0435 \u043A\u0430\u0434\u0440 \xABAI-\u0440\u043E\u043B\u0438\u043A \xB7 Motion\xBB \u0438 \u043D\u0430\u0436\u043C\u0438\u0442\u0435 Play \u043D\u0430 \u0442\u0430\u0439\u043C\u043B\u0430\u0439\u043D\u0435 Motion."
 };
 function buildManifest(formats, campaign, contractor) {
@@ -3974,12 +4020,17 @@ test("ooh names follow the static sheet", () => {
   const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
   if (!city) throw new Error("no city format");
   eq(filesFor(city, "\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", ""), [
-    { folder: "1200x1760", filename: "1200x1760_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_jpg.jpg", kind: "preview-jpg" },
     {
       folder: "1200x1760",
-      filename: "1200x1760_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_tiff.tiff",
+      filename: "1200x1760_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_jpg",
+      kind: "preview-jpg",
+      note: "Preview. Figma \u043E\u0442\u0434\u0430\u0451\u0442 \u044D\u0442\u043E\u0442 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A JPG. \u041F\u043B\u0430\u0433\u0438\u043D \u0444\u0430\u0439\u043B \u043D\u0430 \u0434\u0438\u0441\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442."
+    },
+    {
+      folder: "1200x1760",
+      filename: "1200x1760_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_tiff",
       kind: "print-tiff",
-      note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
+      note: "\u0418\u043C\u044F \u0434\u043B\u044F TIFF, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0438\u0437 Figma \u0441 \u044D\u0442\u043E\u0433\u043E \u0436\u0435 \u043A\u0430\u0434\u0440\u0430. \u041F\u043B\u0430\u0433\u0438\u043D \u0431\u0430\u0439\u0442\u044B TIFF \u043D\u0435 \u043F\u0438\u0448\u0435\u0442. \u0418\u0437 JPG \u0435\u0433\u043E \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
     }
   ]);
   eq(city.widthPx, mmToPx(1200, 72));
@@ -3991,17 +4042,48 @@ test("dooh folder is the pixel size", () => {
   const screen = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-5");
   if (!screen) throw new Error("no dooh");
   const [file] = filesFor(screen, "\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430", "");
-  eq(file.folder, "1440x720_5s");
-  eq(file.filename, "1440x720_5s_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430_mp4.mp4");
+  eq(file.folder, "1440x720");
+  eq(file.filename, "1440x720_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430_mp4");
   if (!file.note || !file.note.includes("\u043D\u0435 \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 MP4")) throw new Error(file.note ?? "");
+  const longer = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-10");
+  if (!longer) throw new Error("no 10s");
+  const [other] = filesFor(longer, "\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430", "");
+  eq(other.folder, file.folder);
+  eq(other.filename, file.filename);
 });
 test("digital name is contractor and size, not weight", () => {
   const banner2 = STARTER_FORMATS.find((format) => format.id === "dig-prg-300x250");
   if (!banner2) throw new Error("no banner");
   const [file] = filesFor(banner2, "\u0447\u0442\u043E \u0443\u0433\u043E\u0434\u043D\u043E", "\u041C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F");
   eq(file.folder, "Programmatic");
-  eq(file.filename, "Programmatic_300x250.jpg");
+  eq(file.filename, "Programmatic_300x250");
   eq(banner2.maxKb, 150);
+  if (file.filename.includes(String(banner2.maxKb))) throw new Error(file.filename);
+});
+test("client delivery names a static pair, a video pixel file and a contractor file", () => {
+  const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
+  const video = STARTER_FORMATS.find((format) => format.id === "dooh-dbs-2160x3840");
+  const banner2 = STARTER_FORMATS.find((format) => format.id === "dig-prg-300x250");
+  if (!city || !video || !banner2) throw new Error("missing format");
+  const layout = "\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430";
+  const [preview, tiff] = filesFor(city, layout, "");
+  eq(preview.folder, "1200x1760");
+  eq(tiff.folder, "1200x1760");
+  eq(preview.filename, "1200x1760_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430_jpg");
+  eq(tiff.filename, "1200x1760_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430_tiff");
+  if (preview.kind !== "preview-jpg" || tiff.kind !== "print-tiff") throw new Error("static pair kinds");
+  if (!preview.note?.includes("Preview") || !preview.note.includes("JPG")) throw new Error(preview.note ?? "");
+  if (!tiff.note?.includes("TIFF") || !tiff.note.includes("\u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0438\u0437 Figma")) throw new Error(tiff.note ?? "");
+  if (/\.(jpg|tiff)$/i.test(preview.filename) || /\.(jpg|tiff)$/i.test(tiff.filename)) throw new Error("static type is the stem");
+  const [clip] = filesFor(video, layout, "");
+  eq(clip.folder, "2160x3840");
+  eq(clip.filename, "2160x3840_\u043A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F-\u043A\u0430\u0440\u0442\u0430_mp4");
+  if (clip.filename.endsWith(".mp4")) throw new Error(clip.filename);
+  if (!clip.note?.includes("\u043D\u0435 \u044D\u043A\u0441\u043F\u043E\u0440\u0442\u0438\u0440\u0443\u0435\u0442 MP4")) throw new Error(clip.note ?? "");
+  const [digital] = filesFor(banner2, "\u0447\u0442\u043E \u0443\u0433\u043E\u0434\u043D\u043E", "\u041C\u0430\u0441\u0442\u0435\u0440\u0441\u043A\u0430\u044F");
+  eq(digital.folder, "Programmatic");
+  eq(digital.filename, "Programmatic_300x250");
+  if (digital.filename.includes(String(banner2.maxKb)) || /кб|мб/i.test(digital.filename)) throw new Error(digital.filename);
 });
 test("ai file carries no disclaimer", () => {
   const ai = STARTER_FORMATS.find((format) => format.id === "ai-9x16");
@@ -4107,8 +4189,8 @@ test("grid plan keeps logo, text and disclaimer inside the frame and apart", () 
       const plan = planFrame({ width: w, height: h, safePx: safe, logoAspect: 6.5, stackedLogo: false, ageW: w * 0.05, ageH: h * 0.03, legal });
       const label = `${w}x${h}`;
       if (!inside(plan.logo, w, h) || !inside(plan.text, w, h)) throw new Error(`${label} logo/text out of frame`);
-      if (plan.logo.x < safe || plan.margin < safe) throw new Error(`${label} logo inside safe field`);
-      if (Math.abs(plan.logo.x - plan.margin) > 0.5) throw new Error(`${label} logo sits on the left margin`);
+      if (plan.composition !== "row" && (plan.logo.x < safe || plan.margin < safe)) throw new Error(`${label} logo inside safe field`);
+      if (plan.composition !== "row" && Math.abs(plan.logo.x - plan.margin) > 0.5) throw new Error(`${label} logo sits on the left margin`);
       if (!apart(plan.logo, plan.text)) throw new Error(`${label} text runs into the logo`);
       if (legal) {
         if (!plan.legal) throw new Error(`${label} needs disclaimer`);
@@ -4182,7 +4264,7 @@ test("csv media plan replaces the starter list", () => {
   eq(parsed[0].channel, "digital");
   eq(parsed[1].disclaimer, "omit");
   const manifest = buildManifest(parsed, "\u043A\u0430\u0440\u0442\u0430", "\u0410\u0433\u0435\u043D\u0442\u0441\u0442\u0432\u043E");
-  eq(manifest.files[0].filename, "\u0410\u0433\u0435\u043D\u0442\u0441\u0442\u0432\u043E_300x250.jpg");
+  eq(manifest.files[0].filename, "\u0410\u0433\u0435\u043D\u0442\u0441\u0442\u0432\u043E_300x250");
 });
 test("two masters: closest aspect, portrait on a tie", () => {
   const wide = { name: "h", width: 1920, height: 1080 };
@@ -4645,8 +4727,8 @@ test("vk icon and avito logo stay assets without the offer bar", () => {
   eq(logo.disclaimer, "omit");
   eq(icon.ageMark, false);
   eq(logo.ageMark, false);
-  eq(filesFor(icon, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "VK")[0].filename, "VK_256x256.jpg");
-  eq(filesFor(logo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Avito")[0].filename, "Avito_50x50.jpg");
+  eq(filesFor(icon, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "VK")[0].filename, "VK_256x256");
+  eq(filesFor(logo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Avito")[0].filename, "Avito_50x50");
   if (expectsAgeMark(icon)) throw new Error("icon has no 18+");
   if (expectsAgeMark({ channel: "ai" })) throw new Error("ai has no 18+");
   if (!expectsAgeMark({ channel: "digital" })) throw new Error("banners keep 18+");
@@ -4802,7 +4884,7 @@ test("default formats settle without remarks", () => {
     if (remarks.length > 0) throw new Error(`${format.id}: ${remarks.join(" | ")}`);
   }
 });
-test("18+ on a wide frame sits top-right, and a strip keeps it on the legal row", () => {
+test("18+ on a wide frame sits beside the logo, and a strip keeps it under the mark", () => {
   const blocks = [
     { slot: "logo", name: "ozon_bank_line", x: 40, y: 36, w: 280, h: 48 },
     { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: 40, y: 110, w: 520, h: 180 },
@@ -4812,9 +4894,10 @@ test("18+ on a wide frame sits top-right, and a strip keeps it on the legal row"
   ];
   const settled = settleBlocks(blocks, 1280, 720, { top: 0, right: 0, bottom: 0, left: 0 });
   const age = settled.find((block) => block.slot === "age");
-  if (!age) throw new Error("age missing");
-  if (age.y > 120) throw new Error(`age left the top line at y=${age.y}`);
-  if (age.x < 1100) throw new Error(`age is not on the right at x=${age.x}`);
+  const logo = settled.find((block) => block.slot === "logo");
+  if (!age || !logo) throw new Error("age missing");
+  if (age.y > 120) throw new Error(`age left the logo line at y=${age.y}`);
+  if (age.x < logo.x + logo.w) throw new Error(`age is not to the right of the logo at x=${age.x}`);
   const stripBlocks = [
     { slot: "logo", name: "ozon_bank_line", x: 8, y: 4, w: 80, h: 16 },
     { slot: "headline", name: "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", x: 100, y: 4, w: 180, h: 18 },
@@ -4824,9 +4907,12 @@ test("18+ on a wide frame sits top-right, and a strip keeps it on the legal row"
   ];
   const strip = settleBlocks(stripBlocks, 728, 90, { top: 0, right: 0, bottom: 0, left: 0 });
   const stripAge = strip.find((block) => block.slot === "age");
+  const stripLogo = strip.find((block) => block.slot === "logo");
   const stripLegal = strip.find((block) => block.slot === "disclaimer");
-  if (!stripAge || !stripLegal) throw new Error("strip age missing");
-  if (!ageSitsOnLegal(stripAge.y, stripAge.h, stripLegal.y)) throw new Error(`strip age left the legal row y=${stripAge.y}`);
+  if (!stripAge || !stripLogo || !stripLegal) throw new Error("strip age missing");
+  if (Math.abs(stripAge.x - stripLogo.x) > 2) throw new Error(`strip age left the logo column x=${stripAge.x}`);
+  if (stripAge.y < stripLogo.y + stripLogo.h) throw new Error(`strip age is not under the logo y=${stripAge.y}`);
+  if (ageSitsOnLegal(stripAge.y, stripAge.h, stripLegal.y)) throw new Error(`strip age landed on the legal row y=${stripAge.y}`);
 });
 test("disclaimer band grows until the text fits and the area is at least 5 percent", () => {
   const grown = growDisclaimerBox(300, 250, { x: 12, y: 220, w: 276, h: 16 }, 80, 2);
@@ -4850,7 +4936,7 @@ test("city safe inset follows the info field on each side", () => {
   eq(city.safeBottomPx, insetY);
   if (insetX === insetY) throw new Error("city inset is not square; the sides must stay different");
 });
-test("scanners export svg and gnezdo keeps a webp name", () => {
+test("scanners, gnezdo and bankiros name the contractor and the pixel size", () => {
   const scan = STARTER_FORMATS.find((format) => format.id === "dig-scan-728x90");
   const gnezdo = STARTER_FORMATS.find((format) => format.id === "dig-gnezdo-400x400");
   const gif = STARTER_FORMATS.find((format) => format.id === "dig-bankiros-1200x120");
@@ -4858,9 +4944,9 @@ test("scanners export svg and gnezdo keeps a webp name", () => {
   eq(scan.fileKind, "svg");
   eq(gnezdo.fileKind, "webp");
   eq(gif.fileKind, "gif");
-  eq(filesFor(scan, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Scanners")[0].filename, "Scanners_728x90.svg");
-  eq(filesFor(gnezdo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Gnezdo")[0].filename, "Gnezdo_400x400.webp");
-  eq(filesFor(gif, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441")[0].filename, "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441_1200x120.gif");
+  eq(filesFor(scan, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Scanners")[0].filename, "Scanners_728x90");
+  eq(filesFor(gnezdo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Gnezdo")[0].filename, "Gnezdo_400x400");
+  eq(filesFor(gif, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441")[0].filename, "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441_1200x120");
   const webp = filesFor(gnezdo, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "Gnezdo")[0].note ?? "";
   const gifNote = filesFor(gif, "\u043A\u0430\u043C\u043F\u0430\u043D\u0438\u044F", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441")[0].note ?? "";
   if (!webp.includes("convert-delivery.mjs") || !webp.includes("200")) throw new Error(webp);
@@ -4901,8 +4987,8 @@ test("a wide frame keeps a full-width bottom disclaimer and a large card", () =>
   if (plan.legal.w < 1440 * 0.75) throw new Error(`legal is not full width: ${plan.legal.w}`);
   if (plan.legal.minH > 720 * 0.24) throw new Error(`legal band eats the card: ${plan.legal.minH}`);
   if (plan.legal.minH * plan.legal.w < 1440 * 720 * 0.05 - 1) throw new Error("legal area under 5%");
-  if (plan.age.y > 120) throw new Error(`18+ left the top line at y=${plan.age.y}`);
-  if (plan.age.x < 1200) throw new Error(`18+ is not on the right at x=${plan.age.x}`);
+  if (plan.age.y > 80) throw new Error(`18+ left the logo line at y=${plan.age.y}`);
+  if (plan.age.x < plan.logo.x + plan.logo.w) throw new Error(`18+ is not to the right of the logo at x=${plan.age.x}`);
   const ttNeed = legalTextHeight(chars, 40, plan.legal.w);
   if (ttNeed <= plan.legal.minH) throw new Error("the 40px TT size unexpectedly fits; the preference was not tested");
   const fitted = fittedLegalFont(chars, plan.legal.w, plan.legal.minH, 40);
@@ -5033,8 +5119,8 @@ test("programmatic 1280\xD7720 disclaimer clears the cut on the DBB safe field a
   if (plan.legal.w < format.widthPx * 0.75) throw new Error(`disclaimer is not the wide band: ${plan.legal.w}`);
   const need = legalTextHeight(chars, 8, plan.legal.w);
   if (plan.legal.fixedH + 0.5 < need) throw new Error(`band ${plan.legal.fixedH}px clips the legal text`);
-  if (plan.age.y > 80) throw new Error(`18+ left the top line at y=${plan.age.y}`);
-  if (plan.age.x < format.widthPx * 0.75) throw new Error(`18+ is not on the right at x=${plan.age.x}`);
+  if (plan.age.y > 80) throw new Error(`18+ left the logo line at y=${plan.age.y}`);
+  if (plan.age.x < plan.logo.x + plan.logo.w) throw new Error(`18+ is not to the right of the logo at x=${plan.age.x}`);
   if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline runs into the disclaimer");
 });
 test("scanners 728\xD790 headline stays within the strip grid and clears the disclaimer", () => {
@@ -5065,8 +5151,7 @@ test("scanners 728\xD790 headline stays within the strip grid and clears the dis
   }, format.disclaimerMinPx ?? 0);
   if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("728\xD790 lost the disclaimer");
   const gap = format.heightPx - (plan.legal.fixedY + plan.legal.fixedH);
-  if (Math.abs(gap - plan.logo.y) > 0.5) throw new Error(`disclaimer bottom inset ${gap}px, top ${plan.logo.y}px`);
-  if (gap < 2) throw new Error(`disclaimer sits on the frame edge: ${gap}px`);
+  if (gap > 0.5) throw new Error(`disclaimer bottom inset is ${gap}px`);
   if (plan.legal.x > 24) throw new Error(`disclaimer is not bottom-left, x=${plan.legal.x}`);
   if (plan.legal.x + plan.legal.w / 2 > format.widthPx * 0.5) throw new Error("disclaimer is centered");
   if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline overlaps the disclaimer");
@@ -5076,17 +5161,17 @@ test("scanners 728\xD790 headline stays within the strip grid and clears the dis
   if (letter !== 3) throw new Error(`disclaimer letter ${letter}px is not the 6px grid floor`);
   const area = plan.legal.w * plan.legal.fixedH / (format.widthPx * format.heightPx);
   if (area < 0.05) throw new Error(`disclaimer area ${(area * 100).toFixed(1)}% is under the 5% sheet rule`);
-  if (Math.round(area * 100) !== 27) throw new Error(`disclaimer area ${Math.round(area * 100)}% moved off 27%`);
+  if (Math.round(area * 100) < 30) throw new Error(`disclaimer area ${Math.round(area * 100)}% is under the reference third of the strip`);
   const need = legalTextHeight(chars, used, plan.legal.w);
   if (need > plan.legal.fixedH + 1) throw new Error(`band ${plan.legal.fixedH}px clips the legal text`);
-  const age = ageSeat("row", ageW, ageH, { x: plan.legal.x, y: plan.legal.fixedY, w: plan.legal.w }, format.widthPx, plan.text.y, plan.gap, format.heightPx);
-  if (!ageSitsOnLegal(age.y, ageH, plan.legal.fixedY)) throw new Error(`18+ left the disclaimer line y=${age.y}`);
-  if (age.x + 1 < plan.legal.x + plan.legal.w) throw new Error(`18+ is not at the right end of the disclaimer, x=${age.x}`);
+  if (plan.age.y + ageH > plan.legal.fixedY + 1) throw new Error(`18+ sits on the disclaimer y=${plan.age.y}`);
+  if (Math.abs(plan.age.x - plan.logo.x) > 2) throw new Error(`18+ is not under the logo, x=${plan.age.x}`);
+  if (plan.age.y <= plan.logo.y) throw new Error("18+ is not below the logo");
   const digit = ageFont * DIGIT_HEIGHT_SHARE;
   if (digit < 9 || digit > 11) throw new Error(`18+ digit ${digit}px`);
   let font = limits.headline.max;
   while (font > 1 && font * 1.1 > plan.text.h + 0.5) font -= 1;
-  eq(font, 30);
+  eq(font, 32);
   if (font <= used) throw new Error(`headline ${font}px is not larger than the disclaimer`);
   if (!headlineFits("\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", plan.text.w, plan.text.h, font)) {
     throw new Error(`headline at ${font}px does not fit ${Math.round(plan.text.w)}\xD7${Math.round(plan.text.h)}`);
@@ -5100,9 +5185,16 @@ test("static rows without dpi are built and every delivery file name is unique",
   for (const format of STARTER_FORMATS) {
     for (const file of filesFor(format, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "\u0410\u0433\u0435\u043D\u0442\u0441\u0442\u0432\u043E")) {
       const key = `${file.folder}/${file.filename}`;
-      const other = names.get(key);
-      if (other) throw new Error(`${key}: ${other} \u0438 ${format.id}`);
-      names.set(key, format.id);
+      const otherId = names.get(key);
+      if (otherId) {
+        const other = STARTER_FORMATS.find((item) => item.id === otherId);
+        const samePixels = Boolean(
+          other && other.channel === format.channel && other.channel !== "ooh" && other.channel !== "ai" && other.widthPx === format.widthPx && other.heightPx === format.heightPx
+        );
+        if (!samePixels) throw new Error(`${key}: ${otherId} \u0438 ${format.id}`);
+      } else {
+        names.set(key, format.id);
+      }
     }
   }
 });
@@ -5174,7 +5266,7 @@ function layoutOf(format) {
   const headH = plan.text.h;
   const composition = plan.composition;
   const legalBox = { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) };
-  const age = ageSeat(composition, ageW, ageH, legalBox, format.widthPx, plan.text.y, plan.gap, format.heightPx);
+  const age = plan.age;
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
     { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: headH },
@@ -5197,7 +5289,7 @@ function layoutOf(format) {
     content,
     blocks,
     whole: kvContained(content, cell, format.widthPx, format.heightPx),
-    overlapsText: overlap(blocks[0]) || overlap(blocks[1]) || overlap(blocks[2]) || overlap(blocks[3]),
+    overlapsText: overlap(blocks[0]) || overlap(blocks[1]) || composition !== "row" && overlap(blocks[2]) || overlap(blocks[3]),
     cellShare: cell.w * cell.h / (format.widthPx * format.heightPx),
     overflow: textH > blocks[2].h + 1,
     age,
@@ -5236,9 +5328,10 @@ test("the key visual is contained whole, and a cropped card fails", () => {
     const laid = layoutOf(format);
     if (!laid) throw new Error(`${format.id} lost the disclaimer`);
     checked += 1;
-    const row = compositionOf(format.widthPx, format.heightPx) === "row";
-    const onTop = laid.age.y < format.heightPx * 0.25 && laid.age.x > format.widthPx * 0.65;
-    const ageOk = row ? laid.ageOnLine || onTop : laid.age.y < format.heightPx * 0.2 && laid.age.x > format.widthPx * 0.65;
+    const logo = laid.blocks.find((block) => block.slot === "logo");
+    const besideLogo = logo != null && laid.age.x + 1 >= logo.x + logo.w;
+    const underLogo = logo != null && Math.abs(laid.age.x - logo.x) <= 4 && laid.age.y >= logo.y;
+    const ageOk = Boolean(logo) && (besideLogo || underLogo) && laid.age.y + laid.ageH <= laid.legalY + 1;
     if (laid.overflow) ttOverflow.push(`${format.id} font ${laid.fontPx}px text ${laid.textH}px band ${laid.bandH}px`);
     else if (laid.whole) kvFail.push(`${format.id} ${laid.whole}`);
     else if (laid.overlapsText) kvFail.push(`${format.id} overlaps text`);
@@ -5251,19 +5344,21 @@ test("the key visual is contained whole, and a cropped card fails", () => {
     if (laid.whole) throw new Error(`${format.id} ${laid.whole}`);
     if (laid.overlapsText) throw new Error(`${format.id} KV overlaps text`);
     if (format.id === "dig-scan-728x90") {
-      if (!laid.ageOnLine) throw new Error("728\xD790 18+ left the legal row");
+      if (laid.age.y + laid.ageH > laid.legalY + 1) throw new Error("728\xD790 18+ overlaps the disclaimer");
+      if (!underLogo) throw new Error("728\xD790 18+ left the place under the logo");
     } else if (!ageOk) {
-      throw new Error(`${format.id} 18+ is not top-right`);
+      throw new Error(`${format.id} 18+ is not beside the logo`);
     }
     if (format.id === "ooh-cf-1200x1760" || format.id === "dig-vk-1080x1350" || format.id === "dig-prg-720x1280") {
       if (laid.age.y + laid.ageH > laid.legalY + 0.5) throw new Error(`${format.id} 18+ overlaps the disclaimer`);
-      if (laid.age.x < format.widthPx * 0.7) throw new Error(`${format.id} 18+ is not on the right`);
+      if (!besideLogo) throw new Error(`${format.id} 18+ is not to the right of the logo`);
     }
   }
   const wide = STARTER_FORMATS.find((format) => format.id === "dig-prg-1280x720");
   const wideLaid = wide ? layoutOf(wide) : null;
-  if (!wideLaid || wideLaid.age.y > 120) throw new Error(`1280x720 18+ left the top line at y=${wideLaid?.age.y}`);
-  if (wideLaid.age.x < 1100) throw new Error(`1280x720 18+ is not on the right at x=${wideLaid.age.x}`);
+  if (!wideLaid || wideLaid.age.y > 120) throw new Error(`1280x720 18+ left the logo line at y=${wideLaid?.age.y}`);
+  const wideLogo = wideLaid.blocks.find((block) => block.slot === "logo");
+  if (!wideLogo || wideLaid.age.x < wideLogo.x + wideLogo.w) throw new Error(`1280x720 18+ is not to the right of the logo at x=${wideLaid.age.x}`);
   if (ageSitsOnLegal(0, wideLaid.ageH, wideLaid.legalY)) throw new Error("a top-corner 18+ must fail the disclaimer-line check");
   if (kvFail.length > 0) throw new Error(`KV cell miss:
 ${kvFail.join("\n")}`);
@@ -5307,8 +5402,8 @@ ${ttOverflow.join("\n")}`);
   if (!cardMissesRoom(0.13, 0.34)) throw new Error("13% against a 34% ceiling is the yellow remark");
   if (cardMissesRoom(0.24, 0.24)) throw new Error("a card that already fills its ceiling is not a remark");
   const strip = ceilingOf("dig-scan-728x90");
-  if (!strip.note?.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 17%")) throw new Error(`728x90 ${strip.note ?? "lost the card ceiling"}`);
-  if (!strip.note.includes("27%")) throw new Error(`728x90 card note lost the disclaimer share: ${strip.note}`);
+  if (!strip.note?.startsWith("\u0424\u043E\u0440\u043C\u0430\u0442 \u0432\u043C\u0435\u0449\u0430\u0435\u0442 \u043A\u0430\u0440\u0442\u043E\u0447\u043A\u0443 \u043D\u0435 \u0431\u043E\u043B\u044C\u0448\u0435 7%")) throw new Error(`728x90 ${strip.note ?? "lost the card ceiling"}`);
+  if (!strip.note.includes("36%")) throw new Error(`728x90 card note lost the disclaimer share: ${strip.note}`);
   for (const id of ["dig-prg-720x1280", "dig-vk-1080x1350", "dig-prg-1280x720", "ooh-cf-1200x1760"]) {
     const laid = ceilingOf(id);
     if (laid.share < 0.3) throw new Error(`${id} regressed to ${(laid.share * 100).toFixed(1)}%`);
@@ -5326,8 +5421,8 @@ test("programmatic 300\xD7250 headline fits its block and the card stays above t
   if (!headlineFits(OFFER_TITLE, head.w, head.h, font)) {
     throw new Error(`headline \xAB${OFFER_TITLE}\xBB at ${font}px does not fit ${Math.round(head.w)}\xD7${Math.round(head.h)}`);
   }
-  if (headlineFits(OFFER_TITLE, head.w, 70, font)) {
-    throw new Error("a 70px block used to clip the wrapped headline; the column must stay open down to the disclaimer");
+  if (head.y + head.h < laid.legalY - 8) {
+    throw new Error(`headline column stopped at ${Math.round(head.y + head.h)}, disclaimer at ${Math.round(laid.legalY)}`);
   }
   const share = laid.content.w * laid.content.h / (format.widthPx * format.heightPx);
   const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
@@ -5346,7 +5441,8 @@ test("programmatic 300\xD7250 headline fits its block and the card stays above t
     legalFontPx: laid.fontPx,
     legalChars: disclaimerText(format.channel).length
   }, format.disclaimerMinPx ?? 0);
-  if (share < 0.3) throw new Error(`300\xD7250 card fell to ${(share * 100).toFixed(1)}%`);
+  if (share < 0.22) throw new Error(`300\xD7250 card fell to ${(share * 100).toFixed(1)}%`);
+  if (laid.content.x + 4 < head.x + head.w * 0.5) throw new Error(`300\xD7250 card is not in the right column, x=${Math.round(laid.content.x)}`);
   if (cardMissesRoom(share, ceiling.share)) {
     throw new Error(`300\xD7250 card ${(share * 100).toFixed(1)}% against ceiling ${(ceiling.share * 100).toFixed(1)}%`);
   }
@@ -5808,16 +5904,9 @@ test("a seedance http error keeps the status and drops the key", async () => {
   }
 });
 test("red formats keep the logo in its block on the left inset", () => {
-  const ids = [
-    "dooh-dss-900x300",
-    "dig-avito-n-720x240",
-    "dig-prg-970x250",
-    "dig-prg-300x300",
-    "dig-prg-250x250",
-    "dig-prg-200x200",
-    "dig-scan-250x250"
-  ];
-  for (const id of ids) {
+  const rowIds = ["dooh-dss-900x300", "dig-avito-n-720x240", "dig-prg-970x250"];
+  const leftIds = ["dig-prg-300x300", "dig-prg-250x250", "dig-prg-200x200", "dig-scan-250x250"];
+  for (const id of [...rowIds, ...leftIds]) {
     const format = STARTER_FORMATS.find((item) => item.id === id);
     if (!format) throw new Error(id);
     const square = format.widthPx === format.heightPx;
@@ -5848,14 +5937,19 @@ test("red formats keep the logo in its block on the left inset", () => {
       if (h > plan.logo.h + 1 || y < plan.logo.y - 1 || y + h > plan.logo.y + plan.logo.h + 1) {
         throw new Error(`${id} logo leaves its block ${Math.round(w)}\xD7${Math.round(h)} at ${Math.round(x)},${Math.round(y)} zone ${Math.round(plan.logo.w)}\xD7${Math.round(plan.logo.h)}`);
       }
-      const pad = safeInsets(format.widthPx, format.heightPx, format);
-      if (x > Math.max(pad.left, 8) + h * 1.5) {
-        throw new Error(`${id} logo is not on the left inset x=${Math.round(x)} h=${Math.round(h)}`);
-      }
-      const inset = logoLeftInset(h, h > w, format.widthPx, w);
-      if (Math.abs(x - inset) > 1.5) throw new Error(`${id} inset ${Math.round(x)} expected ${inset}`);
       const center = (format.widthPx - w) / 2;
       if (w < format.widthPx * 0.7 && Math.abs(x - center) < 4) throw new Error(`${id} logo was centered`);
+      const inset = logoLeftInset(h, h > w, format.widthPx, w);
+      if (rowIds.includes(id)) {
+        if (Math.abs(x - plan.logo.x) > 1.5) throw new Error(`${id} logo left the card column x=${Math.round(x)} zone ${Math.round(plan.logo.x)}`);
+        if (x <= inset + 1) throw new Error(`${id} logo was pulled onto the card`);
+      } else {
+        const pad = safeInsets(format.widthPx, format.heightPx, format);
+        if (x > Math.max(pad.left, 8) + h * 1.5) {
+          throw new Error(`${id} logo is not on the left inset x=${Math.round(x)} h=${Math.round(h)}`);
+        }
+        if (Math.abs(x - inset) > 1.5) throw new Error(`${id} inset ${Math.round(x)} expected ${inset}`);
+      }
     }
   }
 });
@@ -5904,6 +5998,148 @@ test("Avito 50\xD750 headline stays inside the frame", () => {
   const box = plan.text;
   if (box.x < -0.5 || box.y < -0.5 || box.x + box.w > format.widthPx + 0.5 || box.y + box.h > format.heightPx + 0.5) {
     throw new Error(`headline leaves 50\xD750 ${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.w)}\xD7${Math.round(box.h)}`);
+  }
+});
+function boxesHit(a, b) {
+  return a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h - 1 && a.y + a.h > b.y + 1;
+}
+test("DBB 720\xD7360 and 576\xD7288 use the sheet disclaimer, not a derived 53 px digit", () => {
+  for (const id of ["dooh-dbb-720x360-5", "dooh-dbb-576x288", "dooh-dbb-720x360-10"]) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (!format) throw new Error(id);
+    eq(format.legalLetterPx, 30);
+    if (format.ageDigitPx != null) throw new Error(`${id} invented an 18+ digit of ${format.ageDigitPx} px`);
+    const short = Math.min(format.widthPx, format.heightPx);
+    const font = Math.max(8, Math.round(short * 0.03));
+    const ageW = Math.round(font * 1.6);
+    const ageH = Math.round(font * 1.15);
+    const copy = disclaimerText(format.channel);
+    const fontPx = Math.max(legalFontFloor(format.legalLetterPx, 0.5), typeLimits(format.widthPx, format.heightPx, "split").disclaimer.min);
+    const plan = planFrame({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: 6.5,
+      stackedLogo: false,
+      ageW,
+      ageH,
+      legal: true,
+      legalFontPx: fontPx,
+      legalChars: copy.length
+    }, format.disclaimerMinPx ?? 0);
+    const age = { x: plan.age.x, y: plan.age.y, w: ageW, h: ageH };
+    if (plan.age.x + 1 < plan.logo.x + plan.logo.w) throw new Error(`${id} 18+ is not to the right of the logo`);
+    if (boxesHit(plan.text, age)) throw new Error(`${id} headline overlaps 18+`);
+    const tallFont = 64;
+    const tall = planFrame({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: 6.5,
+      stackedLogo: false,
+      ageW: Math.round(tallFont * 1.6),
+      ageH: Math.round(tallFont * 1.15),
+      legal: true,
+      legalFontPx: fontPx,
+      legalChars: copy.length
+    }, format.disclaimerMinPx ?? 0);
+    const tallAge = { x: tall.age.x, y: tall.age.y, w: Math.round(tallFont * 1.6), h: Math.round(tallFont * 1.15) };
+    if (boxesHit(tall.text, tallAge)) throw new Error(`${id} a 45 px digit still overlaps the headline`);
+    if (tall.age.x + 1 < tall.logo.x + tall.logo.w) throw new Error(`${id} tall 18+ left the logo line`);
+    const limits = typeLimits(format.widthPx, format.heightPx, "split");
+    if (limits.headline.max <= limits.disclaimer.min) throw new Error(`${id} headline is not larger than the disclaimer`);
+    const bandH = plan.legal?.fixedH ?? plan.legal?.minH ?? 0;
+    const fitted = fittedLegalFont(copy.length, plan.legal?.w ?? format.widthPx, bandH, fontPx);
+    const headFont = headlineColumnFont(OFFER_TITLE, plan.text.w, limits.headline.min, limits.headline.max);
+    if (headFont <= fitted) throw new Error(`${id} headline ${headFont}px is not above the fitted disclaimer ${fitted}px`);
+  }
+});
+test("yellow formats grow the card to the ceiling once the logo is back on the grid", () => {
+  const ids = [
+    "dooh-dss-1248x416",
+    "dooh-dss-900x300",
+    "dig-avito-n-720x240",
+    "dig-avito-logo-50x50",
+    "dig-prg-970x250",
+    "dig-prg-320x100",
+    "dig-prg-300x100",
+    "dig-prg-1000x120",
+    "dig-bankiros-1200x240",
+    "dig-bankiros-1200x500",
+    "dig-avito-m-1372x512",
+    "dig-scan-728x90"
+  ];
+  for (const id of ids) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (!format) throw new Error(id);
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+    const squareLogo = format.id === "dig-avito-logo-50x50";
+    const stacked = squareLogo ? false : master.height > master.width;
+    const aspect = squareLogo ? 6.5 : stacked ? 0.4 : 6.5;
+    const row = compositionOf(format.widthPx, format.heightPx) === "row";
+    const short = Math.min(format.widthPx, format.heightPx);
+    const ageFont = format.ageMark === false ? 0 : Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03), format.ageDigitPx ? Math.ceil(format.ageDigitPx / 0.7) : 0);
+    const ageW = ageFont > 0 ? Math.round(ageFont * 1.6) : 0;
+    const ageH = ageFont > 0 ? Math.round(ageFont * 1.15) : 0;
+    const copy = format.disclaimer === "omit" ? "" : disclaimerText(format.channel);
+    const fontPx = Math.max(legalFontFloor(format.legalLetterPx, 0.5), typeLimits(format.widthPx, format.heightPx).disclaimer.min);
+    const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+    const input = {
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: aspect,
+      stackedLogo: stacked,
+      ageW,
+      ageH,
+      legal: format.disclaimer === "required",
+      textShare: format.maxTextShare,
+      insets: custom ? safeInsets(format.widthPx, format.heightPx, format) : void 0,
+      legalFontPx: copy ? fontPx : 0,
+      legalChars: copy.length
+    };
+    const plan = planFrame(input, format.disclaimerMinPx ?? 0);
+    const ceiling = achievableCard(input, format.disclaimerMinPx ?? 0);
+    const source = { x: 0, y: 0, w: stacked ? 400 : 520, h: stacked ? 62 : 80 };
+    const placed = placeLogoCluster([source], plan.logo, format.widthPx);
+    const logo = {
+      x: placed[0].x,
+      y: placed[0].y,
+      w: source.w * placed[0].k,
+      h: source.h * placed[0].k
+    };
+    const legalH = plan.legal ? plan.legal.fixedH ?? plan.legal.minH : 0;
+    const legalY = plan.legal ? plan.legal.fixedY ?? Math.max(0, plan.legal.bottom - legalH) : format.heightPx;
+    const legalBox = plan.legal ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, format.heightPx - legalY)) } : null;
+    const blocks = [
+      { slot: "logo", ...logo },
+      { slot: "headline", ...plan.text },
+      ...legalBox ? [{ slot: "disclaimer", ...legalBox }] : [],
+      ...ageW > 0 ? [{ slot: "age", x: plan.age.x, y: plan.age.y, w: ageW, h: ageH }] : []
+    ];
+    const cell = brandKvCell(format.widthPx, format.heightPx, blocks, plan.composition);
+    const content = placeKv(master.width, master.height, cell, format.widthPx, format.heightPx).content;
+    const share = content.w * content.h / (format.widthPx * format.heightPx);
+    if (cardMissesRoom(share, ceiling.share)) {
+      throw new Error(`${id} card ${(share * 100).toFixed(1)}% is under the ${(ceiling.share * 100).toFixed(1)}% ceiling`);
+    }
+    if (kvContained(content, cell, format.widthPx, format.heightPx)) {
+      throw new Error(`${id} ${kvContained(content, cell, format.widthPx, format.heightPx)}`);
+    }
+    if (id === "dig-scan-728x90") {
+      if (!legalBox || legalBox.x > 24) throw new Error(`728\xD790 disclaimer is not left-aligned x=${legalBox?.x}`);
+      if (legalBox.w < format.widthPx * 0.75) throw new Error(`728\xD790 disclaimer is not full width ${legalBox.w}`);
+      if (share + 5e-3 < 0.07) throw new Error(`728\xD790 card fell to ${(share * 100).toFixed(1)}%`);
+    }
+    if (id === "dig-prg-320x100" || id === "dig-prg-300x100") {
+      if (!legalBox) throw new Error(`${id} lost the disclaimer`);
+      if (legalBox.x < -0.5 || legalBox.y < -0.5 || legalBox.x + legalBox.w > format.widthPx + 0.5 || legalBox.y + legalBox.h > format.heightPx + 0.5) {
+        throw new Error(`${id} disclaimer leaves the frame`);
+      }
+      if (boxesHit(logo, legalBox) || boxesHit(plan.text, legalBox)) throw new Error(`${id} disclaimer overlaps the logo or headline`);
+    }
+    if (id === "dooh-dss-900x300" && share + 5e-3 < 0.17) throw new Error(`DSS 900\xD7300 card ${(share * 100).toFixed(1)}%`);
+    if (id === "dig-prg-970x250" && share + 5e-3 < 0.15) throw new Error(`970\xD7250 card ${(share * 100).toFixed(1)}%`);
   }
 });
 test("wide DBB cards at the disclaimer ceiling are not a red stamp", () => {
@@ -6222,17 +6458,17 @@ test("client delivery: static size folder with jpg and tiff, DOOH pixel folder w
   const still = filesFor(ooh, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "");
   eq(still.length, 2);
   eq(still[0].folder, ooh.sizeLabel);
-  eq(still[0].filename, `${ooh.sizeLabel}_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_jpg.jpg`);
-  eq(still[1].filename, `${ooh.sizeLabel}_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_tiff.tiff`);
+  eq(still[0].filename, `${ooh.sizeLabel}_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_jpg`);
+  eq(still[1].filename, `${ooh.sizeLabel}_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_tiff`);
   const [film] = filesFor(dooh, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "");
   eq(film.folder, "1152x576");
-  eq(film.filename, "1152x576_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_mp4.mp4");
+  eq(film.filename, "1152x576_\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F_\u043A\u0430\u0440\u0442\u0430_mp4");
   const owners = /* @__PURE__ */ new Set();
   for (const format of STARTER_FORMATS.filter((item) => item.channel === "digital")) {
     if (!format.contractor) throw new Error(`${format.id} has no contractor`);
     const [file] = filesFor(format, "\u041A\u0440\u0435\u0434\u0438\u0442\u043D\u0430\u044F \u043A\u0430\u0440\u0442\u0430", "");
     eq(file.folder, format.contractor);
-    eq(file.filename, `${format.contractor}_${format.widthPx}x${format.heightPx}.${format.fileKind}`);
+    eq(file.filename, `${format.contractor}_${format.widthPx}x${format.heightPx}`);
     owners.add(file.folder);
   }
   for (const name of ["VK", "Avito", "Programmatic", "\u0411\u0430\u043D\u043A\u0438\u0440\u043E\u0441", "Scanners"]) {

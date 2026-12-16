@@ -35,25 +35,36 @@ function deliveryNote(format: FormatSpec, base: string): string {
   return parts.join(" ");
 }
 
+/** Пиксели кадра в имени сдачи. Латинская x — как в уже существующих именах, не знак ×. */
+function pixelSize(format: FormatSpec): string {
+  return `${format.widthPx}x${format.heightPx}`;
+}
+
 export function filesFor(format: FormatSpec, campaign: string, contractor: string): DeliveryFile[] {
   const name = sanitizeFilePart(campaign);
-  const size = sanitizeFilePart(format.sizeLabel);
   if (format.channel === "ooh") {
+    const size = sanitizeFilePart(format.sizeLabel);
     return [
-      { folder: size, filename: `${size}_${name}_jpg.jpg`, kind: "preview-jpg" },
       {
         folder: size,
-        filename: `${size}_${name}_tiff.tiff`,
+        filename: `${size}_${name}_jpg`,
+        kind: "preview-jpg",
+        note: "Preview. Figma отдаёт этот кадр как JPG. Плагин файл на диск не пишет.",
+      },
+      {
+        folder: size,
+        filename: `${size}_${name}_tiff`,
         kind: "print-tiff",
-        note: "Тот же кадр. Figma отдаёт JPG. Настоящий TIFF собирает node scripts/convert-delivery.mjs.",
+        note: "Имя для TIFF, который сохраняют из Figma с этого же кадра. Плагин байты TIFF не пишет. Из JPG его собирает node scripts/convert-delivery.mjs.",
       },
     ];
   }
   if (format.channel === "dooh") {
+    const size = pixelSize(format);
     return [
       {
         folder: size,
-        filename: `${size}_${name}_mp4.mp4`,
+        filename: `${size}_${name}_mp4`,
         kind: "dooh-mp4",
         note: deliveryNote(
           format,
@@ -63,6 +74,7 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
     ];
   }
   if (format.channel === "ai") {
+    const size = pixelSize(format);
     return [
       {
         folder: size,
@@ -78,12 +90,13 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
   // Папка — подрядчик формата из медиаплана (VK, Avito, Scanners…). Поле «Подрядчик»
   // нужно только своим форматам из CSV, у которых подрядчика нет.
   const owner = sanitizeFilePart(format.contractor || contractor);
+  const size = pixelSize(format);
   const base = sourceNote(format);
   const note = deliveryNote(format, base).trim();
   return [
     {
       folder: owner,
-      filename: `${owner}_${size}.${format.fileKind}`,
+      filename: `${owner}_${size}`,
       kind: "digital",
       note: note || undefined,
     },
@@ -92,7 +105,7 @@ export function filesFor(format: FormatSpec, campaign: string, contractor: strin
 
 export function layerNameFor(files: DeliveryFile[]): string {
   const primary = files.find((file) => file.kind !== "print-tiff") ?? files[0];
-  return primary.filename.replace(/\.[^.]+$/, "");
+  return primary.filename.replace(/\.(jpg|jpeg|png|tif|tiff|mp4|svg|webp|gif|html)$/i, "");
 }
 
 export function deliveryTree(files: DeliveryFile[]): string {
@@ -111,9 +124,9 @@ export function deliveryTree(files: DeliveryFile[]): string {
 }
 
 const RULES: Record<Channel, string> = {
-  ooh: "Папка — размер макета. Два файла: размер_название_jpg и размер_название_tiff. Кадр в пикселях считается из миллиметров и dpi листа «ТТ_Статика».",
+  ooh: "Папка — размер макета. Два файла: размер_название_jpg (preview, JPG из Figma) и размер_название_tiff (имя TIFF, который сохраняют из Figma; плагин байты TIFF не пишет). Кадр в пикселях считается из миллиметров и dpi листа «ТТ_Статика».",
   dooh: "Папка — размер ролика в пикселях. Файл: размер_название_mp4. Плагин пишет кадр, не MP4. Исходник движения — Master_KK-140day, его в репозиторий не кладём.",
-  digital: "Папка — подрядчик (площадка из медиаплана: VK, Avito, Scanners…). Файл: подрядчик_размер. Размер — габариты, не вес. У digital-баннера из дисклеймера убрана первая строка «ООО «ОЗОН БАНК».",
+  digital: "Папка — подрядчик (площадка из медиаплана: VK, Avito, Scanners…). Файл: подрядчик_размер. Размер — пиксели, не вес. У digital-баннера из дисклеймера убрана первая строка «ООО «ОЗОН БАНК».",
   ai: "Ролик 9:16, 1080×1920, 5 с (в ТТ до 10 с и 50 МБ). Картинка — слои KV_Trail / KV_Trail1, они двигаются между шотами. Nano Banana выключена. На экране «Кредитная карта» и «до 140 дней». Дисклеймер не ставим. Ролик на странице «Ресайзы»: выделите кадр «AI-ролик · Motion» и нажмите Play на таймлайне Motion.",
 };
 

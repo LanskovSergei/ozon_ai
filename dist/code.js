@@ -1025,8 +1025,9 @@ ${settings.model}`;
     }
     const markW = Math.max(1, maxX - minX);
     const markH = Math.max(1, maxY - minY);
-    const left = logoLeftInset(markH, markH > markW, frameW, markW);
-    const dx = left - minX;
+    const inset = logoLeftInset(markH, markH > markW, frameW, markW);
+    const anchor = zone.x > Math.max(inset + markH, frameW * 0.15) ? zone.x : inset;
+    const dx = anchor - minX;
     return fitted.map((item) => ({ k: item.k, x: item.x + dx, y: item.y }));
   }
   function edgeMarginPx(logoHeight, stacked) {
@@ -1114,15 +1115,26 @@ ${settings.model}`;
     return { x, y, w: Math.max(1, w), h: Math.max(4, h) };
   }
   var DISCLAIMER_TEXT_ALIGN = "BOTTOM";
-  var SPLIT_RATIO = 1.4;
+  var SPLIT_RATIO = 1.15;
+  var ROW_RATIO = 2.2;
   function compositionOf(width, height) {
-    if (aspectOf(width, height) === "strip") return "row";
-    if (width / height > SPLIT_RATIO) return "split";
+    const ratio = width / Math.max(1, height);
+    if (aspectOf(width, height) === "strip" || ratio >= ROW_RATIO) return "row";
+    if (ratio > SPLIT_RATIO) return "split";
     return "stack";
   }
-  function ageSeat(composition, ageW, ageH, legal, frameW, _rowY, gap, frameH = 0, edges) {
-    if (composition === "row" && legal && legal.x + legal.w + gap + ageW <= frameW - 2) {
-      return { x: legal.x + legal.w + gap, y: legal.y };
+  function ageSeat(composition, ageW, ageH, _legal, frameW, _rowY, gap, frameH = 0, seat) {
+    const logo = seat && "w" in seat && seat.w > 0 ? seat : void 0;
+    const edges = seat && "right" in seat ? seat : void 0;
+    if (logo && logo.w > 0) {
+      const wideStrip = composition === "row" && frameH > 0 && frameW / frameH >= 6;
+      const beside = logo.x + logo.w + gap;
+      const centered = logo.y + Math.max(0, (logo.h - ageH) / 2);
+      if (!wideStrip && beside + ageW <= frameW - 2) return { x: beside, y: centered };
+      return {
+        x: logo.x,
+        y: Math.min(logo.y + logo.h + Math.max(2, Math.round(gap * 0.4)), Math.max(0, frameH - ageH))
+      };
     }
     if (edges) return { x: Math.max(0, frameW - edges.right - ageW), y: Math.max(0, edges.top) };
     const margin = Math.max(8, Math.round(frameW * 0.03));
@@ -1148,7 +1160,8 @@ ${settings.model}`;
   function headlineBlock(width, height, composition, fixed) {
     if (fixed && fixed > 0) return fixed;
     const cap = typeLimits(width, height, composition).headline.max;
-    if (composition === "row") return Math.max(cap, height * 0.62);
+    if (composition === "row") return Math.max(cap, height * 0.5);
+    if (composition === "split") return Math.min(height * 0.28, cap * 2.2);
     return Math.min(height * 0.2, cap * 2.35);
   }
   var HEADLINE_CHAR_EM = 0.6;
@@ -1167,14 +1180,15 @@ ${settings.model}`;
     const safe = Math.max(0, input.safePx);
     let logoH;
     if (composition === "row") {
-      logoH = input.stackedLogo ? H * 0.6 : H / 3;
-      logoH = Math.min(logoH, W * 0.18 / aspect);
-    } else if (composition === "split") {
-      logoH = Math.min(W * (input.stackedLogo ? 0.1 : 0.2) / aspect, H * (input.stackedLogo ? 0.2 : 0.1));
+      logoH = Math.min(H * 0.28, W * 0.26 / aspect);
+    } else if (input.stackedLogo) {
+      logoH = Math.min(W * 0.22 / aspect, H * 0.12);
     } else {
-      logoH = Math.min(W * (input.stackedLogo ? 0.22 : 0.36) / aspect, H * (input.stackedLogo ? 0.12 : 0.07));
-      logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+      logoH = Math.min(W, H) * 0.073;
+      logoH = Math.min(logoH, W * 0.55 / aspect);
     }
+    if (composition !== "row") logoH = Math.min(logoH, W / (aspect + 2 * marginShare));
+    if (composition === "split" && W / H < 1.7) logoH = Math.min(logoH, W * 0.3 / aspect);
     logoH = Math.max(4, logoH);
     const logoW = logoH * aspect;
     const short = Math.min(W, H);
@@ -1193,7 +1207,7 @@ ${settings.model}`;
       w: logoW,
       h: logoH
     };
-    const age = { x: W - marginR - input.ageW, y: composition === "row" ? marginV : marginT };
+    const age = ageSeat(composition, input.ageW, input.ageH, null, W, logo.y, gap, H, logo);
     const floor = (zoneW) => Math.max(
       Math.ceil(W * H * DISCLAIMER_MIN_AREA / Math.max(1, zoneW)),
       Math.round(statedLegalPx)
@@ -1203,62 +1217,64 @@ ${settings.model}`;
       return legalTextHeight((_a2 = input.legalChars) != null ? _a2 : 0, (_b2 = input.legalFontPx) != null ? _b2 : 0, zoneW);
     };
     if (composition === "row") {
-      const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
-      const source = masterCardBox(master.width, master.height);
-      const cardW = Math.min(W * 0.62, H * source.w / Math.max(1, source.h));
-      const cardX = W - marginR - cardW;
-      const ageReserve = input.ageW > 0 ? input.ageW + gap : 0;
-      const legalRight = Math.max(marginL + 8, cardX - gap - ageReserve);
-      let legalW = Math.max(8, legalRight - marginL);
-      const edge = Math.round(Math.max(pad.bottom, marginV));
+      const edge = Math.round(pad.bottom);
+      const rowEdge = Math.max(edge, Math.round(Math.min(8, H * 0.04)));
       const rowType = typeLimits(W, H, "row");
       const readable = input.legalFontPx && input.legalFontPx > 0 ? input.legalFontPx : ((_b = input.legalChars) != null ? _b : 0) > 0 ? rowType.disclaimer.min : 0;
+      const fullW = Math.max(8, W - rowEdge * 2);
       const measure = (zoneW, font) => {
         var _a2;
         return legalTextHeight((_a2 = input.legalChars) != null ? _a2 : 0, font, zoneW);
       };
-      let textNeed = input.legal ? measure(legalW, readable) : 0;
-      let areaH = input.legal ? floor(legalW) : 0;
-      const capH = Math.max(4, H - marginV - edge - gap);
-      let legalH = input.legal ? Math.min(capH, Math.max(4, areaH, textNeed)) : 0;
+      const textNeed = input.legal ? measure(fullW, readable || rowType.disclaimer.min) : 0;
+      const areaH = input.legal ? floor(fullW) : 0;
+      const roomH = Math.max(4, H - edge);
+      const bandTarget = Math.round(H * 0.33);
+      let legalH = input.legal ? Math.min(Math.round(roomH * 0.55), Math.max(4, areaH, textNeed, Math.min(bandTarget, roomH - 16))) : 0;
+      if (input.legal && textNeed > legalH) legalH = Math.min(Math.round(roomH * 0.55), Math.max(legalH, textNeed));
       let legalY = H - edge - legalH;
-      const minFont = rowType.disclaimer.min;
-      const sideNeed = input.legal ? measure(legalW, minFont) : 0;
-      const roomH = Math.max(4, H - marginV - edge);
-      const fullLegal = input.legal && sideNeed > roomH - 4;
-      if (fullLegal) {
-        legalW = Math.max(8, W - marginL - marginR);
-        textNeed = measure(legalW, minFont);
-        areaH = floor(legalW);
-        const bandCap = Math.max(4, roomH - 16);
-        legalH = Math.min(bandCap, Math.max(areaH, textNeed));
-        legalY = Math.max(0, H - edge - legalH);
-        if (legalY + legalH > H) legalH = Math.max(4, H - legalY);
+      if (legalY < 0) {
+        legalH = Math.max(4, H - edge);
+        legalY = 0;
       }
-      const topY = marginV;
-      const topLimit = input.legal ? legalY - gap : H - edge;
-      const topH = Math.max(4, topLimit - topY);
-      const leftLimit = cardX - gap;
-      const leftRoom = Math.max(16, leftLimit - marginL);
-      const fittedLogoH = Math.max(4, Math.min(logoH, topH, leftRoom * 0.45 / aspect));
-      const fittedLogoW = fittedLogoH * aspect;
-      const headX = marginL + fittedLogoW + gap * 1.5;
-      const headW = Math.max(8, leftLimit - headX);
+      const topY = Math.max(rowEdge, Math.round(H * 0.07));
+      const topLimit = input.legal ? legalY - 2 : H - edge;
+      const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], W, H);
+      const source = masterCardBox(master.width, master.height);
+      const cardAspect = source.w / Math.max(1, source.h);
+      const cardH = Math.max(4, H - topY - rowEdge);
+      const wideStrip = W / H >= 6;
+      const cardW = Math.min(cardH * cardAspect, W * (wideStrip ? 0.22 : 0.46));
+      const logoX = rowEdge + cardW + gap;
+      let fittedLogoH = Math.max(4, Math.min(logoH, topLimit - topY));
+      let fittedLogoW = fittedLogoH * aspect;
+      const minHead = 36;
+      if (logoX + fittedLogoW + gap + minHead > W - rowEdge) {
+        fittedLogoW = Math.max(8, W - rowEdge - logoX - gap - minHead);
+        fittedLogoH = Math.max(4, fittedLogoW / aspect);
+      }
+      const rowLogo = { x: logoX, y: topY, w: fittedLogoW, h: fittedLogoH };
+      const rowAge = ageSeat(composition, input.ageW, input.ageH, null, W, topY, gap, H, rowLogo);
+      const headBeside = wideStrip;
+      const headX = headBeside ? logoX + fittedLogoW + gap : logoX;
+      const headY = headBeside ? topY : Math.max(topY, rowAge.y + input.ageH + 2);
+      const headW = Math.max(8, W - rowEdge - headX);
+      const headH = Math.max(4, topLimit - headY);
       return {
         composition,
-        margin,
-        marginRight: marginR,
-        marginBottom: marginB,
+        margin: rowEdge,
+        marginRight: rowEdge,
+        marginBottom: edge,
         gap,
-        logo: { x: marginL, y: topY, w: fittedLogoW, h: fittedLogoH },
-        age: { x: legalRight, y: input.legal ? legalY : topY },
-        text: { x: headX, y: topY, w: headW, h: topH },
+        logo: rowLogo,
+        age: rowAge,
+        text: { x: headX, y: headY, w: headW, h: headH },
         legal: input.legal ? {
-          x: marginL,
-          w: legalW,
+          x: rowEdge,
+          w: fullW,
           bottom: H - edge,
           minH: legalH,
-          maxH: fullLegal ? legalH : Math.max(legalH, textNeed),
+          maxH: legalH,
           fixedY: legalY,
           fixedH: legalH
         } : null
@@ -1279,6 +1295,23 @@ ${settings.model}`;
       const wanted = Math.max(headlineBlock(W, H, composition, input.headlineH), Math.round(H * 0.28));
       const beside = W / H < 1.7;
       const textH = Math.max(1, beside ? room : Math.min(room, wanted));
+      let headX = marginL;
+      let headY = textY2;
+      let headW = Math.max(8, colW);
+      let headH = textH;
+      if (input.ageW > 0 && input.ageH > 0) {
+        const ageBox = { x: age.x, y: age.y, w: input.ageW, h: input.ageH };
+        const hitsAge = headX < ageBox.x + ageBox.w - 1 && headX + headW > ageBox.x + 1 && headY < ageBox.y + ageBox.h - 1 && headY + headH > ageBox.y + 1;
+        if (hitsAge) {
+          const before = ageBox.x - gap - headX;
+          const below = ageBox.y + ageBox.h + Math.max(2, Math.round(gap * 0.5));
+          if (before >= 72) headW = before;
+          else if (below < headY + headH - 4) {
+            headH = Math.max(8, headY + headH - below);
+            headY = below;
+          }
+        }
+      }
       return {
         composition,
         margin,
@@ -1287,7 +1320,7 @@ ${settings.model}`;
         gap,
         logo,
         age,
-        text: { x: marginL, y: textY2, w: Math.max(8, colW), h: textH },
+        text: { x: headX, y: headY, w: headW, h: headH },
         legal: input.legal ? {
           x: marginL,
           w: fullW,
@@ -1314,16 +1347,13 @@ ${settings.model}`;
     };
   }
   function cardMetrics(plan, input) {
-    var _a, _b, _c;
+    var _a, _b;
     const W = Math.max(1, input.width);
     const H = Math.max(1, input.height);
     const legalH = plan.legal ? (_a = plan.legal.fixedH) != null ? _a : plan.legal.minH : 0;
     const legalY = plan.legal ? (_b = plan.legal.fixedY) != null ? _b : Math.max(0, plan.legal.bottom - legalH) : H;
     const legalBox = plan.legal ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, H - legalY)) } : null;
-    const age = ageSeat(plan.composition, input.ageW, input.ageH, legalBox, W, plan.text.y, plan.gap, H, {
-      right: (_c = plan.marginRight) != null ? _c : plan.margin,
-      top: plan.logo.y + (plan.logo.h - input.ageH) / 2
-    });
+    const age = plan.age;
     const blocks = [
       { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
       { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: plan.text.h },
@@ -1364,13 +1394,15 @@ ${settings.model}`;
   function planFrame(input, statedLegalPx = 0) {
     const W = Math.max(1, input.width);
     const H = Math.max(1, input.height);
-    if (aspectOf(W, H) === "strip") return layoutPlan(input, statedLegalPx, "row");
+    const ratio = W / H;
+    if (aspectOf(W, H) === "strip" || ratio >= ROW_RATIO) return layoutPlan(input, statedLegalPx, "row");
+    if (ratio > SPLIT_RATIO) return largerPlan(input, statedLegalPx, ["split"], true);
     const design = largerPlan(input, statedLegalPx, ["stack", "split"], false);
     if (H > W * 1.05 && cardMetrics(design, input).share >= 0.3) return design;
     return largerPlan(input, statedLegalPx, ["stack", "split"], true);
   }
   function achievableCard(input, statedLegalPx = 0) {
-    const modes = aspectOf(input.width, input.height) === "strip" ? ["row"] : ["stack", "split"];
+    const modes = compositionOf(input.width, input.height) === "stack" ? ["stack", "split"] : [compositionOf(input.width, input.height)];
     const plan = largerPlan(input, statedLegalPx, modes, aspectOf(input.width, input.height) !== "strip");
     const metrics = cardMetrics(plan, input);
     return __spreadProps(__spreadValues({}, metrics), { composition: plan.composition });
@@ -1579,12 +1611,11 @@ ${settings.model}`;
     const obstacles = blocks.filter((block) => block.slot === "logo" || block.slot === "headline" || block.slot === "subhead" || block.slot === "cta" || block.slot === "disclaimer" || block.slot === "age");
     let cell;
     if (composition === "row") {
-      const left = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
-      let x = left + gap;
-      if (age && age.x >= left - 1) x = Math.max(x, age.x + age.w + gap);
-      let bottom = height;
-      if (legal && legal.x + legal.w > x + 1) bottom = Math.min(bottom, legal.y);
-      cell = { x, y: 0, w: Math.max(1, width - x), h: Math.max(1, bottom) };
+      const inset = Math.max(4, Math.round(Math.min(8, height * 0.07)));
+      const right = Math.min(logo ? logo.x : width, head ? head.x : width);
+      const x = inset;
+      const bottom = height - Math.min(inset, 4);
+      cell = { x, y: inset, w: Math.max(1, right - inset - x), h: Math.max(1, bottom - inset) };
     } else if (composition === "split") {
       const column = Math.max(logo ? logo.x + logo.w : 0, head ? head.x + head.w : 0);
       const x = column + gap;
@@ -1615,6 +1646,14 @@ ${settings.model}`;
         subhead: { max: clamp(height * 0.2, 9), min: clamp(height * 0.11, 7) },
         cta: { max: clamp(height * 0.18, 9), min: clamp(height * 0.1, 7) },
         disclaimer: { max: clamp(height * 0.09, 6), min: 6 }
+      };
+    }
+    if (composition === "split") {
+      return {
+        headline: { max: clamp(height * 0.125, 18), min: clamp(height * 0.05, 14) },
+        subhead: { max: clamp(short * 0.055, 11), min: clamp(short * 0.026, 8) },
+        cta: { max: clamp(short * 0.045, 11), min: clamp(short * 0.024, 9) },
+        disclaimer: { max: clamp(short * 0.02, 7), min: clamp(short * 0.011, 6) }
       };
     }
     return {
@@ -1690,7 +1729,7 @@ ${settings.model}`;
       maxKb: args.maxKb,
       disclaimerMinPx,
       legalLetterPx: args.disclaimer === "required" && stated > 0 ? stated : void 0,
-      ageDigitPx: (_e = args.agePx) != null ? _e : stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0
+      ageDigitPx: args.agePx === null ? void 0 : (_e = args.agePx) != null ? _e : stated > 0 ? Math.round(stated * AGE_TO_LEGAL) : void 0
     };
   }
   var DIGITAL_CONTRACTORS = {
@@ -1883,7 +1922,7 @@ ${settings.model}`;
     motion({ channel: "dooh", id: "dooh-dbb-1440x720-5", title: "DBB 6\xD73 1440\xD7720 \xB7 5 \u0441", width: 1440, height: 720, durationSec: 5, disclaimer: "required", disclaimerPx: 20, agePx: 35, sizeLabel: "1440x720_5s", defaultOn: true, hint: "1440\xD7720, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px \u043F\u043E \u0441\u0442\u0440\u043E\u0447\u043D\u043E\u0439 \u0431\u0443\u043A\u0432\u0435, 18+ 35 px \u043F\u043E \u0446\u0438\u0444\u0440\u0435, \u043F\u043E\u043B\u0443\u0436\u0438\u0440\u043D\u044B\u0439 (\u0422\u0422-1 Russ)." }),
     motion({ channel: "dooh", id: "dooh-dbb-540x270", title: "DBB 6\xD73 540\xD7270", width: 540, height: 270, durationSec: 5, disclaimer: "required", disclaimerPx: 7, hint: "540\xD7270, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 7 px." }),
     motion({ channel: "dooh", id: "dooh-dbb-592x304", title: "DBB 6\xD73 592\xD7304", width: 592, height: 304, durationSec: 5, disclaimer: "required", disclaimerPx: 9, hint: "592\xD7304, 5 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 9 px." }),
-    motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
+    motion({ channel: "dooh", id: "dooh-dbb-720x360-5", title: "DBB 6\xD73 720\xD7360 \xB7 5 \u0441", width: 720, height: 360, durationSec: 5, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_5s", hint: "720\xD7360, 5 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI." }),
     motion({
       channel: "dooh",
       id: "dooh-dbb-1000x500",
@@ -1901,8 +1940,8 @@ ${settings.model}`;
       hint: "1000\xD7500, \u0437\u043D\u0430\u0447\u0438\u043C\u043E\u0435 \u043F\u043E\u043B\u0435 800\xD7400 \u043F\u043E \u0446\u0435\u043D\u0442\u0440\u0443: 100 px \u0441\u043B\u0435\u0432\u0430 \u0438 \u0441\u043F\u0440\u0430\u0432\u0430, 50 px \u0441\u0432\u0435\u0440\u0445\u0443 \u0438 \u0441\u043D\u0438\u0437\u0443. 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 12 px."
     }),
     motion({ channel: "dooh", id: "dooh-dbb-1440x720-10", title: "DBB 6\xD73 1440\xD7720 \xB7 10 \u0441", width: 1440, height: 720, durationSec: 10, disclaimer: "required", disclaimerPx: 20, sizeLabel: "1440x720_10s", hint: "1440\xD7720, 10 \u0441, H.264. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 20 px." }),
-    motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422 \u0441\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." }),
-    motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6\xD73 720\xD7360 \xB7 10 \u0441", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, sizeLabel: "720x360_10s", hint: "720\xD7360, 10 \u0441. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI. \u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440 30 px." })
+    motion({ channel: "dooh", id: "dooh-dbb-576x288", title: "DBB 6\xD73 576\xD7288", width: 576, height: 288, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, hint: "576\xD7288, 10 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0421\u0442\u0440\u043E\u043A\u0430 \u043F\u043E\u043C\u0435\u0447\u0435\u043D\u0430 \xAB\u043C\u043E\u0436\u043D\u043E \u043F\u0440\u043E\u043F\u0443\u0441\u0442\u0438\u0442\u044C\xBB." }),
+    motion({ channel: "dooh", id: "dooh-dbb-720x360-10", title: "DBB 6\xD73 720\xD7360 \xB7 10 \u0441", width: 720, height: 360, durationSec: 10, disclaimer: "required", disclaimerPx: 30, agePx: null, sizeLabel: "720x360_10s", hint: "720\xD7360, 10 \u0441. \u0412 \u0422\u0422_\u0426\u0438\u0444\u0440\u0430 \u043A\u043E\u043B\u043E\u043D\u043A\u0430 \xAB\u0414\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\xBB \u2014 30 px, \u0432\u044B\u0441\u043E\u0442\u044B \u0446\u0438\u0444\u0440\u044B 18+ \u0432 \u0441\u0442\u0440\u043E\u043A\u0435 \u043D\u0435\u0442. \u0412 \u0422\u0422 \u0442\u0430\u043A\u0436\u0435 AVI." })
   ];
   var PROGRAMMATIC = [
     [240, 400],
@@ -2402,6 +2441,13 @@ ${settings.model}`;
   var ART_BLOCKERS = ["logo", "headline", "subhead", "cta", "disclaimer"];
   function artRoomFor(blocks, frameW, frameH, pad) {
     const safe = safeRegion(frameW, frameH, pad);
+    if (isStripFrame(frameW, frameH) || frameW / Math.max(1, frameH) >= 2.2) {
+      const logo = blocks.find((block) => block.slot === "logo");
+      const head = blocks.find((block) => block.slot === "headline");
+      const inset = Math.max(4, Math.round(Math.min(8, frameH * 0.07)));
+      const right = Math.min(logo ? logo.x : frameW, head ? head.x : frameW);
+      return { x: inset, y: inset, w: Math.max(1, right - inset), h: Math.max(1, frameH - inset) };
+    }
     const blockers = blocks.filter((block) => ART_BLOCKERS.includes(block.slot));
     const rightEdge = blockers.reduce((edge, block) => Math.max(edge, block.x + block.w), safe.x);
     const rightW = safe.x + safe.w - rightEdge;
@@ -2493,6 +2539,9 @@ ${settings.model}`;
   function separatePair(a, b, frameW, frameH, pad) {
     var _a, _b;
     if (!blockingOverlap(a, b)) return null;
+    if (a.slot === "visual" && b.slot === "disclaimer" || a.slot === "disclaimer" && b.slot === "visual") {
+      if (isStripFrame(frameW, frameH) || frameW / Math.max(1, frameH) >= 2.2) return null;
+    }
     if (a.slot === "visual" || b.slot === "visual") {
       const visualIsA = a.slot === "visual";
       const visual = visualIsA ? a : b;
@@ -2516,54 +2565,32 @@ ${settings.model}`;
     }
     return moveA ? { a: pushed, b } : { a, b: pushed };
   }
-  function ageBesideLegal(ageW, ageH, legalY, frameW) {
-    const margin = Math.max(8, Math.round(frameW * 0.02));
-    return {
-      x: Math.max(0, frameW - margin - ageW),
-      y: Math.max(0, legalY - ageH - 4)
-    };
-  }
-  function ageSitsOnLegal(ageY, ageH, legalY) {
-    return ageY + ageH >= legalY - 8;
-  }
-  function legalRowSpot(block, legal, frameW) {
-    const spot = ageBesideLegal(block.w, block.h, legal.y, frameW);
-    return __spreadProps(__spreadValues({}, block), { x: spot.x, y: spot.y });
-  }
   function isStripFrame(frameW, frameH) {
     const ratio = frameW / Math.max(1, frameH);
     return frameH <= 120 || frameH <= 250 && ratio >= 4;
   }
   function placeBadge(block, obstacles, frameW, frameH) {
-    const fitted = fitInside(block, frameBox(frameW, frameH));
+    var _a;
+    const logo = obstacles.find((item) => item.slot === "logo");
     const legal = obstacles.find((item) => item.slot === "disclaimer");
-    const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "logo" || item.slot === "headline");
-    if (!isStripFrame(frameW, frameH)) {
-      const margin = Math.max(8, Math.round(frameW * 0.03));
-      const top = __spreadProps(__spreadValues({}, fitted), {
-        x: Math.max(0, frameW - margin - fitted.w),
-        y: Math.max(8, Math.round(frameH * 0.045))
+    const art = obstacles.filter((item) => item.slot === "visual" || item.slot === "headline");
+    const gap = Math.max(4, Math.round(((_a = logo == null ? void 0 : logo.h) != null ? _a : 8) * 0.35));
+    const fits = (spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5 && art.every((item) => !intersects(spot, item)) && (!legal || !intersects(spot, legal)) && (!logo || !intersects(spot, logo));
+    if (logo) {
+      const wideStrip = isStripFrame(frameW, frameH) && frameW / Math.max(1, frameH) >= 6;
+      const beside = __spreadProps(__spreadValues({}, block), {
+        x: logo.x + logo.w + gap,
+        y: logo.y + Math.max(0, (logo.h - block.h) / 2)
       });
-      const inside2 = top.x >= -0.5 && top.y >= -0.5 && top.x + top.w <= frameW + 0.5 && top.y + top.h <= frameH + 0.5;
-      if (inside2 && art.every((item) => !intersects(top, item))) return top;
+      const under = __spreadProps(__spreadValues({}, block), {
+        x: logo.x,
+        y: logo.y + logo.h + Math.max(2, Math.round(gap * 0.4))
+      });
+      if (!wideStrip && fits(beside)) return beside;
+      if (fits(under)) return under;
+      if (fits(beside)) return beside;
     }
-    if (legal) {
-      const beside = legalRowSpot(fitted, legal, frameW);
-      const inside2 = beside.x >= -0.5 && beside.y >= -0.5 && beside.x + beside.w <= frameW + 0.5 && beside.y + beside.h <= frameH + 0.5;
-      if (inside2 && art.every((item) => !intersects(beside, item))) return beside;
-    }
-    const spots = [
-      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: 0 }),
-      __spreadProps(__spreadValues({}, fitted), { x: Math.max(0, frameW - fitted.w), y: Math.max(0, frameH - fitted.h) }),
-      fitted,
-      __spreadProps(__spreadValues({}, fitted), { x: 0, y: 0 }),
-      __spreadProps(__spreadValues({}, fitted), { x: 0, y: Math.max(0, frameH - fitted.h) })
-    ];
-    const inside = spots.filter((spot) => spot.x >= -0.5 && spot.y >= -0.5 && spot.x + spot.w <= frameW + 0.5 && spot.y + spot.h <= frameH + 0.5);
-    const free = inside.find((spot) => obstacles.every((item) => !intersects(spot, item)));
-    if (free) return free;
-    const offArt = inside.find((spot) => art.every((item) => !intersects(spot, item)));
-    return offArt != null ? offArt : fitted;
+    return fitInside(block, frameBox(frameW, frameH));
   }
   function settleBlocks(blocks, frameW, frameH, pad) {
     const room = artRoomFor(blocks, frameW, frameH, pad);
@@ -2802,25 +2829,34 @@ ${settings.model}`;
     if (format.adLabel) parts.push(format.adLabel);
     return parts.join(" ");
   }
+  function pixelSize(format) {
+    return `${format.widthPx}x${format.heightPx}`;
+  }
   function filesFor(format, campaign, contractor) {
     const name = sanitizeFilePart(campaign);
-    const size = sanitizeFilePart(format.sizeLabel);
     if (format.channel === "ooh") {
+      const size2 = sanitizeFilePart(format.sizeLabel);
       return [
-        { folder: size, filename: `${size}_${name}_jpg.jpg`, kind: "preview-jpg" },
         {
-          folder: size,
-          filename: `${size}_${name}_tiff.tiff`,
+          folder: size2,
+          filename: `${size2}_${name}_jpg`,
+          kind: "preview-jpg",
+          note: "Preview. Figma \u043E\u0442\u0434\u0430\u0451\u0442 \u044D\u0442\u043E\u0442 \u043A\u0430\u0434\u0440 \u043A\u0430\u043A JPG. \u041F\u043B\u0430\u0433\u0438\u043D \u0444\u0430\u0439\u043B \u043D\u0430 \u0434\u0438\u0441\u043A \u043D\u0435 \u043F\u0438\u0448\u0435\u0442."
+        },
+        {
+          folder: size2,
+          filename: `${size2}_${name}_tiff`,
           kind: "print-tiff",
-          note: "\u0422\u043E\u0442 \u0436\u0435 \u043A\u0430\u0434\u0440. Figma \u043E\u0442\u0434\u0430\u0451\u0442 JPG. \u041D\u0430\u0441\u0442\u043E\u044F\u0449\u0438\u0439 TIFF \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
+          note: "\u0418\u043C\u044F \u0434\u043B\u044F TIFF, \u043A\u043E\u0442\u043E\u0440\u044B\u0439 \u0441\u043E\u0445\u0440\u0430\u043D\u044F\u044E\u0442 \u0438\u0437 Figma \u0441 \u044D\u0442\u043E\u0433\u043E \u0436\u0435 \u043A\u0430\u0434\u0440\u0430. \u041F\u043B\u0430\u0433\u0438\u043D \u0431\u0430\u0439\u0442\u044B TIFF \u043D\u0435 \u043F\u0438\u0448\u0435\u0442. \u0418\u0437 JPG \u0435\u0433\u043E \u0441\u043E\u0431\u0438\u0440\u0430\u0435\u0442 node scripts/convert-delivery.mjs."
         }
       ];
     }
     if (format.channel === "dooh") {
+      const size2 = pixelSize(format);
       return [
         {
-          folder: size,
-          filename: `${size}_${name}_mp4.mp4`,
+          folder: size2,
+          filename: `${size2}_${name}_mp4`,
           kind: "dooh-mp4",
           note: deliveryNote(
             format,
@@ -2830,10 +2866,11 @@ ${settings.model}`;
       ];
     }
     if (format.channel === "ai") {
+      const size2 = pixelSize(format);
       return [
         {
-          folder: size,
-          filename: `${size}_${name}_mp4.mp4`,
+          folder: size2,
+          filename: `${size2}_${name}_mp4.mp4`,
           kind: "ai-mp4",
           note: deliveryNote(
             format,
@@ -2843,12 +2880,13 @@ ${settings.model}`;
       ];
     }
     const owner = sanitizeFilePart(format.contractor || contractor);
+    const size = pixelSize(format);
     const base = sourceNote(format);
     const note = deliveryNote(format, base).trim();
     return [
       {
         folder: owner,
-        filename: `${owner}_${size}.${format.fileKind}`,
+        filename: `${owner}_${size}`,
         kind: "digital",
         note: note || void 0
       }
@@ -2857,7 +2895,7 @@ ${settings.model}`;
   function layerNameFor(files) {
     var _a;
     const primary = (_a = files.find((file) => file.kind !== "print-tiff")) != null ? _a : files[0];
-    return primary.filename.replace(/\.[^.]+$/, "");
+    return primary.filename.replace(/\.(jpg|jpeg|png|tif|tiff|mp4|svg|webp|gif|html)$/i, "");
   }
 
   // src/shared/aiFilm.ts
@@ -6089,7 +6127,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
   }
   var TEXT_ROLES = ["headline", "subhead", "cta"];
   function composeFrame(frame, format, pending2, age, photo, masterW, masterH, warnings) {
-    var _a, _b, _c, _d, _e;
+    var _a, _b, _c, _d;
     const W = format.widthPx;
     const H = format.heightPx;
     const logos = pending2.filter((item) => item.role === "logo" && !isLogoMark(item.node.name));
@@ -6131,22 +6169,9 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
         }
       });
     }
-    const lineY = plan.logo.y + plan.logo.h / 2;
-    let cursorRight = W - plan.marginRight;
     for (const item of marks) {
       try {
-        if (plan.composition !== "row") {
-          item.node.visible = false;
-          settled.add(item.node);
-          continue;
-        }
-        const size = plan.logo.h * 0.85;
-        const k = size / Math.max(1, Math.max(item.box.w, item.box.h));
-        scaleLayer(item.node, k);
-        const box = boxOf(item.node, frame);
-        moveBoxTo(item.node, frame, cursorRight - box.w, lineY - box.h / 2);
-        cursorRight -= box.w + plan.gap * 0.6;
-        tag(item.node, "logo", box.w, box.h);
+        item.node.visible = false;
         settled.add(item.node);
       } catch (error) {
         fail(item, error);
@@ -6154,40 +6179,15 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
     }
     if (age) {
       frame.appendChild(age);
-      if (plan.composition === "row") {
-        age.x = plan.age.x;
-        age.y = plan.age.y;
-      } else {
-        age.x = W - plan.marginRight - age.width;
-        age.y = lineY - age.height / 2;
-      }
+      age.x = plan.age.x;
+      age.y = plan.age.y;
     }
-    const ageOnTop = age != null && plan.composition !== "row";
-    const legalZone = plan.legal && age && !ageOnTop && plan.legal.w > plan.text.w * 1.5 ? __spreadProps(__spreadValues({}, plan.legal), { w: Math.max(4, plan.legal.w - age.width - plan.gap) }) : plan.legal;
+    const legalZone = plan.legal;
     const text = placeTexts(pending2, plan.text, limits, false, settled, format, warnings);
     let legal = null;
     if (legalZone) {
       legal = createDisclaimer(legalZone, format, withLegalFloor(limits.disclaimer, format), text.size, photo);
       frame.appendChild(legal);
-    }
-    if (age && plan.composition === "row" && marks.length === 0 && legal) {
-      const spot = ageSeat(plan.composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, W, legal.y, plan.gap, H);
-      age.x = spot.x;
-      age.y = spot.y;
-    } else if (age && marks.length === 0) {
-      const spot = ageSeat(
-        plan.composition,
-        age.width,
-        age.height,
-        legal ? { x: legal.x, y: legal.y, w: legal.width } : null,
-        W,
-        plan.text.y,
-        plan.gap,
-        H,
-        { right: (_d = plan.marginRight) != null ? _d : plan.margin, top: plan.logo.y + (plan.logo.h - age.height) / 2 }
-      );
-      age.x = spot.x;
-      age.y = spot.y;
     }
     const visuals = pending2.filter((item) => item.role === "visual" && !settled.has(item.node));
     if (visuals.length > 0) {
@@ -6222,7 +6222,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
         const placed = placeLayer(item.box, masterW, masterH, W, H, !item.plate, item.plate ? 0 : format.safePx);
         placeScaled(item, frame, placed);
         if (item.plate) item.node.setPluginData("plate", "1");
-        const slot = (_e = item.role) != null ? _e : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
+        const slot = (_d = item.role) != null ? _d : item.plate ? hasImage(item.node) ? "visual" : "bg" : null;
         if (slot) tag(item.node, slot, item.node.width, item.node.height);
       } catch (error) {
         fail(item, error);
@@ -6461,7 +6461,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
     const wrap = figma.createFrame();
     wrap.name = "disclaimer";
     wrap.clipsContent = true;
-    wrap.fills = photo ? [{ type: "SOLID", color: hexColor2(BRAND_COLORS.blueDark), opacity: 0.6 }] : [];
+    wrap.fills = photo ? [{ type: "SOLID", color: hexColor2(BRAND_COLORS.blueDark) }] : [];
     const text = figma.createText();
     text.name = "disclaimer-text";
     text.fontName = uiFont("Regular");
@@ -6532,18 +6532,21 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
   }
   function seatAgeOnLegal(frame) {
     const age = frame.children.find((child) => child.name === "age-mark");
-    const legal = frame.children.find((child) => child.getPluginData("slot") === "disclaimer" && child.type === "FRAME");
-    if (!age || !legal) return;
-    const composition = storedComposition(frame);
-    if (composition === "row") {
-      const spot = ageSeat(composition, age.width, age.height, { x: legal.x, y: legal.y, w: legal.width }, frame.width, legal.y, 8, frame.height);
-      moveBoxTo(age, frame, spot.x, spot.y);
-      return;
-    }
     const logo = frame.children.find((child) => child.getPluginData("slot") === "logo");
-    const margin = logo ? Math.max(0, logo.x) : Math.max(8, Math.round(frame.width * 0.03));
-    const y = logo ? logo.y + (logo.height - age.height) / 2 : Math.max(8, Math.round(frame.height * 0.045));
-    moveBoxTo(age, frame, Math.max(0, frame.width - margin - age.width), Math.max(0, y));
+    if (!age || !logo || !("width" in age) || !("height" in logo)) return;
+    const composition = storedComposition(frame);
+    const spot = ageSeat(
+      composition,
+      age.width,
+      age.height,
+      null,
+      frame.width,
+      logo.y,
+      Math.max(4, Math.round(logo.height * 0.35)),
+      frame.height,
+      { x: logo.x, y: logo.y, w: logo.width, h: logo.height }
+    );
+    moveBoxTo(age, frame, spot.x, spot.y);
   }
   function holdCardToCeiling(frame, format) {
     var _a, _b, _c, _d;
@@ -6616,7 +6619,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
         const lim = slot === "subhead" || slot === "cta" ? limits[slot] : limits.headline;
         if (node.type === "TEXT") {
           try {
-            fitKeepingStyle(node, plan.text.w, budget, lim.max, Math.min(lim.min, lim.max));
+            fitKeepingStyle(node, plan.text.w, budget, lim.max, 1);
           } catch (e) {
           }
           node.textAutoResize = "HEIGHT";
@@ -6625,10 +6628,11 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
           while (node.height > budget + 0.5 && guard < 48) {
             guard += 1;
             if (node.fontSize === figma.mixed) break;
-            const next = Math.max(4, node.fontSize - 1);
+            const next = Math.max(1, node.fontSize - 1);
             if (next >= node.fontSize) break;
             node.fontSize = next;
           }
+          if (node.height > budget + 1) scaleLayer(node, budget / Math.max(1, node.height));
           const fits = node.height <= budget + 1;
           tag(node, slot || "headline", Math.max(4, plan.text.w), fits ? Math.max(node.height, budget) : budget);
         } else {
@@ -6654,6 +6658,32 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
         packLegalBand(wrap, format);
         tag(wrap, "disclaimer", wrap.width, wrap.height);
       }
+    }
+    if (age && logos.length > 0) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const node of logos) {
+        const box = boxOf(node, frame);
+        minX = Math.min(minX, box.x);
+        minY = Math.min(minY, box.y);
+        maxX = Math.max(maxX, box.x + box.w);
+        maxY = Math.max(maxY, box.y + box.h);
+      }
+      const logoBox = { x: minX, y: minY, w: Math.max(1, maxX - minX), h: Math.max(1, maxY - minY) };
+      const spot = ageSeat(
+        plan.composition,
+        age.width,
+        age.height,
+        null,
+        frame.width,
+        logoBox.y,
+        Math.max(4, Math.round(logoBox.h * 0.35)),
+        frame.height,
+        logoBox
+      );
+      moveBoxTo(age, frame, spot.x, spot.y);
     }
   }
   function packLegalBand(wrap, format) {
@@ -7249,20 +7279,17 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
     const ageTextNode = frame.findOne((node) => node.type === "TEXT" && node.name === "age-mark");
     const ageBadge = frame.children.find((child) => child.getPluginData("slot") === "age" || child.name === "age-mark");
     const legalBar = (_e = childBySlot(frame, "disclaimer")) != null ? _e : legalNodes[0];
-    if (ageBadge && legalBar && compositionNow === "row") {
-      const beside = legalBar.x + legalBar.width + 8 + ageBadge.width <= frame.width - 2;
-      if (beside && !ageSitsOnLegal(ageBadge.y, ageBadge.height, legalBar.y)) {
-        fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u043D\u0430 \u0441\u0442\u0440\u043E\u043A\u0435 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440\u0430", ageBadge);
+    const logoForAge = childBySlot(frame, "logo");
+    if (ageBadge && logoForAge) {
+      const beside = ageBadge.x + 1 >= logoForAge.x + logoForAge.width;
+      const under = Math.abs(ageBadge.x - logoForAge.x) <= 4 && ageBadge.y + 1 >= logoForAge.y + logoForAge.height;
+      const onLogoLine = Math.abs(ageBadge.y + ageBadge.height / 2 - (logoForAge.y + logoForAge.height / 2)) <= logoForAge.height;
+      if (compositionNow === "row") {
+        if (!beside && !under) fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u0443 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430", ageBadge);
+        if (legalBar && ageBadge.y + ageBadge.height > legalBar.y + 2) fail("18+ \u0437\u0430\u0435\u0445\u0430\u043B \u043D\u0430 \u0434\u0438\u0441\u043A\u043B\u0435\u0439\u043C\u0435\u0440", ageBadge);
+      } else if (!(beside && onLogoLine)) {
+        fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u0441\u043F\u0440\u0430\u0432\u0430 \u043E\u0442 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u0430", ageBadge);
       }
-      if (!beside && ageBadge.x + ageBadge.width < frame.width * 0.75) {
-        fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u0441\u043F\u0440\u0430\u0432\u0430 \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0435\u0439 \u0441\u0442\u0440\u043E\u043A\u0435", ageBadge);
-      }
-    }
-    if (ageBadge && compositionNow !== "row") {
-      const logo2 = childBySlot(frame, "logo");
-      const topLimit = logo2 ? logo2.y + logo2.height + ageBadge.height : frame.height * 0.22;
-      if (ageBadge.y > topLimit) fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0435\u0439 \u0441\u0442\u0440\u043E\u043A\u0435 \u0441 \u043B\u043E\u0433\u043E\u0442\u0438\u043F\u043E\u043C", ageBadge);
-      if (ageBadge.x + ageBadge.width < frame.width * 0.75) fail("18+ \u0441\u0442\u043E\u0438\u0442 \u043D\u0435 \u0441\u043F\u0440\u0430\u0432\u0430 \u043D\u0430 \u0432\u0435\u0440\u0445\u043D\u0435\u0439 \u0441\u0442\u0440\u043E\u043A\u0435", ageBadge);
     }
     if (spec.disclaimer === "required" && legalBar) {
       const leftLimit = Math.max(pad.left + 16, frame.width * 0.16);
@@ -7293,7 +7320,7 @@ Seedance: \u0441\u043B\u043E\u0439 \xABSeedance\xBB \u2014 \u0437\u0430\u043B\u0
     for (const message of readingOrderIssues(sizes)) warn(message);
     for (const message of overlaps(frame)) warn(message.text, message.node);
     const logo = childBySlot(frame, "logo");
-    if (logo && logo.x > Math.max(pad.left, 8) + logo.height * 1.5) {
+    if (logo && compositionNow !== "row" && logo.x > Math.max(pad.left, 8) + logo.height * 1.5) {
       fail("\u041B\u043E\u0433\u043E\u0442\u0438\u043F \u043D\u0435 \u0443 \u043B\u0435\u0432\u043E\u0433\u043E \u043A\u0440\u0430\u044F: \u0441\u0435\u0442\u043A\u0430 \u0431\u0440\u0435\u043D\u0434\u0431\u0443\u043A\u0430 \u0434\u0435\u0440\u0436\u0438\u0442 \u0435\u0433\u043E \u0441\u043B\u0435\u0432\u0430, \u043E\u0442\u0441\u0442\u0443\u043F \u0440\u0430\u0432\u0435\u043D \u0432\u044B\u0441\u043E\u0442\u0435 \u0437\u043D\u0430\u043A\u0430", logo);
     }
     const headline = childBySlot(frame, "headline");

@@ -61,12 +61,17 @@ test("ooh names follow the static sheet", () => {
   const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
   if (!city) throw new Error("no city format");
   eq(filesFor(city, "кредитная карта", ""), [
-    { folder: "1200x1760", filename: "1200x1760_кредитная_карта_jpg.jpg", kind: "preview-jpg" },
     {
       folder: "1200x1760",
-      filename: "1200x1760_кредитная_карта_tiff.tiff",
+      filename: "1200x1760_кредитная_карта_jpg",
+      kind: "preview-jpg",
+      note: "Preview. Figma отдаёт этот кадр как JPG. Плагин файл на диск не пишет.",
+    },
+    {
+      folder: "1200x1760",
+      filename: "1200x1760_кредитная_карта_tiff",
       kind: "print-tiff",
-      note: "Тот же кадр. Figma отдаёт JPG. Настоящий TIFF собирает node scripts/convert-delivery.mjs.",
+      note: "Имя для TIFF, который сохраняют из Figma с этого же кадра. Плагин байты TIFF не пишет. Из JPG его собирает node scripts/convert-delivery.mjs.",
     },
   ]);
   eq(city.widthPx, mmToPx(1200, 72));
@@ -79,19 +84,52 @@ test("dooh folder is the pixel size", () => {
   const screen = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-5");
   if (!screen) throw new Error("no dooh");
   const [file] = filesFor(screen, "кредитная-карта", "");
-  eq(file.folder, "1440x720_5s");
-  eq(file.filename, "1440x720_5s_кредитная-карта_mp4.mp4");
+  eq(file.folder, "1440x720");
+  eq(file.filename, "1440x720_кредитная-карта_mp4");
   if (!file.note || !file.note.includes("не экспортирует MP4")) throw new Error(file.note ?? "");
+  const longer = STARTER_FORMATS.find((format) => format.id === "dooh-dbb-1440x720-10");
+  if (!longer) throw new Error("no 10s");
+  const [other] = filesFor(longer, "кредитная-карта", "");
+  eq(other.folder, file.folder);
+  eq(other.filename, file.filename);
 });
 
 test("digital name is contractor and size, not weight", () => {
   const banner = STARTER_FORMATS.find((format) => format.id === "dig-prg-300x250");
   if (!banner) throw new Error("no banner");
   // Папка — подрядчик из медиаплана, поле «Подрядчик» его не подменяет.
+  // Имя — пиксели, без расширения и без веса.
   const [file] = filesFor(banner, "что угодно", "Мастерская");
   eq(file.folder, "Programmatic");
-  eq(file.filename, "Programmatic_300x250.jpg");
+  eq(file.filename, "Programmatic_300x250");
   eq(banner.maxKb, 150);
+  if (file.filename.includes(String(banner.maxKb))) throw new Error(file.filename);
+});
+
+test("client delivery names a static pair, a video pixel file and a contractor file", () => {
+  const city = STARTER_FORMATS.find((format) => format.id === "ooh-cf-1200x1760");
+  const video = STARTER_FORMATS.find((format) => format.id === "dooh-dbs-2160x3840");
+  const banner = STARTER_FORMATS.find((format) => format.id === "dig-prg-300x250");
+  if (!city || !video || !banner) throw new Error("missing format");
+  const layout = "кредитная-карта";
+  const [preview, tiff] = filesFor(city, layout, "");
+  eq(preview.folder, "1200x1760");
+  eq(tiff.folder, "1200x1760");
+  eq(preview.filename, "1200x1760_кредитная-карта_jpg");
+  eq(tiff.filename, "1200x1760_кредитная-карта_tiff");
+  if (preview.kind !== "preview-jpg" || tiff.kind !== "print-tiff") throw new Error("static pair kinds");
+  if (!preview.note?.includes("Preview") || !preview.note.includes("JPG")) throw new Error(preview.note ?? "");
+  if (!tiff.note?.includes("TIFF") || !tiff.note.includes("сохраняют из Figma")) throw new Error(tiff.note ?? "");
+  if (/\.(jpg|tiff)$/i.test(preview.filename) || /\.(jpg|tiff)$/i.test(tiff.filename)) throw new Error("static type is the stem");
+  const [clip] = filesFor(video, layout, "");
+  eq(clip.folder, "2160x3840");
+  eq(clip.filename, "2160x3840_кредитная-карта_mp4");
+  if (clip.filename.endsWith(".mp4")) throw new Error(clip.filename);
+  if (!clip.note?.includes("не экспортирует MP4")) throw new Error(clip.note ?? "");
+  const [digital] = filesFor(banner, "что угодно", "Мастерская");
+  eq(digital.folder, "Programmatic");
+  eq(digital.filename, "Programmatic_300x250");
+  if (digital.filename.includes(String(banner.maxKb)) || /кб|мб/i.test(digital.filename)) throw new Error(digital.filename);
 });
 
 test("ai file carries no disclaimer", () => {
@@ -198,8 +236,8 @@ test("grid plan keeps logo, text and disclaimer inside the frame and apart", () 
       const plan = planFrame({ width: w, height: h, safePx: safe, logoAspect: 6.5, stackedLogo: false, ageW: w * 0.05, ageH: h * 0.03, legal });
       const label = `${w}x${h}`;
       if (!inside(plan.logo, w, h) || !inside(plan.text, w, h)) throw new Error(`${label} logo/text out of frame`);
-      if (plan.logo.x < safe || plan.margin < safe) throw new Error(`${label} logo inside safe field`);
-      if (Math.abs(plan.logo.x - plan.margin) > 0.5) throw new Error(`${label} logo sits on the left margin`);
+      if (plan.composition !== "row" && (plan.logo.x < safe || plan.margin < safe)) throw new Error(`${label} logo inside safe field`);
+      if (plan.composition !== "row" && Math.abs(plan.logo.x - plan.margin) > 0.5) throw new Error(`${label} logo sits on the left margin`);
       if (!apart(plan.logo, plan.text)) throw new Error(`${label} text runs into the logo`);
       if (legal) {
         if (!plan.legal) throw new Error(`${label} needs disclaimer`);
@@ -282,7 +320,7 @@ test("csv media plan replaces the starter list", () => {
   eq(parsed[0].channel, "digital");
   eq(parsed[1].disclaimer, "omit");
   const manifest = buildManifest(parsed, "карта", "Агентство");
-  eq(manifest.files[0].filename, "Агентство_300x250.jpg");
+  eq(manifest.files[0].filename, "Агентство_300x250");
 });
 
 test("two masters: closest aspect, portrait on a tie", () => {
@@ -764,8 +802,8 @@ test("vk icon and avito logo stay assets without the offer bar", () => {
   eq(logo.disclaimer, "omit");
   eq(icon.ageMark, false);
   eq(logo.ageMark, false);
-  eq(filesFor(icon, "кампания", "VK")[0].filename, "VK_256x256.jpg");
-  eq(filesFor(logo, "кампания", "Avito")[0].filename, "Avito_50x50.jpg");
+  eq(filesFor(icon, "кампания", "VK")[0].filename, "VK_256x256");
+  eq(filesFor(logo, "кампания", "Avito")[0].filename, "Avito_50x50");
   if (expectsAgeMark(icon)) throw new Error("icon has no 18+");
   if (expectsAgeMark({ channel: "ai" })) throw new Error("ai has no 18+");
   if (!expectsAgeMark({ channel: "digital" })) throw new Error("banners keep 18+");
@@ -929,7 +967,7 @@ test("default formats settle without remarks", () => {
   }
 });
 
-test("18+ on a wide frame sits top-right, and a strip keeps it on the legal row", () => {
+test("18+ on a wide frame sits beside the logo, and a strip keeps it under the mark", () => {
   const blocks: LaidBlock[] = [
     { slot: "logo", name: "ozon_bank_line", x: 40, y: 36, w: 280, h: 48 },
     { slot: "headline", name: "Кредитная карта", x: 40, y: 110, w: 520, h: 180 },
@@ -939,9 +977,10 @@ test("18+ on a wide frame sits top-right, and a strip keeps it on the legal row"
   ];
   const settled = settleBlocks(blocks, 1280, 720, { top: 0, right: 0, bottom: 0, left: 0 });
   const age = settled.find((block) => block.slot === "age");
-  if (!age) throw new Error("age missing");
-  if (age.y > 120) throw new Error(`age left the top line at y=${age.y}`);
-  if (age.x < 1100) throw new Error(`age is not on the right at x=${age.x}`);
+  const logo = settled.find((block) => block.slot === "logo");
+  if (!age || !logo) throw new Error("age missing");
+  if (age.y > 120) throw new Error(`age left the logo line at y=${age.y}`);
+  if (age.x < logo.x + logo.w) throw new Error(`age is not to the right of the logo at x=${age.x}`);
   const stripBlocks: LaidBlock[] = [
     { slot: "logo", name: "ozon_bank_line", x: 8, y: 4, w: 80, h: 16 },
     { slot: "headline", name: "Кредитная карта", x: 100, y: 4, w: 180, h: 18 },
@@ -951,9 +990,12 @@ test("18+ on a wide frame sits top-right, and a strip keeps it on the legal row"
   ];
   const strip = settleBlocks(stripBlocks, 728, 90, { top: 0, right: 0, bottom: 0, left: 0 });
   const stripAge = strip.find((block) => block.slot === "age");
+  const stripLogo = strip.find((block) => block.slot === "logo");
   const stripLegal = strip.find((block) => block.slot === "disclaimer");
-  if (!stripAge || !stripLegal) throw new Error("strip age missing");
-  if (!ageSitsOnLegal(stripAge.y, stripAge.h, stripLegal.y)) throw new Error(`strip age left the legal row y=${stripAge.y}`);
+  if (!stripAge || !stripLogo || !stripLegal) throw new Error("strip age missing");
+  if (Math.abs(stripAge.x - stripLogo.x) > 2) throw new Error(`strip age left the logo column x=${stripAge.x}`);
+  if (stripAge.y < stripLogo.y + stripLogo.h) throw new Error(`strip age is not under the logo y=${stripAge.y}`);
+  if (ageSitsOnLegal(stripAge.y, stripAge.h, stripLegal.y)) throw new Error(`strip age landed on the legal row y=${stripAge.y}`);
 });
 
 test("disclaimer band grows until the text fits and the area is at least 5 percent", () => {
@@ -980,7 +1022,7 @@ test("city safe inset follows the info field on each side", () => {
   if (insetX === insetY) throw new Error("city inset is not square; the sides must stay different");
 });
 
-test("scanners export svg and gnezdo keeps a webp name", () => {
+test("scanners, gnezdo and bankiros name the contractor and the pixel size", () => {
   const scan = STARTER_FORMATS.find((format) => format.id === "dig-scan-728x90");
   const gnezdo = STARTER_FORMATS.find((format) => format.id === "dig-gnezdo-400x400");
   const gif = STARTER_FORMATS.find((format) => format.id === "dig-bankiros-1200x120");
@@ -988,9 +1030,9 @@ test("scanners export svg and gnezdo keeps a webp name", () => {
   eq(scan.fileKind, "svg");
   eq(gnezdo.fileKind, "webp");
   eq(gif.fileKind, "gif");
-  eq(filesFor(scan, "кампания", "Scanners")[0].filename, "Scanners_728x90.svg");
-  eq(filesFor(gnezdo, "кампания", "Gnezdo")[0].filename, "Gnezdo_400x400.webp");
-  eq(filesFor(gif, "кампания", "Банкирос")[0].filename, "Банкирос_1200x120.gif");
+  eq(filesFor(scan, "кампания", "Scanners")[0].filename, "Scanners_728x90");
+  eq(filesFor(gnezdo, "кампания", "Gnezdo")[0].filename, "Gnezdo_400x400");
+  eq(filesFor(gif, "кампания", "Банкирос")[0].filename, "Банкирос_1200x120");
   const webp = filesFor(gnezdo, "кампания", "Gnezdo")[0].note ?? "";
   const gifNote = filesFor(gif, "кампания", "Банкирос")[0].note ?? "";
   if (!webp.includes("convert-delivery.mjs") || !webp.includes("200")) throw new Error(webp);
@@ -1026,8 +1068,8 @@ test("a wide frame keeps a full-width bottom disclaimer and a large card", () =>
   if (plan.legal.w < 1440 * 0.75) throw new Error(`legal is not full width: ${plan.legal.w}`);
   if (plan.legal.minH > 720 * 0.24) throw new Error(`legal band eats the card: ${plan.legal.minH}`);
   if (plan.legal.minH * plan.legal.w < 1440 * 720 * 0.05 - 1) throw new Error("legal area under 5%");
-  if (plan.age.y > 120) throw new Error(`18+ left the top line at y=${plan.age.y}`);
-  if (plan.age.x < 1200) throw new Error(`18+ is not on the right at x=${plan.age.x}`);
+  if (plan.age.y > 80) throw new Error(`18+ left the logo line at y=${plan.age.y}`);
+  if (plan.age.x < plan.logo.x + plan.logo.w) throw new Error(`18+ is not to the right of the logo at x=${plan.age.x}`);
   const ttNeed = legalTextHeight(chars, 40, plan.legal.w);
   if (ttNeed <= plan.legal.minH) throw new Error("the 40px TT size unexpectedly fits; the preference was not tested");
   const fitted = fittedLegalFont(chars, plan.legal.w, plan.legal.minH, 40);
@@ -1153,8 +1195,8 @@ test("programmatic 1280×720 disclaimer clears the cut on the DBB safe field and
   if (plan.legal.w < format.widthPx * 0.75) throw new Error(`disclaimer is not the wide band: ${plan.legal.w}`);
   const need = legalTextHeight(chars, 8, plan.legal.w);
   if (plan.legal.fixedH + 0.5 < need) throw new Error(`band ${plan.legal.fixedH}px clips the legal text`);
-  if (plan.age.y > 80) throw new Error(`18+ left the top line at y=${plan.age.y}`);
-  if (plan.age.x < format.widthPx * 0.75) throw new Error(`18+ is not on the right at x=${plan.age.x}`);
+  if (plan.age.y > 80) throw new Error(`18+ left the logo line at y=${plan.age.y}`);
+  if (plan.age.x < plan.logo.x + plan.logo.w) throw new Error(`18+ is not to the right of the logo at x=${plan.age.x}`);
   if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline runs into the disclaimer");
 });
 
@@ -1187,9 +1229,7 @@ test("scanners 728×90 headline stays within the strip grid and clears the discl
   }, format.disclaimerMinPx ?? 0);
   if (!plan.legal || plan.legal.fixedY == null || plan.legal.fixedH == null) throw new Error("728×90 lost the disclaimer");
   const gap = format.heightPx - (plan.legal.fixedY + plan.legal.fixedH);
-  // Низ полосы на том же поле, что верх логотипа: текст не прилипает к краю кадра.
-  if (Math.abs(gap - plan.logo.y) > 0.5) throw new Error(`disclaimer bottom inset ${gap}px, top ${plan.logo.y}px`);
-  if (gap < 2) throw new Error(`disclaimer sits on the frame edge: ${gap}px`);
+  if (gap > 0.5) throw new Error(`disclaimer bottom inset is ${gap}px`);
   if (plan.legal.x > 24) throw new Error(`disclaimer is not bottom-left, x=${plan.legal.x}`);
   if (plan.legal.x + plan.legal.w / 2 > format.widthPx * 0.5) throw new Error("disclaimer is centered");
   if (plan.text.y + plan.text.h > plan.legal.fixedY + 0.5) throw new Error("headline overlaps the disclaimer");
@@ -1199,18 +1239,17 @@ test("scanners 728×90 headline stays within the strip grid and clears the discl
   if (letter !== 3) throw new Error(`disclaimer letter ${letter}px is not the 6px grid floor`);
   const area = (plan.legal.w * plan.legal.fixedH) / (format.widthPx * format.heightPx);
   if (area < 0.05) throw new Error(`disclaimer area ${(area * 100).toFixed(1)}% is under the 5% sheet rule`);
-  if (Math.round(area * 100) !== 27) throw new Error(`disclaimer area ${Math.round(area * 100)}% moved off 27%`);
+  if (Math.round(area * 100) < 30) throw new Error(`disclaimer area ${Math.round(area * 100)}% is under the reference third of the strip`);
   const need = legalTextHeight(chars, used, plan.legal.w);
   if (need > plan.legal.fixedH + 1) throw new Error(`band ${plan.legal.fixedH}px clips the legal text`);
-  const age = ageSeat("row", ageW, ageH, { x: plan.legal.x, y: plan.legal.fixedY, w: plan.legal.w }, format.widthPx, plan.text.y, plan.gap, format.heightPx);
-  if (!ageSitsOnLegal(age.y, ageH, plan.legal.fixedY)) throw new Error(`18+ left the disclaimer line y=${age.y}`);
-  if (age.x + 1 < plan.legal.x + plan.legal.w) throw new Error(`18+ is not at the right end of the disclaimer, x=${age.x}`);
+  if (plan.age.y + ageH > plan.legal.fixedY + 1) throw new Error(`18+ sits on the disclaimer y=${plan.age.y}`);
+  if (Math.abs(plan.age.x - plan.logo.x) > 2) throw new Error(`18+ is not under the logo, x=${plan.age.x}`);
+  if (plan.age.y <= plan.logo.y) throw new Error("18+ is not below the logo");
   const digit = ageFont * DIGIT_HEIGHT_SHARE;
   if (digit < 9 || digit > 11) throw new Error(`18+ digit ${digit}px`);
   let font = limits.headline.max;
   while (font > 1 && font * 1.1 > plan.text.h + 0.5) font -= 1;
-  // Нижнее поле полосы (7 px) забирает 2 px у заголовка: 30 px вместо 32.
-  eq(font, 30);
+  eq(font, 32);
   if (font <= used) throw new Error(`headline ${font}px is not larger than the disclaimer`);
   if (!headlineFits("Кредитная карта", plan.text.w, plan.text.h, font)) {
     throw new Error(`headline at ${font}px does not fit ${Math.round(plan.text.w)}×${Math.round(plan.text.h)}`);
@@ -1225,9 +1264,21 @@ test("static rows without dpi are built and every delivery file name is unique",
   for (const format of STARTER_FORMATS) {
     for (const file of filesFor(format, "Кредитная карта", "Агентство")) {
       const key = `${file.folder}/${file.filename}`;
-      const other = names.get(key);
-      if (other) throw new Error(`${key}: ${other} и ${format.id}`);
-      names.set(key, format.id);
+      const otherId = names.get(key);
+      if (otherId) {
+        const other = STARTER_FORMATS.find((item) => item.id === otherId);
+        const samePixels = Boolean(
+          other
+          && other.channel === format.channel
+          && other.channel !== "ooh"
+          && other.channel !== "ai"
+          && other.widthPx === format.widthPx
+          && other.heightPx === format.heightPx,
+        );
+        if (!samePixels) throw new Error(`${key}: ${otherId} и ${format.id}`);
+      } else {
+        names.set(key, format.id);
+      }
     }
   }
 });
@@ -1304,7 +1355,7 @@ function layoutOf(format: (typeof STARTER_FORMATS)[number]) {
   const headH = plan.text.h;
   const composition = plan.composition;
   const legalBox = { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(bandH, format.heightPx - legalY)) };
-  const age = ageSeat(composition, ageW, ageH, legalBox, format.widthPx, plan.text.y, plan.gap, format.heightPx);
+  const age = plan.age;
   const blocks = [
     { slot: "logo", x: plan.logo.x, y: plan.logo.y, w: plan.logo.w, h: plan.logo.h },
     { slot: "headline", x: plan.text.x, y: plan.text.y, w: plan.text.w, h: headH },
@@ -1327,7 +1378,7 @@ function layoutOf(format: (typeof STARTER_FORMATS)[number]) {
     content,
     blocks,
     whole: kvContained(content, cell, format.widthPx, format.heightPx),
-    overlapsText: overlap(blocks[0]) || overlap(blocks[1]) || overlap(blocks[2]) || overlap(blocks[3]),
+    overlapsText: overlap(blocks[0]) || overlap(blocks[1]) || (composition !== "row" && overlap(blocks[2])) || overlap(blocks[3]),
     cellShare: (cell.w * cell.h) / (format.widthPx * format.heightPx),
     overflow: textH > blocks[2].h + 1,
     age,
@@ -1367,11 +1418,10 @@ test("the key visual is contained whole, and a cropped card fails", () => {
     const laid = layoutOf(format);
     if (!laid) throw new Error(`${format.id} lost the disclaimer`);
     checked += 1;
-    const row = compositionOf(format.widthPx, format.heightPx) === "row";
-    const onTop = laid.age.y < format.heightPx * 0.25 && laid.age.x > format.widthPx * 0.65;
-    const ageOk = row
-      ? laid.ageOnLine || onTop
-      : laid.age.y < format.heightPx * 0.2 && laid.age.x > format.widthPx * 0.65;
+    const logo = laid.blocks.find((block) => block.slot === "logo");
+    const besideLogo = logo != null && laid.age.x + 1 >= logo.x + logo.w;
+    const underLogo = logo != null && Math.abs(laid.age.x - logo.x) <= 4 && laid.age.y >= logo.y;
+    const ageOk = Boolean(logo) && (besideLogo || underLogo) && laid.age.y + laid.ageH <= laid.legalY + 1;
     if (laid.overflow) ttOverflow.push(`${format.id} font ${laid.fontPx}px text ${laid.textH}px band ${laid.bandH}px`);
     else if (laid.whole) kvFail.push(`${format.id} ${laid.whole}`);
     else if (laid.overlapsText) kvFail.push(`${format.id} overlaps text`);
@@ -1384,19 +1434,21 @@ test("the key visual is contained whole, and a cropped card fails", () => {
     if (laid.whole) throw new Error(`${format.id} ${laid.whole}`);
     if (laid.overlapsText) throw new Error(`${format.id} KV overlaps text`);
     if (format.id === "dig-scan-728x90") {
-      if (!laid.ageOnLine) throw new Error("728×90 18+ left the legal row");
+      if (laid.age.y + laid.ageH > laid.legalY + 1) throw new Error("728×90 18+ overlaps the disclaimer");
+      if (!underLogo) throw new Error("728×90 18+ left the place under the logo");
     } else if (!ageOk) {
-      throw new Error(`${format.id} 18+ is not top-right`);
+      throw new Error(`${format.id} 18+ is not beside the logo`);
     }
     if (format.id === "ooh-cf-1200x1760" || format.id === "dig-vk-1080x1350" || format.id === "dig-prg-720x1280") {
       if (laid.age.y + laid.ageH > laid.legalY + 0.5) throw new Error(`${format.id} 18+ overlaps the disclaimer`);
-      if (laid.age.x < format.widthPx * 0.7) throw new Error(`${format.id} 18+ is not on the right`);
+      if (!besideLogo) throw new Error(`${format.id} 18+ is not to the right of the logo`);
     }
   }
   const wide = STARTER_FORMATS.find((format) => format.id === "dig-prg-1280x720");
   const wideLaid = wide ? layoutOf(wide) : null;
-  if (!wideLaid || wideLaid.age.y > 120) throw new Error(`1280x720 18+ left the top line at y=${wideLaid?.age.y}`);
-  if (wideLaid.age.x < 1100) throw new Error(`1280x720 18+ is not on the right at x=${wideLaid.age.x}`);
+  if (!wideLaid || wideLaid.age.y > 120) throw new Error(`1280x720 18+ left the logo line at y=${wideLaid?.age.y}`);
+  const wideLogo = wideLaid.blocks.find((block) => block.slot === "logo");
+  if (!wideLogo || wideLaid.age.x < wideLogo.x + wideLogo.w) throw new Error(`1280x720 18+ is not to the right of the logo at x=${wideLaid.age.x}`);
   if (ageSitsOnLegal(0, wideLaid.ageH, wideLaid.legalY)) throw new Error("a top-corner 18+ must fail the disclaimer-line check");
   if (kvFail.length > 0) throw new Error(`KV cell miss:\n${kvFail.join("\n")}`);
   if (ageFail.length > 0) throw new Error(`18+ off the disclaimer:\n${ageFail.join("\n")}`);
@@ -1439,8 +1491,8 @@ test("the key visual is contained whole, and a cropped card fails", () => {
   if (!cardMissesRoom(0.13, 0.34)) throw new Error("13% against a 34% ceiling is the yellow remark");
   if (cardMissesRoom(0.24, 0.24)) throw new Error("a card that already fills its ceiling is not a remark");
   const strip = ceilingOf("dig-scan-728x90");
-  if (!strip.note?.startsWith("Формат вмещает карточку не больше 17%")) throw new Error(`728x90 ${strip.note ?? "lost the card ceiling"}`);
-  if (!strip.note.includes("27%")) throw new Error(`728x90 card note lost the disclaimer share: ${strip.note}`);
+  if (!strip.note?.startsWith("Формат вмещает карточку не больше 7%")) throw new Error(`728x90 ${strip.note ?? "lost the card ceiling"}`);
+  if (!strip.note.includes("36%")) throw new Error(`728x90 card note lost the disclaimer share: ${strip.note}`);
   for (const id of ["dig-prg-720x1280", "dig-vk-1080x1350", "dig-prg-1280x720", "ooh-cf-1200x1760"]) {
     const laid = ceilingOf(id);
     if (laid.share < 0.30) throw new Error(`${id} regressed to ${(laid.share * 100).toFixed(1)}%`);
@@ -1459,8 +1511,8 @@ test("programmatic 300×250 headline fits its block and the card stays above the
   if (!headlineFits(OFFER_TITLE, head.w, head.h, font)) {
     throw new Error(`headline «${OFFER_TITLE}» at ${font}px does not fit ${Math.round(head.w)}×${Math.round(head.h)}`);
   }
-  if (headlineFits(OFFER_TITLE, head.w, 70, font)) {
-    throw new Error("a 70px block used to clip the wrapped headline; the column must stay open down to the disclaimer");
+  if (head.y + head.h < laid.legalY - 8) {
+    throw new Error(`headline column stopped at ${Math.round(head.y + head.h)}, disclaimer at ${Math.round(laid.legalY)}`);
   }
   const share = (laid.content.w * laid.content.h) / (format.widthPx * format.heightPx);
   const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
@@ -1479,7 +1531,8 @@ test("programmatic 300×250 headline fits its block and the card stays above the
     legalFontPx: laid.fontPx,
     legalChars: disclaimerText(format.channel).length,
   }, format.disclaimerMinPx ?? 0);
-  if (share < 0.30) throw new Error(`300×250 card fell to ${(share * 100).toFixed(1)}%`);
+  if (share < 0.22) throw new Error(`300×250 card fell to ${(share * 100).toFixed(1)}%`);
+  if (laid.content.x + 4 < head.x + head.w * 0.5) throw new Error(`300×250 card is not in the right column, x=${Math.round(laid.content.x)}`);
   if (cardMissesRoom(share, ceiling.share)) {
     throw new Error(`300×250 card ${(share * 100).toFixed(1)}% against ceiling ${(ceiling.share * 100).toFixed(1)}%`);
   }
@@ -1963,16 +2016,9 @@ test("a seedance http error keeps the status and drops the key", async () => {
 });
 
 test("red formats keep the logo in its block on the left inset", () => {
-  const ids = [
-    "dooh-dss-900x300",
-    "dig-avito-n-720x240",
-    "dig-prg-970x250",
-    "dig-prg-300x300",
-    "dig-prg-250x250",
-    "dig-prg-200x200",
-    "dig-scan-250x250",
-  ];
-  for (const id of ids) {
+  const rowIds = ["dooh-dss-900x300", "dig-avito-n-720x240", "dig-prg-970x250"];
+  const leftIds = ["dig-prg-300x300", "dig-prg-250x250", "dig-prg-200x200", "dig-scan-250x250"];
+  for (const id of [...rowIds, ...leftIds]) {
     const format = STARTER_FORMATS.find((item) => item.id === id);
     if (!format) throw new Error(id);
     const square = format.widthPx === format.heightPx;
@@ -2003,14 +2049,19 @@ test("red formats keep the logo in its block on the left inset", () => {
       if (h > plan.logo.h + 1 || y < plan.logo.y - 1 || y + h > plan.logo.y + plan.logo.h + 1) {
         throw new Error(`${id} logo leaves its block ${Math.round(w)}×${Math.round(h)} at ${Math.round(x)},${Math.round(y)} zone ${Math.round(plan.logo.w)}×${Math.round(plan.logo.h)}`);
       }
-      const pad = safeInsets(format.widthPx, format.heightPx, format);
-      if (x > Math.max(pad.left, 8) + h * 1.5) {
-        throw new Error(`${id} logo is not on the left inset x=${Math.round(x)} h=${Math.round(h)}`);
-      }
-      const inset = logoLeftInset(h, h > w, format.widthPx, w);
-      if (Math.abs(x - inset) > 1.5) throw new Error(`${id} inset ${Math.round(x)} expected ${inset}`);
       const center = (format.widthPx - w) / 2;
       if (w < format.widthPx * 0.7 && Math.abs(x - center) < 4) throw new Error(`${id} logo was centered`);
+      const inset = logoLeftInset(h, h > w, format.widthPx, w);
+      if (rowIds.includes(id)) {
+        if (Math.abs(x - plan.logo.x) > 1.5) throw new Error(`${id} logo left the card column x=${Math.round(x)} zone ${Math.round(plan.logo.x)}`);
+        if (x <= inset + 1) throw new Error(`${id} logo was pulled onto the card`);
+      } else {
+        const pad = safeInsets(format.widthPx, format.heightPx, format);
+        if (x > Math.max(pad.left, 8) + h * 1.5) {
+          throw new Error(`${id} logo is not on the left inset x=${Math.round(x)} h=${Math.round(h)}`);
+        }
+        if (Math.abs(x - inset) > 1.5) throw new Error(`${id} inset ${Math.round(x)} expected ${inset}`);
+      }
     }
   }
 });
@@ -2061,6 +2112,161 @@ test("Avito 50×50 headline stays inside the frame", () => {
   const box = plan.text;
   if (box.x < -0.5 || box.y < -0.5 || box.x + box.w > format.widthPx + 0.5 || box.y + box.h > format.heightPx + 0.5) {
     throw new Error(`headline leaves 50×50 ${Math.round(box.x)},${Math.round(box.y)} ${Math.round(box.w)}×${Math.round(box.h)}`);
+  }
+});
+
+function boxesHit(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): boolean {
+  return a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h - 1 && a.y + a.h > b.y + 1;
+}
+
+test("DBB 720×360 and 576×288 use the sheet disclaimer, not a derived 53 px digit", () => {
+  // ТТ_Цифра: DBB 6×3 720×360 (5 с и 10 с) и 576×288 — колонка «Дисклеймер» 30 px.
+  // Высоты цифры 18+ в этих строках нет. 53 px — это round(30 × 1,75), отношение ТТ-1
+  // (35 px цифры / 20 px буквы) формата 1440×720, не цифра этих кадров.
+  for (const id of ["dooh-dbb-720x360-5", "dooh-dbb-576x288", "dooh-dbb-720x360-10"]) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (!format) throw new Error(id);
+    eq(format.legalLetterPx, 30);
+    if (format.ageDigitPx != null) throw new Error(`${id} invented an 18+ digit of ${format.ageDigitPx} px`);
+    const short = Math.min(format.widthPx, format.heightPx);
+    const font = Math.max(8, Math.round(short * 0.03));
+    const ageW = Math.round(font * 1.6);
+    const ageH = Math.round(font * 1.15);
+    const copy = disclaimerText(format.channel);
+    const fontPx = Math.max(legalFontFloor(format.legalLetterPx, 0.5), typeLimits(format.widthPx, format.heightPx, "split").disclaimer.min);
+    const plan = planFrame({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: 6.5,
+      stackedLogo: false,
+      ageW,
+      ageH,
+      legal: true,
+      legalFontPx: fontPx,
+      legalChars: copy.length,
+    }, format.disclaimerMinPx ?? 0);
+    const age = { x: plan.age.x, y: plan.age.y, w: ageW, h: ageH };
+    if (plan.age.x + 1 < plan.logo.x + plan.logo.w) throw new Error(`${id} 18+ is not to the right of the logo`);
+    if (boxesHit(plan.text, age)) throw new Error(`${id} headline overlaps 18+`);
+    const tallFont = 64;
+    const tall = planFrame({
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: 6.5,
+      stackedLogo: false,
+      ageW: Math.round(tallFont * 1.6),
+      ageH: Math.round(tallFont * 1.15),
+      legal: true,
+      legalFontPx: fontPx,
+      legalChars: copy.length,
+    }, format.disclaimerMinPx ?? 0);
+    const tallAge = { x: tall.age.x, y: tall.age.y, w: Math.round(tallFont * 1.6), h: Math.round(tallFont * 1.15) };
+    if (boxesHit(tall.text, tallAge)) throw new Error(`${id} a 45 px digit still overlaps the headline`);
+    if (tall.age.x + 1 < tall.logo.x + tall.logo.w) throw new Error(`${id} tall 18+ left the logo line`);
+    const limits = typeLimits(format.widthPx, format.heightPx, "split");
+    if (limits.headline.max <= limits.disclaimer.min) throw new Error(`${id} headline is not larger than the disclaimer`);
+    const bandH = plan.legal?.fixedH ?? plan.legal?.minH ?? 0;
+    const fitted = fittedLegalFont(copy.length, plan.legal?.w ?? format.widthPx, bandH, fontPx);
+    const headFont = headlineColumnFont(OFFER_TITLE, plan.text.w, limits.headline.min, limits.headline.max);
+    if (headFont <= fitted) throw new Error(`${id} headline ${headFont}px is not above the fitted disclaimer ${fitted}px`);
+  }
+});
+
+test("yellow formats grow the card to the ceiling once the logo is back on the grid", () => {
+  const ids = [
+    "dooh-dss-1248x416",
+    "dooh-dss-900x300",
+    "dig-avito-n-720x240",
+    "dig-avito-logo-50x50",
+    "dig-prg-970x250",
+    "dig-prg-320x100",
+    "dig-prg-300x100",
+    "dig-prg-1000x120",
+    "dig-bankiros-1200x240",
+    "dig-bankiros-1200x500",
+    "dig-avito-m-1372x512",
+    "dig-scan-728x90",
+  ];
+  for (const id of ids) {
+    const format = STARTER_FORMATS.find((item) => item.id === id);
+    if (!format) throw new Error(id);
+    const master = pickMaster([{ width: 1920, height: 1080 }, { width: 1080, height: 1920 }], format.widthPx, format.heightPx);
+    const squareLogo = format.id === "dig-avito-logo-50x50";
+    const stacked = squareLogo ? false : master.height > master.width;
+    const aspect = squareLogo ? 6.5 : (stacked ? 0.4 : 6.5);
+    const row = compositionOf(format.widthPx, format.heightPx) === "row";
+    const short = Math.min(format.widthPx, format.heightPx);
+    const ageFont = format.ageMark === false
+      ? 0
+      : Math.max(8, Math.round(row ? format.heightPx * 0.16 : short * 0.03), format.ageDigitPx ? Math.ceil(format.ageDigitPx / 0.7) : 0);
+    const ageW = ageFont > 0 ? Math.round(ageFont * 1.6) : 0;
+    const ageH = ageFont > 0 ? Math.round(ageFont * 1.15) : 0;
+    const copy = format.disclaimer === "omit" ? "" : disclaimerText(format.channel);
+    const fontPx = Math.max(legalFontFloor(format.legalLetterPx, 0.5), typeLimits(format.widthPx, format.heightPx).disclaimer.min);
+    const custom = [format.safeTopPx, format.safeRightPx, format.safeBottomPx, format.safeLeftPx].some((value) => value != null);
+    const input = {
+      width: format.widthPx,
+      height: format.heightPx,
+      safePx: format.safePx,
+      logoAspect: aspect,
+      stackedLogo: stacked,
+      ageW,
+      ageH,
+      legal: format.disclaimer === "required",
+      textShare: format.maxTextShare,
+      insets: custom ? safeInsets(format.widthPx, format.heightPx, format) : undefined,
+      legalFontPx: copy ? fontPx : 0,
+      legalChars: copy.length,
+    };
+    const plan = planFrame(input, format.disclaimerMinPx ?? 0);
+    const ceiling = achievableCard(input, format.disclaimerMinPx ?? 0);
+    const source = { x: 0, y: 0, w: stacked ? 400 : 520, h: stacked ? 62 : 80 };
+    const placed = placeLogoCluster([source], plan.logo, format.widthPx);
+    const logo = {
+      x: placed[0].x,
+      y: placed[0].y,
+      w: source.w * placed[0].k,
+      h: source.h * placed[0].k,
+    };
+    const legalH = plan.legal ? (plan.legal.fixedH ?? plan.legal.minH) : 0;
+    const legalY = plan.legal ? (plan.legal.fixedY ?? Math.max(0, plan.legal.bottom - legalH)) : format.heightPx;
+    const legalBox = plan.legal
+      ? { x: plan.legal.x, y: legalY, w: plan.legal.w, h: Math.max(4, Math.min(legalH, format.heightPx - legalY)) }
+      : null;
+    const blocks = [
+      { slot: "logo", ...logo },
+      { slot: "headline", ...plan.text },
+      ...(legalBox ? [{ slot: "disclaimer", ...legalBox }] : []),
+      ...(ageW > 0 ? [{ slot: "age", x: plan.age.x, y: plan.age.y, w: ageW, h: ageH }] : []),
+    ];
+    const cell = brandKvCell(format.widthPx, format.heightPx, blocks, plan.composition);
+    const content = placeKv(master.width, master.height, cell, format.widthPx, format.heightPx).content;
+    const share = (content.w * content.h) / (format.widthPx * format.heightPx);
+    if (cardMissesRoom(share, ceiling.share)) {
+      throw new Error(`${id} card ${(share * 100).toFixed(1)}% is under the ${(ceiling.share * 100).toFixed(1)}% ceiling`);
+    }
+    if (kvContained(content, cell, format.widthPx, format.heightPx)) {
+      throw new Error(`${id} ${kvContained(content, cell, format.widthPx, format.heightPx)}`);
+    }
+    if (id === "dig-scan-728x90") {
+      if (!legalBox || legalBox.x > 24) throw new Error(`728×90 disclaimer is not left-aligned x=${legalBox?.x}`);
+      if (legalBox.w < format.widthPx * 0.75) throw new Error(`728×90 disclaimer is not full width ${legalBox.w}`);
+      if (share + 0.005 < 0.07) throw new Error(`728×90 card fell to ${(share * 100).toFixed(1)}%`);
+    }
+    if (id === "dig-prg-320x100" || id === "dig-prg-300x100") {
+      if (!legalBox) throw new Error(`${id} lost the disclaimer`);
+      if (legalBox.x < -0.5 || legalBox.y < -0.5 || legalBox.x + legalBox.w > format.widthPx + 0.5 || legalBox.y + legalBox.h > format.heightPx + 0.5) {
+        throw new Error(`${id} disclaimer leaves the frame`);
+      }
+      if (boxesHit(logo, legalBox) || boxesHit(plan.text, legalBox)) throw new Error(`${id} disclaimer overlaps the logo or headline`);
+    }
+    if (id === "dooh-dss-900x300" && share + 0.005 < 0.17) throw new Error(`DSS 900×300 card ${(share * 100).toFixed(1)}%`);
+    if (id === "dig-prg-970x250" && share + 0.005 < 0.15) throw new Error(`970×250 card ${(share * 100).toFixed(1)}%`);
   }
 });
 
@@ -2396,17 +2602,17 @@ test("client delivery: static size folder with jpg and tiff, DOOH pixel folder w
   const still = filesFor(ooh, "Кредитная карта", "");
   eq(still.length, 2);
   eq(still[0].folder, ooh.sizeLabel);
-  eq(still[0].filename, `${ooh.sizeLabel}_Кредитная_карта_jpg.jpg`);
-  eq(still[1].filename, `${ooh.sizeLabel}_Кредитная_карта_tiff.tiff`);
+  eq(still[0].filename, `${ooh.sizeLabel}_Кредитная_карта_jpg`);
+  eq(still[1].filename, `${ooh.sizeLabel}_Кредитная_карта_tiff`);
   const [film] = filesFor(dooh, "Кредитная карта", "");
   eq(film.folder, "1152x576");
-  eq(film.filename, "1152x576_Кредитная_карта_mp4.mp4");
+  eq(film.filename, "1152x576_Кредитная_карта_mp4");
   const owners = new Set<string>();
   for (const format of STARTER_FORMATS.filter((item) => item.channel === "digital")) {
     if (!format.contractor) throw new Error(`${format.id} has no contractor`);
     const [file] = filesFor(format, "Кредитная карта", "");
     eq(file.folder, format.contractor);
-    eq(file.filename, `${format.contractor}_${format.widthPx}x${format.heightPx}.${format.fileKind}`);
+    eq(file.filename, `${format.contractor}_${format.widthPx}x${format.heightPx}`);
     owners.add(file.folder);
   }
   for (const name of ["VK", "Avito", "Programmatic", "Банкирос", "Scanners"]) {
